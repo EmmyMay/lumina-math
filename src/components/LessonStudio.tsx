@@ -5,6 +5,7 @@ import {
   CaretLeft,
   CaretRight,
   Check,
+  Compass,
   Eye,
   EyeSlash,
   Lightbulb,
@@ -14,6 +15,7 @@ import {
 } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import type { Question, SkillDefinition, SkillProgress, TierDefinition } from '../types/math';
+import { ROADMAP } from '../curriculum/roadmap';
 import { MathLabRenderer } from '../labs/LabRegistry';
 import { ChapterIcon } from './ChapterIcon';
 import { ConceptShaderIllustration } from './ConceptShaderIllustration';
@@ -38,9 +40,10 @@ interface LessonStudioProps {
   onSaveAhaNote: (skillId: string, note: string) => void;
 }
 
-type LessonStep = 'intuition' | 'explore' | 'practice' | 'reflect';
+type LessonStep = 'why' | 'intuition' | 'explore' | 'practice' | 'reflect';
 
 const STEPS: { id: LessonStep; label: string; icon: Icon }[] = [
+  { id: 'why', label: 'Why', icon: Compass },
   { id: 'intuition', label: 'Intuition', icon: Lightbulb },
   { id: 'explore', label: 'Explore', icon: SlidersHorizontal },
   { id: 'practice', label: 'Practice', icon: Target },
@@ -59,7 +62,7 @@ export function LessonStudio({
   onToggleChallenge,
   onSaveAhaNote,
 }: LessonStudioProps) {
-  const [step, setStep] = useState<LessonStep>('intuition');
+  const [step, setStep] = useState<LessonStep>('why');
   const [stepDir, setStepDir] = useState<'next' | 'prev'>('next');
   const [beatIndex, setBeatIndex] = useState(0);
   const [beatDir, setBeatDir] = useState<'next' | 'prev'>('next');
@@ -80,7 +83,7 @@ export function LessonStudio({
   };
 
   useEffect(() => {
-    setStep('intuition');
+    setStep('why');
     setBeatIndex(0);
     setShowAllBeats(false);
     setExperimentIdx(0);
@@ -88,6 +91,7 @@ export function LessonStudio({
   }, [skill.id]);
 
   const stepIndex = STEPS.findIndex((s) => s.id === step);
+  const nextChapter = ROADMAP[tier.index + 1] ?? null;
 
   const beats = [
     {
@@ -105,11 +109,6 @@ export function LessonStudio({
       heading: 'The shorthand behind what you just pictured',
       body: skill.story.keyIdeaCaption,
       latex: skill.story.keyIdeaLatex,
-    },
-    {
-      label: 'Everyday anchor',
-      heading: 'Where you meet this in life — and one trap to skip',
-      body: skill.story.realWorld,
       trap: skill.story.commonTrap,
     },
   ];
@@ -177,7 +176,7 @@ export function LessonStudio({
         </header>
 
         <div
-          className="segmented-control segmented-control--4"
+          className="segmented-control segmented-control--5"
           role="tablist"
           aria-label="Lesson stages"
         >
@@ -205,6 +204,82 @@ export function LessonStudio({
           })}
         </div>
       </div>
+
+      {/* STEP 0: WHY THIS MATTERS */}
+      {step === 'why' && (
+        <div className={`lesson-rail ${stepDir === 'next' ? 'step-stage-next' : 'step-stage-prev'}`}>
+          <article className="surface-card beat-card">
+            <ConceptShaderIllustration tierId={tier.id} beat={0} variant="banner" />
+
+            <div>
+              <span className="type-footnote" style={{ color: 'var(--text-tertiary)', display: 'block', marginBottom: '6px' }}>
+                Before any rules or symbols
+              </span>
+              <h2 className="type-title-2">Why this is worth learning</h2>
+            </div>
+
+            <p className="beat-prose">
+              <MathText text={skill.story.realWorld} />
+            </p>
+
+            <div className="why-grid">
+              <div className="why-well">
+                <span className="why-well-label">Why {tier.title} matters</span>
+                <p className="why-well-body">
+                  <MathText text={tier.whyItChangesLife} />
+                </p>
+              </div>
+
+              <div className="why-well">
+                <span className="why-well-label">What this unlocks next</span>
+                <p className="why-well-body">
+                  {nextSkill ? (
+                    <>
+                      Directly prepares you for{' '}
+                      <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
+                        <MathText text={nextSkill.title} />
+                      </strong>
+                      {nextChapter
+                        ? ` and later opens the door to ${nextChapter.title}.`
+                        : '.'}
+                    </>
+                  ) : (
+                    'Brings together everything across the syllabus so you can reason calmly under uncertainty.'
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                paddingTop: '14px',
+                borderTop: '1px solid var(--separator)',
+                flexWrap: 'wrap',
+              }}
+            >
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => goToStep('explore')}
+              >
+                Jump straight to visual lab
+              </button>
+
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => goToStep('intuition')}
+              >
+                Build the intuition <ArrowRight size={15} weight="bold" />
+              </button>
+            </div>
+          </article>
+        </div>
+      )}
 
       {/* STEP 1: INTUITION */}
       {step === 'intuition' && (

@@ -33,13 +33,20 @@ interface MathTextProps {
   className?: string;
 }
 
+type Token =
+  | { type: 'text'; value: string }
+  | { type: 'inline'; value: string }
+  | { type: 'display'; value: string }
+  | { type: 'code'; value: string }
+  | { type: 'bold'; value: string };
+
 /**
- * Renders prose containing inline `$...$` or display `$$...$$` LaTeX cleanly via KaTeX.
+ * Renders prose containing inline `$...$`, display `$$...$$`, `**bold**`, and `` `code` `` cleanly.
  */
 export function MathText({ text, className }: MathTextProps) {
   const parts = useMemo(() => {
-    const tokens: { type: 'text' | 'inline' | 'display'; value: string }[] = [];
-    const regex = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
+    const tokens: Token[] = [];
+    const regex = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|`([^`\n]+?)`|\*\*([^*\n]+?)\*\*/g;
     let lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = regex.exec(text)) !== null) {
@@ -50,6 +57,10 @@ export function MathText({ text, className }: MathTextProps) {
         tokens.push({ type: 'display', value: match[1] });
       } else if (match[2] !== undefined) {
         tokens.push({ type: 'inline', value: match[2] });
+      } else if (match[3] !== undefined) {
+        tokens.push({ type: 'code', value: match[3] });
+      } else if (match[4] !== undefined) {
+        tokens.push({ type: 'bold', value: match[4] });
       }
       lastIndex = regex.lastIndex;
     }
@@ -61,17 +72,39 @@ export function MathText({ text, className }: MathTextProps) {
 
   return (
     <span className={className}>
-      {parts.map((part, idx) =>
-        part.type === 'text' ? (
-          <span key={idx}>{part.value}</span>
-        ) : (
+      {parts.map((part, idx) => {
+        if (part.type === 'text') return <span key={idx}>{part.value}</span>;
+        if (part.type === 'code') {
+          return (
+            <code
+              key={idx}
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: '0.9em',
+                padding: '1px 5px',
+                borderRadius: '5px',
+                background: 'var(--bg-fill-tertiary)',
+              }}
+            >
+              {part.value}
+            </code>
+          );
+        }
+        if (part.type === 'bold') {
+          return (
+            <strong key={idx} style={{ fontWeight: 600 }}>
+              <MathText text={part.value} />
+            </strong>
+          );
+        }
+        return (
           <MathFormula
             key={idx}
             latex={part.value}
             display={part.type === 'display'}
           />
-        )
-      )}
+        );
+      })}
     </span>
   );
 }
