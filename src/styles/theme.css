@@ -424,7 +424,7 @@ dialog::backdrop {
 }
 
 .main-content.wide {
-  max-width: 1040px;
+  max-width: 1360px;
 }
 
 .main-content.lesson-shell {
@@ -1637,6 +1637,586 @@ dialog::backdrop {
   .keypad-key:hover {
     background: var(--bg-hover);
   }
+
+  .labs-rail-item:hover:not(.active),
+  .labs-guide-step:hover:not(.active),
+  .labs-lesson-row:hover {
+    background: var(--bg-hover);
+  }
+
+  .three-cam-chip:hover:not(.active),
+  .three-icon-chip:hover {
+    background: rgba(38, 42, 54, 0.86);
+    color: #ffffff;
+  }
+
+  .dim-switch-btn:hover:not(.active) {
+    color: var(--text-primary);
+  }
+}
+
+/* ============================================================================
+   Three.js 3D Stage & Floating Spatial HUD
+   ============================================================================ */
+.three-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  min-height: 360px;
+  border-radius: 12px;
+  overflow: clip;
+  background: #090b10;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  touch-action: none;
+  user-select: none;
+}
+
+.three-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.three-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.three-canvas:active {
+  cursor: grabbing;
+}
+
+.three-bottom-hud {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.three-cam-strip,
+.three-action-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  pointer-events: auto;
+}
+
+.three-cam-chip,
+.three-icon-chip,
+.three-hint-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(18, 20, 26, 0.72);
+  backdrop-filter: saturate(180%) blur(14px);
+  color: rgba(245, 245, 247, 0.84);
+  font-size: 12px;
+  font-weight: 500;
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
+}
+
+.three-cam-chip.active {
+  background: var(--accent-primary);
+  border-color: transparent;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.lab-3d-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.lab-live-insight {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-surface-secondary);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.lab-live-insight p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.lab-insight-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+/* 2D Plane / 3D Studio Segmented Switch */
+.lab-dim-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.dim-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-fill-tertiary);
+  flex-shrink: 0;
+}
+
+.dim-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
+}
+
+.dim-switch-btn.active {
+  background: light-dark(#ffffff, #3a3a3c);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-segment);
+}
+
+/* ============================================================================
+   Interactive Labs — Spatial Studio Workbench
+   ============================================================================ */
+.labs-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.labs-studio-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.labs-workbench {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr) 304px;
+  gap: 16px;
+  align-items: start;
+}
+
+/* Left Sidebar Rail */
+.labs-rail {
+  position: sticky;
+  top: 72px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-card);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.labs-rail-title {
+  padding: 4px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-tertiary);
+}
+
+.labs-rail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.labs-rail-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  transition: background-color var(--duration-fast) ease;
+}
+
+.labs-rail-item.active {
+  background: var(--accent-primary-soft);
+}
+
+.labs-rail-text {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.labs-rail-name {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.labs-rail-item.active .labs-rail-name {
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.labs-rail-ch {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+.labs-3d-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-fill-tertiary);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.labs-rail-item.active .labs-3d-badge {
+  background: var(--accent-primary);
+  color: #ffffff;
+}
+
+/* Center Stage Card */
+.labs-stage-card {
+  padding: 16px;
+  min-inline-size: 0;
+}
+
+.labs-stage-card .lab-controls {
+  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+}
+
+.labs-stage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 2px 4px 14px;
+}
+
+.labs-stage-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+/* Right Guided Walkthrough Inspector */
+.labs-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+.labs-guide-card,
+.labs-lessons-card {
+  padding: 14px;
+}
+
+.labs-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 10px;
+}
+
+.labs-guide-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.labs-guide-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.labs-guide-step {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: var(--bg-surface-secondary);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
+}
+
+.labs-guide-step.active {
+  background: var(--accent-primary-soft);
+  border-color: light-dark(rgba(0, 122, 255, 0.28), rgba(10, 132, 255, 0.34));
+}
+
+.labs-guide-step-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.labs-step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg-fill-tertiary);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.labs-guide-step.active .labs-step-num {
+  background: var(--accent-primary);
+  color: #ffffff;
+}
+
+.labs-step-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.labs-guide-step-body {
+  padding-left: 29px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.labs-guide-step-body p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.labs-guide-formula {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--separator);
+  overflow-x: auto;
+  font-size: 0.92rem;
+}
+
+.labs-lesson-links {
+  display: flex;
+  flex-direction: column;
+}
+
+.labs-lesson-row {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  transition: background-color var(--duration-fast) ease;
+}
+
+.labs-lesson-row-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+/* Container-Query Responsive Adaptation for Labs Workbench */
+@container (inline-size < 1120px) {
+  .labs-workbench {
+    grid-template-columns: 212px minmax(0, 1fr);
+  }
+
+  .labs-inspector {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+@container (inline-size < 780px) {
+  .labs-workbench {
+    grid-template-columns: 1fr;
+  }
+
+  .labs-rail {
+    position: static;
+    padding: 8px;
+  }
+
+  .labs-rail-title {
+    display: none;
+  }
+
+  .labs-rail-list {
+    flex-direction: row;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-gutter: stable;
+    gap: 6px;
+    padding-bottom: 2px;
+  }
+
+  .labs-rail-item {
+    width: auto;
+    flex-shrink: 0;
+    padding: 6px 10px;
+    background: var(--bg-surface-secondary);
+  }
+
+  .labs-rail-ch {
+    display: none;
+  }
+
+  .labs-inspector {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================================
+   Lesson Interactive Explainer Widget (Hands-on Intuition)
+   ============================================================================ */
+.explainer-box {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: light-dark(#f2f4f8, #14161c);
+  border: 1px solid var(--separator);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.explainer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.explainer-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.explainer-eq {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  border: 1px solid var(--separator);
+}
+
+.explainer-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 9px;
+  background: #0b0d13;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.explainer-caption {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.explainer-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.explainer-slider {
+  flex: 1 1 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.explainer-slider input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
 }
 
 @media (hover: none), (pointer: coarse) {
@@ -1675,9 +2255,10 @@ dialog::backdrop {
     min-height: 130px;
   }
 
-  .shader-stage {
+  .shader-stage,
+  .three-stage {
     aspect-ratio: 4 / 3;
-    min-height: 240px;
+    min-height: 260px;
   }
 
   .segmented-label {
@@ -1723,6 +2304,9 @@ dialog::backdrop {
   .top-bar,
   .mobile-bottom-nav,
   .shader-pill,
+  .three-cam-chip,
+  .three-icon-chip,
+  .three-hint-pill,
   dialog::backdrop {
     backdrop-filter: none;
   }

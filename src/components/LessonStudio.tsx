@@ -20,6 +20,7 @@ import { ROADMAP } from '../curriculum/roadmap';
 import { MathLabRenderer } from '../labs/LabRegistry';
 import { ChapterIcon } from './ChapterIcon';
 import { ConceptShaderIllustration } from './ConceptShaderIllustration';
+import { InteractiveExplainer } from './InteractiveExplainer';
 import { MathFormula, MathText } from './MathText';
 import { PracticePanel } from './PracticePanel';
 
@@ -297,11 +298,15 @@ export function LessonStudio({
         <div className={`lesson-rail ${stepDir === 'next' ? 'step-stage-next' : 'step-stage-prev'}`}>
           {!showAllBeats ? (
             <article className="surface-card beat-card">
-              <ConceptShaderIllustration
-                tierId={tier.id}
-                beat={beatIndex}
-                variant="banner"
-              />
+              {beatIndex === 0 ? (
+                <ConceptShaderIllustration
+                  tierId={tier.id}
+                  beat={beatIndex}
+                  variant="banner"
+                />
+              ) : (
+                <InteractiveExplainer tierId={tier.id} />
+              )}
 
               <div
                 style={{
@@ -424,9 +429,10 @@ export function LessonStudio({
                   One step at a time
                 </button>
               </div>
-              {beats.map((b) => (
+              {beats.map((b, i) => (
                 <div key={b.label} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <h2 className="type-title-3">{b.heading}</h2>
+                  {i === 1 && <InteractiveExplainer tierId={tier.id} />}
                   {b.latex && (
                     <div className="formula-banner">
                       <MathFormula latex={b.latex} display />
