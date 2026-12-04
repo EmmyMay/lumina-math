@@ -1,0 +1,330 @@
+import { useCallback, useEffect, useState } from 'react';
+import type {
+  MistakeEntry,
+  Question,
+  SkillProgress,
+  TierId,
+  UserProgressState,
+} from '../types/math';
+
+const STORAGE_KEY = 'lumina-math-progress-v1';
+const SRS_INTERVAL_DAYS = [1, 3, 7, 14, 30, 60];
+
+function todayKey(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function daysBetween(a: string, b: string): number {
+  const da = new Date(`${a}T00:00:00`);
+  const db = new Date(`${b}T00:00:00`);
+  return Math.round((db.getTime() - da.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+export function createEmptySkillProgress(skillId: string): SkillProgress {
+  return {
+    skillId,
+    smartScore: 0,
+    attempts: 0,
+    correct: 0,
+    streak: 0,
+    bestStreak: 0,
+    lastPracticedAt: null,
+    nextReviewAt: null,
+    srsStage: 0,
+    completedChallenges: [],
+    ahaNote: '',
+  };
+}
+
+const DEFAULT_STATE: UserProgressState = {
+  version: 1,
+  skills: {},
+  mistakes: [],
+  dailyStreak: 0,
+  lastActiveDate: null,
+  totalMinutes: 0,
+  totalAnswered: 0,
+  placementCompleted: false,
+  recommendedTierId: 'tier-0',
+};
+
+function loadState(): UserProgressState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_STATE;
+    const parsed = JSON.parse(raw) as Partial<UserProgressState>;
+    return {
+      ...DEFAULT_STATE,
+      ...parsed,
+      skills: parsed.skills ?? {},
+      mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
+    };
+  } catch {
+    return DEFAULT_STATE;
+  }
+}
+
+/**
+ * Empathetic SmartScore delta:
+ * - Rewards consistent understanding smoothly (0 -> 50 -> 80 -> 100).
+ * - Never harshly wipes progress on a mistake (-3 to -6 max, never below 0).
+ */
+export function computeNextSmartScore(
+  current: number,
+  isCorrect: boolean,
+  newStreak: number
+): number {
+  if (isCorrect) {
+    if (current < 45) return Math.min(100, current + 12 + Math.min(4, newStreak));
+    if (current < 75) return Math.min(100, current + 8 + Math.min(3, newStreak));
+    if (current < 90) return Math.min(100, current + 5 + (newStreak >= 3 ? 2 : 0));
+    return Math.min(100, current + 4);
+  } else {
+    if (current <= 20) return Math.max(0, current - 2);
+    if (current <= 60) return Math.max(0, current - 4);
+    return Math.max(0, current - 6);
+  }
+}
+
+export function getQuestionTierForScore(smartScore: number): 1 | 2 | 3 {
+  if (smartScore < 48) return 1;
+  if (smartScore < 80) return 2;
+  return 3;
+}
+
+export function useProgressStore() {
+  const [state, setState] = useState<UserProgressState>(loadState);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [state]);
+
+  // Gently accumulate study minutes while tab is active
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setState((prev) => ({ ...prev, totalMinutes: prev.totalMinutes + 1 }));
+      }
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const touchActivity = (prev: UserProgressState): Pick<UserProgressState, 'dailyStreak' | 'lastActiveDate'> => {
+    const today = todayKey();
+    if (prev.lastActiveDate === today) {
+      return { dailyStreak: Math.max(1, prev.dailyStreak), lastActiveDate: today };
+    }
+    if (prev.lastActiveDate && daysBetween(prev.lastActiveDate, today) === 1) {
+      return { dailyStreak: prev.dailyStreak + 1, lastActiveDate: today };
+    }
+    return { dailyStreak: 1, lastActiveDate: today };
+  };
+
+  const getSkillProgress = useCallback(
+    (skillId: string): SkillProgress =>
+      state.skills[skillId] ?? createEmptySkillProgress(skillId),
+    [state.skills]
+  );
+
+  const recordAnswer = useCallback(
+    (skillId: string, question: Question, userAnswer: string, isCorrect: boolean) => {
+      const now = Date.now();
+      setState((prev) => {
+        const existing = prev.skills[skillId] ?? createEmptySkillProgress(skillId);
+        const nextStreak = isCorrect ? existing.streak + 1 : 0;
+        const nextSmartScore = computeNextSmartScore(
+          existing.smartScore,
+          isCorrect,
+          nextStreak
+        );
+
+        let nextSrsStage = existing.srsStage;
+        let nextReviewAt = existing.nextReviewAt;
+        if (isCorrect && nextSmartScore >= 60) {
+          nextSrsStage = Math.min(SRS_INTERVAL_DAYS.length - 1, existing.srsStage + (nextSmartScore >= 80 ? 1 : 0));
+          const days = SRS_INTERVAL_DAYS[nextSrsStage];
+          nextReviewAt = now + days * 24 * 60 * 60 * 1000;
+        } else if (!isCorrect) {
+          nextSrsStage = Math.max(0, existing.srsStage - 1);
+          nextReviewAt = now + 24 * 60 * 60 * 1000;
+        }
+
+        const updatedSkill: SkillProgress = {
+          ...existing,
+          smartScore: nextSmartScore,
+          attempts: existing.attempts + 1,
+          correct: existing.correct + (isCorrect ? 1 : 0),
+          streak: nextStreak,
+          bestStreak: Math.max(existing.bestStreak, nextStreak),
+          lastPracticedAt: now,
+          nextReviewAt,
+          srsStage: nextSrsStage,
+        };
+
+        let nextMistakes = prev.mistakes;
+        if (!isCorrect) {
+          const entry: MistakeEntry = {
+            id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+            skillId,
+            prompt: question.prompt,
+            promptLatex: question.promptLatex,
+            userAnswer: userAnswer.trim() || '(blank)',
+            correctAnswer: question.correctAnswer,
+            walkthroughSteps: question.walkthroughSteps,
+            timestamp: now,
+            resolved: false,
+          };
+          nextMistakes = [entry, ...prev.mistakes].slice(0, 80);
+        }
+
+        return {
+          ...prev,
+          ...touchActivity(prev),
+          totalAnswered: prev.totalAnswered + 1,
+          skills: {
+            ...prev.skills,
+            [skillId]: updatedSkill,
+          },
+          mistakes: nextMistakes,
+        };
+      });
+    },
+    []
+  );
+
+  const toggleChallenge = useCallback((skillId: string, challengeId: number) => {
+    setState((prev) => {
+      const existing = prev.skills[skillId] ?? createEmptySkillProgress(skillId);
+      const has = existing.completedChallenges.includes(challengeId);
+      const completedChallenges = has
+        ? existing.completedChallenges.filter((id) => id !== challengeId)
+        : [...existing.completedChallenges, challengeId];
+      // Small intuition boost for exploring the shader lab!
+      const bonusScore =
+        !has && existing.smartScore < 20 ? Math.min(20, existing.smartScore + 6) : existing.smartScore;
+      return {
+        ...prev,
+        ...touchActivity(prev),
+        skills: {
+          ...prev.skills,
+          [skillId]: {
+            ...existing,
+            smartScore: bonusScore,
+            completedChallenges,
+            lastPracticedAt: Date.now(),
+          },
+        },
+      };
+    });
+  }, []);
+
+  const setAhaNote = useCallback((skillId: string, note: string) => {
+    setState((prev) => {
+      const existing = prev.skills[skillId] ?? createEmptySkillProgress(skillId);
+      return {
+        ...prev,
+        skills: {
+          ...prev.skills,
+          [skillId]: {
+            ...existing,
+            ahaNote: note,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const resolveMistake = useCallback((mistakeId: string) => {
+    setState((prev) => ({
+      ...prev,
+      mistakes: prev.mistakes.map((m) =>
+        m.id === mistakeId ? { ...m, resolved: !m.resolved } : m
+      ),
+    }));
+  }, []);
+
+  const deleteMistake = useCallback((mistakeId: string) => {
+    setState((prev) => ({
+      ...prev,
+      mistakes: prev.mistakes.filter((m) => m.id !== mistakeId),
+    }));
+  }, []);
+
+  const completePlacement = useCallback((recommendedTierId: TierId, masteredSkillIds: string[]) => {
+    const now = Date.now();
+    setState((prev) => {
+      const nextSkills = { ...prev.skills };
+      for (const sid of masteredSkillIds) {
+        const existing = nextSkills[sid] ?? createEmptySkillProgress(sid);
+        if (existing.smartScore < 70) {
+          nextSkills[sid] = {
+            ...existing,
+            smartScore: 72,
+            lastPracticedAt: now,
+            nextReviewAt: now + 7 * 24 * 60 * 60 * 1000,
+            srsStage: 2,
+          };
+        }
+      }
+      return {
+        ...prev,
+        ...touchActivity(prev),
+        placementCompleted: true,
+        recommendedTierId,
+        skills: nextSkills,
+      };
+    });
+  }, []);
+
+  const exportJson = useCallback(() => {
+    return JSON.stringify(state, null, 2);
+  }, [state]);
+
+  const importJson = useCallback((raw: string): boolean => {
+    try {
+      const parsed = JSON.parse(raw) as Partial<UserProgressState>;
+      if (!parsed || typeof parsed !== 'object' || !parsed.skills) return false;
+      setState({
+        ...DEFAULT_STATE,
+        ...parsed,
+        skills: parsed.skills,
+        mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const resetProgress = useCallback(() => {
+    setState(DEFAULT_STATE);
+  }, []);
+
+  const dueReviewSkillIds = Object.values(state.skills)
+    .filter((s) => s.nextReviewAt !== null && s.nextReviewAt <= Date.now() && s.smartScore >= 40)
+    .sort((a, b) => (a.nextReviewAt ?? 0) - (b.nextReviewAt ?? 0))
+    .map((s) => s.skillId);
+
+  return {
+    state,
+    getSkillProgress,
+    recordAnswer,
+    toggleChallenge,
+    setAhaNote,
+    resolveMistake,
+    deleteMistake,
+    completePlacement,
+    exportJson,
+    importJson,
+    resetProgress,
+    dueReviewSkillIds,
+  };
+}
