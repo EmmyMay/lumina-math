@@ -611,9 +611,9 @@ export const BalanceScaleLab: React.FC<LabProps> = ({ preset, onMilestone }) => 
           <div className="lab-controls">
             <label className="slider-control">
               <span className="slider-header">
-                <span>Test Value x (or drag canvas)</span>
+                <span>Test value x</span>
                 <span className="slider-val">
-                  x = {xVal.toFixed(1)}
+                  {xVal.toFixed(1)}
                   {exactSol !== null && isBalanced ? ' ✓' : ''}
                 </span>
               </span>
