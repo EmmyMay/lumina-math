@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,6 +15,7 @@ import {
 } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import type { Question, SkillDefinition, SkillProgress, TierDefinition } from '../types/math';
+import type { LessonStep } from '../utils/router';
 import { ROADMAP } from '../curriculum/roadmap';
 import { MathLabRenderer } from '../labs/LabRegistry';
 import { ChapterIcon } from './ChapterIcon';
@@ -25,6 +26,8 @@ import { PracticePanel } from './PracticePanel';
 interface LessonStudioProps {
   tier: TierDefinition;
   skill: SkillDefinition;
+  step: LessonStep;
+  onChangeStep: (step: LessonStep) => void;
   progress: SkillProgress;
   prevSkill: SkillDefinition | null;
   nextSkill: SkillDefinition | null;
@@ -40,8 +43,6 @@ interface LessonStudioProps {
   onSaveAhaNote: (skillId: string, note: string) => void;
 }
 
-type LessonStep = 'why' | 'intuition' | 'explore' | 'practice' | 'reflect';
-
 const STEPS: { id: LessonStep; label: string; icon: Icon }[] = [
   { id: 'why', label: 'Why', icon: Compass },
   { id: 'intuition', label: 'Intuition', icon: Lightbulb },
@@ -53,6 +54,8 @@ const STEPS: { id: LessonStep; label: string; icon: Icon }[] = [
 export function LessonStudio({
   tier,
   skill,
+  step,
+  onChangeStep,
   progress,
   prevSkill,
   nextSkill,
@@ -62,19 +65,28 @@ export function LessonStudio({
   onToggleChallenge,
   onSaveAhaNote,
 }: LessonStudioProps) {
-  const [step, setStep] = useState<LessonStep>('why');
   const [stepDir, setStepDir] = useState<'next' | 'prev'>('next');
   const [beatIndex, setBeatIndex] = useState(0);
   const [beatDir, setBeatDir] = useState<'next' | 'prev'>('next');
   const [showAllBeats, setShowAllBeats] = useState(false);
   const [experimentIdx, setExperimentIdx] = useState(0);
   const [peekLab, setPeekLab] = useState(false);
+  const prevStepIdxRef = useRef(STEPS.findIndex((s) => s.id === step));
+
+  useEffect(() => {
+    const nextIdx = STEPS.findIndex((s) => s.id === step);
+    if (nextIdx !== prevStepIdxRef.current) {
+      setStepDir(nextIdx >= prevStepIdxRef.current ? 'next' : 'prev');
+      prevStepIdxRef.current = nextIdx;
+    }
+  }, [step]);
 
   const goToStep = (nextStep: LessonStep) => {
     const currIdx = STEPS.findIndex((s) => s.id === step);
     const nextIdx = STEPS.findIndex((s) => s.id === nextStep);
     setStepDir(nextIdx >= currIdx ? 'next' : 'prev');
-    setStep(nextStep);
+    prevStepIdxRef.current = nextIdx;
+    onChangeStep(nextStep);
   };
 
   const goToBeat = (nextIdx: number) => {
@@ -83,7 +95,6 @@ export function LessonStudio({
   };
 
   useEffect(() => {
-    setStep('why');
     setBeatIndex(0);
     setShowAllBeats(false);
     setExperimentIdx(0);

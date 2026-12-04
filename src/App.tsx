@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Flame,
@@ -9,14 +9,13 @@ import {
 import type { LabId } from './types/math';
 import { ALL_SKILLS, getSkillById, getTierById } from './curriculum/roadmap';
 import { useProgressStore } from './store/useProgressStore';
+import { buildPath, parseRoute, type AppRoute, type LessonStep } from './utils/router';
 import { RoadmapView } from './components/RoadmapView';
 import { LessonStudio } from './components/LessonStudio';
 import { SandboxGalleryView } from './components/SandboxGalleryView';
 import { JournalView } from './components/JournalView';
 import { PlacementDialog } from './components/PlacementDialog';
 import { SettingsDialog } from './components/SettingsDialog';
-
-type ViewMode = 'roadmap' | 'lesson' | 'labs' | 'journal';
 
 export default function App() {
   const {
@@ -34,14 +33,17 @@ export default function App() {
     dueReviewSkillIds,
   } = useProgressStore();
 
-  const [view, setView] = useState<ViewMode>('roadmap');
-  const [activeSkillId, setActiveSkillId] = useState<string>(ALL_SKILLS[0].id);
+  const [route, setRoute] = useState<AppRoute>(() =>
+    parseRoute(window.location.pathname)
+  );
   const [lessonDir, setLessonDir] = useState<'enter' | 'next' | 'prev'>('enter');
-  const [activeLabId, setActiveLabId] = useState<LabId>('number-sense');
   const [placementOpen, setPlacementOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const runViewTransition = (transitionType: string, update: () => void) => {
+  const routeRef = useRef(route);
+  routeRef.current = route;
+
+  const runViewTransition = useCallback((transitionType: string, update: () => void) => {
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const doc = document as Document & {
       startViewTransition?: (cb: () => void) => { finished: Promise<void> };
@@ -55,36 +57,131 @@ export default function App() {
     } else {
       update();
     }
-  };
+  }, []);
 
-  const openSkill = (skillId: string) => {
-    const currIdx = ALL_SKILLS.findIndex((s) => s.id === activeSkillId);
-    const nextIdx = ALL_SKILLS.findIndex((s) => s.id === skillId);
-    const dir: 'enter' | 'next' | 'prev' =
-      view === 'lesson'
-        ? nextIdx >= currIdx
-          ? 'next'
-          : 'prev'
-        : 'enter';
+  const navigate = useCallback(
+    (next: AppRoute, options?: { replace?: boolean; scrollTop?: boolean }) => {
+      const prev = routeRef.current;
+      const nextPath = buildPath(next);
+      const currPath = window.location.pathname;
 
-    runViewTransition(`lesson-${dir}`, () => {
-      setLessonDir(dir);
-      setActiveSkillId(skillId);
-      setView('lesson');
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+      const isLessonSwap =
+        prev.view === 'lesson' &&
+        next.view === 'lesson' &&
+        prev.skillId !== next.skillId;
 
-  const openLab = (labId: LabId) => {
-    setActiveLabId(labId);
-    setView('labs');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+      let dir: 'enter' | 'next' | 'prev' = 'enter';
+      if (isLessonSwap) {
+        const prevIdx = ALL_SKILLS.findIndex((s) => s.id === prev.skillId);
+        const nextIdx = ALL_SKILLS.findIndex((s) => s.id === next.skillId);
+        dir = nextIdx >= prevIdx ? 'next' : 'prev';
+      }
 
-  const activeSkill = useMemo(
-    () => getSkillById(activeSkillId) ?? ALL_SKILLS[0],
-    [activeSkillId]
+      if (nextPath !== currPath) {
+        if (options?.replace) {
+          window.history.replaceState(next, '', nextPath);
+        } else {
+          window.history.pushState(next, '', nextPath);
+        }
+      }
+
+      if (isLessonSwap) {
+        runViewTransition(`lesson-${dir}`, () => {
+          setLessonDir(dir);
+          setRoute(next);
+        });
+      } else {
+        setLessonDir(dir);
+        setRoute(next);
+      }
+
+      if (options?.scrollTop !== false) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [runViewTransition]
   );
+
+  // Sync browser Back / Forward buttons and trackpad swipe-back
+  useEffect(() => {
+    const onPopState = () => {
+      const prev = routeRef.current;
+      const next = parseRoute(window.location.pathname);
+
+      const isLessonSwap =
+        prev.view === 'lesson' &&
+        next.view === 'lesson' &&
+        prev.skillId !== next.skillId;
+
+      if (isLessonSwap) {
+        const prevIdx = ALL_SKILLS.findIndex((s) => s.id === prev.skillId);
+        const nextIdx = ALL_SKILLS.findIndex((s) => s.id === next.skillId);
+        const dir: 'next' | 'prev' = nextIdx >= prevIdx ? 'next' : 'prev';
+        runViewTransition(`lesson-${dir}`, () => {
+          setLessonDir(dir);
+          setRoute(next);
+        });
+      } else {
+        setLessonDir('enter');
+        setRoute(next);
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [runViewTransition]);
+
+  // Keep browser tab & history entry titles accurate, and canonicalize fallback URLs
+  useEffect(() => {
+    const canonical = buildPath(route);
+    if (window.location.pathname !== canonical) {
+      window.history.replaceState(route, '', canonical);
+    }
+
+    if (route.view === 'lesson') {
+      const skill = getSkillById(route.skillId);
+      document.title = skill
+        ? `${skill.title.replace(/\$/g, '')} — Lumina Math`
+        : 'Lumina Math';
+    } else if (route.view === 'labs') {
+      document.title = 'Interactive Labs — Lumina Math';
+    } else if (route.view === 'journal') {
+      document.title = 'Journal — Lumina Math';
+    } else {
+      document.title = 'Lumina Math';
+    }
+  }, [route]);
+
+  const openSkill = useCallback(
+    (skillId: string, step: LessonStep = 'why') => {
+      navigate({ view: 'lesson', skillId, step });
+    },
+    [navigate]
+  );
+
+  const changeLessonStep = useCallback(
+    (step: LessonStep) => {
+      if (routeRef.current.view !== 'lesson') return;
+      navigate(
+        { view: 'lesson', skillId: routeRef.current.skillId, step },
+        { scrollTop: false }
+      );
+    },
+    [navigate]
+  );
+
+  const openLab = useCallback(
+    (labId: LabId) => {
+      navigate({ view: 'labs', labId });
+    },
+    [navigate]
+  );
+
+  const activeSkill = useMemo(() => {
+    const id = route.view === 'lesson' ? route.skillId : ALL_SKILLS[0].id;
+    return getSkillById(id) ?? ALL_SKILLS[0];
+  }, [route]);
+
   const activeTier = useMemo(
     () => getTierById(activeSkill.tierId),
     [activeSkill.tierId]
@@ -100,12 +197,12 @@ export default function App() {
   const journalBadgeCount =
     dueReviewSkillIds.length + state.mistakes.filter((m) => !m.resolved).length;
 
-  const navIndex = view === 'labs' ? 1 : view === 'journal' ? 2 : 0;
+  const navIndex = route.view === 'labs' ? 1 : route.view === 'journal' ? 2 : 0;
 
   const mainClass =
-    view === 'labs'
+    route.view === 'labs'
       ? 'main-content wide'
-      : view === 'lesson'
+      : route.view === 'lesson'
         ? 'main-content lesson-shell'
         : 'main-content';
 
@@ -115,7 +212,7 @@ export default function App() {
         <button
           type="button"
           className="brand-btn"
-          onClick={() => setView('roadmap')}
+          onClick={() => navigate({ view: 'roadmap' })}
         >
           <span className="brand-mark" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
@@ -148,24 +245,33 @@ export default function App() {
           />
           <button
             type="button"
-            className={`nav-pill ${view === 'roadmap' || view === 'lesson' ? 'active' : ''}`}
-            onClick={() => setView('roadmap')}
+            className={`nav-pill ${route.view === 'roadmap' || route.view === 'lesson' ? 'active' : ''}`}
+            onClick={() => navigate({ view: 'roadmap' })}
           >
-            <BookOpen size={16} weight={view === 'roadmap' || view === 'lesson' ? 'fill' : 'duotone'} /> Learn
+            <BookOpen
+              size={16}
+              weight={route.view === 'roadmap' || route.view === 'lesson' ? 'fill' : 'duotone'}
+            />{' '}
+            Learn
           </button>
           <button
             type="button"
-            className={`nav-pill ${view === 'labs' ? 'active' : ''}`}
-            onClick={() => setView('labs')}
+            className={`nav-pill ${route.view === 'labs' ? 'active' : ''}`}
+            onClick={() =>
+              navigate({
+                view: 'labs',
+                labId: route.view === 'labs' ? route.labId : 'number-sense',
+              })
+            }
           >
-            <Flask size={16} weight={view === 'labs' ? 'fill' : 'duotone'} /> Labs
+            <Flask size={16} weight={route.view === 'labs' ? 'fill' : 'duotone'} /> Labs
           </button>
           <button
             type="button"
-            className={`nav-pill ${view === 'journal' ? 'active' : ''}`}
-            onClick={() => setView('journal')}
+            className={`nav-pill ${route.view === 'journal' ? 'active' : ''}`}
+            onClick={() => navigate({ view: 'journal' })}
           >
-            <Notebook size={16} weight={view === 'journal' ? 'fill' : 'duotone'} /> Journal
+            <Notebook size={16} weight={route.view === 'journal' ? 'fill' : 'duotone'} /> Journal
             {journalBadgeCount > 0 && (
               <span className="nav-badge">{journalBadgeCount}</span>
             )}
@@ -192,54 +298,56 @@ export default function App() {
 
       <main className={mainClass}>
         <div
-          key={view === 'lesson' ? `lesson-${activeSkill.id}` : view}
+          key={route.view === 'lesson' ? `lesson-${activeSkill.id}` : route.view}
           className={
-            view === 'lesson'
+            route.view === 'lesson'
               ? `view-stage view-stage--lesson-${lessonDir} lesson-vt-root`
               : 'view-stage'
           }
         >
-          {view === 'roadmap' && (
+          {route.view === 'roadmap' && (
             <RoadmapView
               progressState={state}
               getSkillProgress={getSkillProgress}
               dueReviewCount={dueReviewSkillIds.length}
-              onSelectSkill={openSkill}
+              onSelectSkill={(sid) => openSkill(sid)}
               onOpenLab={openLab}
               onOpenPlacement={() => setPlacementOpen(true)}
-              onOpenJournal={() => setView('journal')}
+              onOpenJournal={() => navigate({ view: 'journal' })}
             />
           )}
 
-          {view === 'lesson' && activeTier && (
+          {route.view === 'lesson' && activeTier && (
             <LessonStudio
               tier={activeTier}
               skill={activeSkill}
+              step={route.step}
+              onChangeStep={changeLessonStep}
               progress={getSkillProgress(activeSkill.id)}
               prevSkill={prevSkill}
               nextSkill={nextSkill}
-              onBack={() => setView('roadmap')}
-              onSelectSkill={openSkill}
+              onBack={() => navigate({ view: 'roadmap' })}
+              onSelectSkill={(sid) => openSkill(sid)}
               onRecordAnswer={recordAnswer}
               onToggleChallenge={toggleChallenge}
               onSaveAhaNote={setAhaNote}
             />
           )}
 
-          {view === 'labs' && (
+          {route.view === 'labs' && (
             <SandboxGalleryView
-              activeLabId={activeLabId}
-              onSelectLab={setActiveLabId}
-              onJumpToTierSkill={openSkill}
+              activeLabId={route.labId}
+              onSelectLab={(labId) => navigate({ view: 'labs', labId }, { scrollTop: false })}
+              onJumpToTierSkill={(sid) => openSkill(sid)}
             />
           )}
 
-          {view === 'journal' && (
+          {route.view === 'journal' && (
             <JournalView
               skillsProgress={state.skills}
               mistakes={state.mistakes}
               dueReviewSkillIds={dueReviewSkillIds}
-              onOpenSkill={openSkill}
+              onOpenSkill={(sid) => openSkill(sid)}
               onResolveMistake={resolveMistake}
               onDeleteMistake={deleteMistake}
             />
@@ -250,26 +358,34 @@ export default function App() {
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
         <button
           type="button"
-          className={`mobile-nav-btn ${view === 'roadmap' || view === 'lesson' ? 'active' : ''}`}
-          onClick={() => setView('roadmap')}
+          className={`mobile-nav-btn ${route.view === 'roadmap' || route.view === 'lesson' ? 'active' : ''}`}
+          onClick={() => navigate({ view: 'roadmap' })}
         >
-          <BookOpen size={20} weight={view === 'roadmap' || view === 'lesson' ? 'fill' : 'duotone'} />
+          <BookOpen
+            size={20}
+            weight={route.view === 'roadmap' || route.view === 'lesson' ? 'fill' : 'duotone'}
+          />
           <span>Learn</span>
         </button>
         <button
           type="button"
-          className={`mobile-nav-btn ${view === 'labs' ? 'active' : ''}`}
-          onClick={() => setView('labs')}
+          className={`mobile-nav-btn ${route.view === 'labs' ? 'active' : ''}`}
+          onClick={() =>
+            navigate({
+              view: 'labs',
+              labId: route.view === 'labs' ? route.labId : 'number-sense',
+            })
+          }
         >
-          <Flask size={20} weight={view === 'labs' ? 'fill' : 'duotone'} />
+          <Flask size={20} weight={route.view === 'labs' ? 'fill' : 'duotone'} />
           <span>Labs</span>
         </button>
         <button
           type="button"
-          className={`mobile-nav-btn ${view === 'journal' ? 'active' : ''}`}
-          onClick={() => setView('journal')}
+          className={`mobile-nav-btn ${route.view === 'journal' ? 'active' : ''}`}
+          onClick={() => navigate({ view: 'journal' })}
         >
-          <Notebook size={20} weight={view === 'journal' ? 'fill' : 'duotone'} />
+          <Notebook size={20} weight={route.view === 'journal' ? 'fill' : 'duotone'} />
           <span>Journal</span>
         </button>
       </nav>
@@ -279,7 +395,7 @@ export default function App() {
         onClose={() => setPlacementOpen(false)}
         onComplete={(tierId, masteredIds) => {
           completePlacement(tierId, masteredIds);
-          setView('roadmap');
+          navigate({ view: 'roadmap' });
         }}
       />
 
