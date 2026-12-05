@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, protocol, net } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, protocol, net } from 'electron';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,7 +11,10 @@ import {
 
 const DEV_SERVER_URL = process.env.LUMINA_DEV_SERVER_URL;
 const DIST_DIR = join(__dirname, '..', 'dist');
+const ICON_PATH = join(__dirname, '..', 'build', 'icon.png');
 const APP_SCHEME = 'lumina';
+
+app.setName('Lumina Math');
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -29,12 +32,13 @@ let mainWindow: BrowserWindow | null = null;
 
 function createMainWindow(): void {
   mainWindow = new BrowserWindow({
-    width: 1380,
-    height: 880,
-    minWidth: 920,
+    width: 1420,
+    height: 900,
+    minWidth: 960,
     minHeight: 640,
     show: false,
     title: 'Lumina Math',
+    icon: existsSync(ICON_PATH) ? ICON_PATH : undefined,
     backgroundColor: '#121214',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     trafficLightPosition: process.platform === 'darwin' ? { x: 16, y: 18 } : undefined,
@@ -131,6 +135,12 @@ function registerIpcHandlers(): void {
 }
 
 app.whenReady().then(() => {
+  if (process.platform === 'darwin' && app.dock && existsSync(ICON_PATH)) {
+    const dockImg = nativeImage.createFromPath(ICON_PATH);
+    if (!dockImg.isEmpty()) {
+      app.dock.setIcon(dockImg);
+    }
+  }
   if (!DEV_SERVER_URL) {
     registerStaticProtocol();
   }

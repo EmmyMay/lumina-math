@@ -1,6 +1,8 @@
 {
   "name": "lumina-math",
   "version": "1.0.0",
+  "description": "Interactive 3D & WebGL2 Zero-to-Hero Mathematics Desktop Studio with Multi-Soul AI Agent",
+  "author": "Emmanuel Olorunleke",
   "type": "module",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -8,11 +10,68 @@
     "build": "tsc -b && vite build",
     "build:electron": "tsc -p tsconfig.electron.json && node -e \"require('fs').writeFileSync('dist-electron/package.json', JSON.stringify({type:'commonjs'}))\"",
     "build:desktop": "npm run build && npm run build:electron",
+    "dist:mac": "npm run build:desktop && electron-builder --mac",
     "desktop": "npm run build:electron && concurrently -k \"vite --port 5173 --strictPort\" \"wait-on http://127.0.0.1:5173 && LUMINA_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
     "desktop:prod": "npm run build:desktop && electron .",
     "preview": "vite preview --host",
     "test": "vitest run",
     "test:watch": "vitest"
+  },
+  "build": {
+    "appId": "com.lumina.math",
+    "productName": "Lumina Math",
+    "copyright": "Copyright © 2026 Emmanuel Olorunleke",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.education",
+      "icon": "build/icon.icns",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "identity": "Emmanuel Olorunleke (26836KWQM6)",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["arm64"]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "Lumina Math",
+      "icon": "build/icon.icns",
+      "iconSize": 100,
+      "contents": [
+        {
+          "x": 140,
+          "y": 170,
+          "type": "file"
+        },
+        {
+          "x": 400,
+          "y": 170,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ],
+      "window": {
+        "width": 540,
+        "height": 340
+      }
+    }
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
@@ -30,6 +89,7 @@
     "@vitejs/plugin-react": "^4.5.0",
     "concurrently": "^10.1.0",
     "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "typescript": "~5.8.3",
     "vite": "^6.3.5",
     "vitest": "^3.1.4",
