@@ -43,15 +43,12 @@ describe('Multi-Soul CLI Stream Parser', () => {
 });
 
 describe('Tutor Protocol Segments & Screen Context', () => {
-  it('parses prose, live VISUAL JSON blocks, and ACTION chips cleanly', () => {
-    const reply = `Picture starting at $-2$ and moving right:\n\n<<<VISUAL\n{"type":"number-line","min":-6,"max":6,"start":-2,"jump":5,"label":"Move +5"}\n>>>\n\nYou land on $+3$!\n\n<<<ACTION\n{"label":"Open Number Sense Lab","route":{"view":"labs","labId":"number-sense"}}\n>>>`;
+  it('parses prose, live VISUAL JSON blocks, HIGHLIGHT, QUIZ, and ACTION chips cleanly', () => {
+    const reply = `Picture starting at $-2$ and moving right:\n\n<<<VISUAL\n{"type":"number-line","min":-6,"max":6,"start":-2,"jump":5,"label":"Move +5"}\n>>>\n\n<<<HIGHLIGHT\n{"target":"formula","caption":"Check the sign"}\n>>>\n\n<<<QUIZ\n{"prompt":"What is $-2 + 5$?","choices":["-7","-3","3","7"],"correctIndex":2,"explanation":"Walk 5 steps right from -2 to reach 3."}\n>>>\n\nYou land on $+3$!\n\n<<<ACTION\n{"label":"Open Number Sense Lab","route":{"view":"labs","labId":"number-sense"}}\n>>>`;
 
     const segs = parseTutorSegments(reply);
-    expect(segs).toHaveLength(4);
-    expect(segs[0].type).toBe('text');
-    expect(segs[1].type).toBe('visual');
-    expect(segs[2].type).toBe('text');
-    expect(segs[3].type).toBe('action');
+    expect(segs).toHaveLength(6);
+    expect(segs.map((s) => s.type)).toEqual(['text', 'visual', 'highlight', 'quiz', 'text', 'action']);
   });
 
   it('hides incomplete <<<VISUAL blocks while streaming', () => {

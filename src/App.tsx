@@ -5,6 +5,7 @@ import {
   Flask,
   GearSix,
   Notebook,
+  SidebarSimple,
 } from '@phosphor-icons/react';
 import type { LabId } from './types/math';
 import { ALL_SKILLS, getSkillById, getTierById } from './curriculum/roadmap';
@@ -15,10 +16,16 @@ import { LessonStudio } from './components/LessonStudio';
 import { SandboxGalleryView } from './components/SandboxGalleryView';
 import { JournalView } from './components/JournalView';
 import { PlacementDialog } from './components/PlacementDialog';
+import { ScreenPointerOverlay } from './components/ScreenPointerOverlay';
 import { SettingsDialog } from './components/SettingsDialog';
 import { TutorAgent } from './components/TutorAgent';
 import { isElectronDesktop } from './utils/tutorClient';
-import type { ActivePracticeSnapshot, ScreenSnapshot } from './utils/tutorProtocol';
+import type {
+  ActivePracticeSnapshot,
+  PinnedContext,
+  ScreenSnapshot,
+  TutorHighlightSpec,
+} from './utils/tutorProtocol';
 
 export default function App() {
   const {
@@ -42,13 +49,45 @@ export default function App() {
   const [lessonDir, setLessonDir] = useState<'enter' | 'next' | 'prev'>('enter');
   const [placementOpen, setPlacementOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [tutorOpen, setTutorOpen] = useState(false);
+  const [tutorOpen, setTutorOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' && (isElectronDesktop() || window.innerWidth >= 1240)
+  );
+  const [pointMode, setPointMode] = useState(false);
+  const [pinnedContext, setPinnedContext] = useState<PinnedContext | null>(null);
   const [tutorPendingPrompt, setTutorPendingPrompt] = useState<string | null>(null);
   const [practiceSnap, setPracticeSnap] = useState<ActivePracticeSnapshot | null>(null);
 
   const askTutorWithPrompt = useCallback((prompt: string) => {
     setTutorPendingPrompt(prompt);
     setTutorOpen(true);
+  }, []);
+
+  const handlePinTarget = useCallback((target: PinnedContext, autoAskPrompt?: string) => {
+    setPinnedContext(target);
+    setTutorOpen(true);
+    if (autoAskPrompt) {
+      setTutorPendingPrompt(autoAskPrompt);
+    }
+  }, []);
+
+  const handleHighlightOnScreen = useCallback((spec: TutorHighlightSpec) => {
+    const selectorMap: Record<TutorHighlightSpec['target'], string> = {
+      formula: '.formula-banner, .question-latex',
+      visual: '.q-visual-card, .explainer-box',
+      practice: '.question-area, .practice-card',
+      lab: '.three-stage, .shader-stage, .arith-stage',
+      why: '.why-grid, .beat-prose',
+      intuition: '.beat-card, .explainer-box',
+    };
+    const el = document.querySelector(selectorMap[spec.target]) as HTMLElement | null;
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('agent-spotlight');
+    void el.offsetWidth;
+    el.classList.add('agent-spotlight');
+    window.setTimeout(() => {
+      el.classList.remove('agent-spotlight');
+    }, 2600);
   }, []);
 
   const routeRef = useRef(route);
@@ -244,6 +283,7 @@ export default function App() {
             ? activeSkill.labId
             : undefined,
       practice: route.view === 'lesson' && route.step === 'practice' ? practiceSnap : null,
+      pinned: pinnedContext,
       unresolvedMistakesCount,
       masteredSkillsCount,
       totalSkillsCount: ALL_SKILLS.length,
@@ -253,6 +293,7 @@ export default function App() {
       activeTier,
       activeSkill,
       practiceSnap,
+      pinnedContext,
       unresolvedMistakesCount,
       masteredSkillsCount,
     ]
@@ -339,6 +380,15 @@ export default function App() {
           )}
           <button
             type="button"
+            className={`icon-btn ${tutorOpen ? 'active' : ''}`}
+            aria-label={tutorOpen ? 'Hide AI Agent pane' : 'Show AI Agent pane'}
+            title="Toggle AI Agent (⌘K)"
+            onClick={() => setTutorOpen((v) => !v)}
+          >
+            <SidebarSimple size={18} weight={tutorOpen ? 'fill' : 'duotone'} />
+          </button>
+          <button
+            type="button"
             className="icon-btn"
             aria-label="Settings"
             onClick={() => setSettingsOpen(true)}
@@ -348,7 +398,8 @@ export default function App() {
         </div>
       </header>
 
-      <main className={mainClass}>
+      <div className={`workspace-shell ${tutorOpen ? 'tutor-docked' : ''}`}>
+        <main className={mainClass}>
         <div
           key={route.view === 'lesson' ? `lesson-${activeSkill.id}` : route.view}
           className={
@@ -407,7 +458,28 @@ export default function App() {
             />
           )}
         </div>
-      </main>
+        </main>
+
+        <TutorAgent
+          snapshot={screenSnapshot}
+          open={tutorOpen}
+          onOpenChange={setTutorOpen}
+          pointMode={pointMode}
+          onTogglePointMode={() => setPointMode((v) => !v)}
+          pinned={pinnedContext}
+          onClearPinned={() => setPinnedContext(null)}
+          pendingPrompt={tutorPendingPrompt}
+          onConsumePendingPrompt={() => setTutorPendingPrompt(null)}
+          onNavigate={(nextRoute) => navigate(nextRoute)}
+          onHighlightOnScreen={handleHighlightOnScreen}
+        />
+      </div>
+
+      <ScreenPointerOverlay
+        pointMode={pointMode}
+        onExitPointMode={() => setPointMode(false)}
+        onPinTarget={handlePinTarget}
+      />
 
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
         <button
@@ -459,15 +531,6 @@ export default function App() {
         onExportJson={exportJson}
         onImportJson={importJson}
         onResetProgress={resetProgress}
-      />
-
-      <TutorAgent
-        snapshot={screenSnapshot}
-        open={tutorOpen}
-        onOpenChange={setTutorOpen}
-        pendingPrompt={tutorPendingPrompt}
-        onConsumePendingPrompt={() => setTutorPendingPrompt(null)}
-        onNavigate={(nextRoute) => navigate(nextRoute)}
       />
     </div>
   );

@@ -2,10 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   ArrowUp,
-  Cpu,
+  Check,
+  CheckCircle,
+  Copy,
+  Crosshair,
   Eye,
   Sparkle,
   Stop,
+  Target,
   Trash,
   X,
 } from '@phosphor-icons/react';
@@ -20,9 +24,14 @@ import {
   buildTutorSystemPrompt,
   parseTutorSegments,
   serializeScreenContext,
+  type PinnedContext,
   type ScreenSnapshot,
+  type TutorHighlightSpec,
+  type TutorMiniQuizSpec,
+  type TutorMode,
 } from '../utils/tutorProtocol';
 import { MathFormula, MathText } from './MathText';
+import { ProviderIcon } from './ProviderIcon';
 import { QuestionVisual } from './QuestionVisual';
 
 interface ChatMessage {
@@ -30,6 +39,7 @@ interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   soul?: AgentSoulId;
+  pinned?: PinnedContext | null;
   error?: string;
 }
 
@@ -37,21 +47,70 @@ interface TutorAgentProps {
   snapshot: ScreenSnapshot;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  pointMode: boolean;
+  onTogglePointMode: () => void;
+  pinned: PinnedContext | null;
+  onClearPinned: () => void;
   pendingPrompt?: string | null;
   onConsumePendingPrompt?: () => void;
   onNavigate: (route: AppRoute) => void;
+  onHighlightOnScreen: (spec: TutorHighlightSpec) => void;
 }
 
 const SOUL_STORAGE_KEY = 'lumina_tutor_soul_v1';
 
-const SOUL_COLORS: Record<AgentSoulId, string> = {
-  antigravity: '#38bdf8',
-  claude: '#f59e0b',
-  codex: '#34d399',
+const MODE_OPTIONS: { id: TutorMode; label: string }[] = [
+  { id: 'socratic', label: 'Socratic' },
+  { id: 'explain', label: 'Explain' },
+  { id: 'quiz', label: 'Quiz Me' },
+];
+
+const InlineMiniQuiz: React.FC<{ quiz: TutorMiniQuizSpec }> = ({ quiz }) => {
+  const [picked, setPicked] = useState<number | null>(null);
+  const isCorrect = picked === quiz.correctIndex;
+
+  return (
+    <div className="tutor-quiz-card">
+      <div className="tutor-quiz-eyebrow">
+        <Target size={13} weight="duotone" color="var(--accent-primary)" />
+        <span>Quick Check</span>
+      </div>
+      <p className="tutor-quiz-prompt">
+        <MathText text={quiz.prompt} />
+      </p>
+      <div className="tutor-quiz-choices">
+        {quiz.choices.map((choice, idx) => {
+          const selected = picked === idx;
+          const correct = idx === quiz.correctIndex;
+          let cls = '';
+          if (picked !== null) {
+            if (correct) cls = 'correct';
+            else if (selected) cls = 'incorrect';
+          }
+          return (
+            <button
+              key={idx}
+              type="button"
+              disabled={picked !== null}
+              className={`tutor-quiz-btn ${cls}`}
+              onClick={() => setPicked(idx)}
+            >
+              <MathText text={choice} />
+            </button>
+          );
+        })}
+      </div>
+      {picked !== null && (
+        <div className={`tutor-quiz-feedback ${isCorrect ? 'correct' : 'incorrect'}`}>
+          <strong>{isCorrect ? 'Spot on!' : 'Almost —'}</strong>{' '}
+          <MathText text={quiz.explanation} />
+        </div>
+      )}
+    </div>
+  );
 };
 
 function renderTutorProse(content: string): React.ReactNode {
-  // Split display math $$...$$ first, then render paragraphs / lines cleanly
   const parts = content.split(/(\$\$[\s\S]*?\$\$)/g);
   return parts.map((part, idx) => {
     if (part.startsWith('$$') && part.endsWith('$$') && part.length > 4) {
@@ -67,7 +126,7 @@ function renderTutorProse(content: string): React.ReactNode {
       <div key={idx} className="tutor-text-block">
         {lines.map((line, li) => {
           const trimmed = line.trim();
-          if (!trimmed) return <div key={li} style={{ height: '6px' }} />;
+          if (!trimmed) return <div key={li} style={{ height: '5px' }} />;
           const isBullet = /^[-*•]\s+/.test(trimmed);
           const body = isBullet ? trimmed.replace(/^[-*•]\s+/, '') : trimmed;
           return (
@@ -88,12 +147,18 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
   snapshot,
   open,
   onOpenChange,
+  pointMode,
+  onTogglePointMode,
+  pinned,
+  onClearPinned,
   pendingPrompt,
   onConsumePendingPrompt,
   onNavigate,
+  onHighlightOnScreen,
 }) => {
   const [souls, setSouls] = useState<SoulInfo[]>([]);
   const [transport, setTransport] = useState<'electron' | 'dev-bridge' | 'offline'>('offline');
+  const [mode, setMode] = useState<TutorMode>('socratic');
   const [activeSoul, setActiveSoul] = useState<AgentSoulId>(() => {
     try {
       const saved = localStorage.getItem(SOUL_STORAGE_KEY);
@@ -101,7 +166,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
         return saved;
       }
     } catch {
-      // ignore storage errors
+      // ignore
     }
     return 'antigravity';
   });
@@ -110,19 +175,19 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
   const [draft, setDraft] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [statusText, setStatusText] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const cancelRef = useRef<(() => void) | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const firedHighlightsRef = useRef<Set<string>>(new Set());
 
-  // Detect installed local CLI souls (Antigravity, Claude, Codex)
   useEffect(() => {
     let active = true;
-    detectAvailableSouls().then(({ souls: found, transport: mode }) => {
+    detectAvailableSouls().then(({ souls: found, transport: trans }) => {
       if (!active) return;
       setSouls(found);
-      setTransport(mode);
-      // If stored soul isn't installed, automatically pick the first available one
+      setTransport(trans);
       const currentOk = found.some((s) => s.id === activeSoul && s.available);
       if (!currentOk) {
         const firstAvail = found.find((s) => s.available);
@@ -134,7 +199,6 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
     };
   }, []);
 
-  // Persist chosen soul
   useEffect(() => {
     try {
       localStorage.setItem(SOUL_STORAGE_KEY, activeSoul);
@@ -143,28 +207,25 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
     }
   }, [activeSoul]);
 
-  // Global Cmd+K / Ctrl+K shortcut to toggle the on-screen tutor
+  // Global Cmd+K / Ctrl+K shortcut
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         onOpenChange(!open);
-      } else if (e.key === 'Escape' && open) {
-        onOpenChange(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onOpenChange]);
 
-  // Focus input when drawer opens
+  // Focus composer when user pins something from screen
   useEffect(() => {
-    if (open) {
-      window.setTimeout(() => inputRef.current?.focus(), 80);
+    if (open && pinned) {
+      window.setTimeout(() => inputRef.current?.focus(), 60);
     }
-  }, [open]);
+  }, [open, pinned]);
 
-  // Auto-scroll chat feed
   useEffect(() => {
     const el = scrollRef.current;
     if (el) {
@@ -172,15 +233,33 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
     }
   }, [messages, statusText]);
 
+  // Auto-execute agentic HIGHLIGHT tool calls once per assistant message
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== 'assistant' || !last.content) return;
+    const segs = parseTutorSegments(last.content);
+    segs.forEach((seg, idx) => {
+      if (seg.type === 'highlight') {
+        const key = `${last.id}-${idx}-${seg.highlight.target}`;
+        if (!firedHighlightsRef.current.has(key)) {
+          firedHighlightsRef.current.add(key);
+          onHighlightOnScreen(seg.highlight);
+        }
+      }
+    });
+  }, [messages, onHighlightOnScreen]);
+
   const sendMessage = useCallback(
     (rawText: string) => {
       const text = rawText.trim();
       if (!text || streaming) return;
 
+      const attachedPin = pinned;
       const userMsg: ChatMessage = {
         id: `u-${Date.now()}`,
         role: 'user',
         content: text,
+        pinned: attachedPin,
       };
       const assistantId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const assistantPlaceholder: ChatMessage = {
@@ -193,17 +272,27 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
       const nextHistory = [...messages, userMsg];
       setMessages([...nextHistory, assistantPlaceholder]);
       setDraft('');
+      onClearPinned();
       setStreaming(true);
-      setStatusText(`Connecting to ${activeSoul}...`);
+      setStatusText(
+        attachedPin
+          ? `Inspecting "${attachedPin.label}" with ${activeSoul}...`
+          : `Reading screen with ${activeSoul}...`
+      );
 
       const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const stop = streamTutorAsk(
         {
           requestId,
           soul: activeSoul,
-          systemPrompt: buildTutorSystemPrompt(),
-          screenContext: serializeScreenContext(snapshot),
-          messages: nextHistory.map((m) => ({ role: m.role, content: m.content })),
+          systemPrompt: buildTutorSystemPrompt(mode),
+          screenContext: serializeScreenContext({ ...snapshot, pinned: attachedPin }),
+          messages: nextHistory.map((m) => ({
+            role: m.role,
+            content: m.pinned
+              ? `[Pointed at ${m.pinned.label}: "${m.pinned.excerpt}"]\n${m.content}`
+              : m.content,
+          })),
         },
         (ev) => {
           if (ev.type === 'status') {
@@ -221,9 +310,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
             cancelRef.current = null;
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === assistantId
-                  ? { ...m, content: ev.fullText || m.content }
-                  : m
+                m.id === assistantId ? { ...m, content: ev.fullText || m.content } : m
               )
             );
           } else if (ev.type === 'error') {
@@ -241,10 +328,9 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
 
       cancelRef.current = stop;
     },
-    [activeSoul, messages, snapshot, streaming]
+    [activeSoul, messages, mode, onClearPinned, pinned, snapshot, streaming]
   );
 
-  // Trigger quick prompt passed from Practice / Lesson buttons
   useEffect(() => {
     if (open && pendingPrompt && !streaming) {
       sendMessage(pendingPrompt);
@@ -259,6 +345,17 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
     setStatusText('');
   };
 
+  const copyMessage = async (id: string, rawContent: string) => {
+    const clean = rawContent.replace(/<<<(?:VISUAL|ACTION|HIGHLIGHT|QUIZ)[\s\S]*?>>>/g, '').trim();
+    try {
+      await navigator.clipboard.writeText(clean);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1400);
+    } catch {
+      // ignore
+    }
+  };
+
   const screenLabel = useMemo(() => {
     if (snapshot.route.view === 'lesson' && snapshot.skill) {
       const cleanTitle = snapshot.skill.title.replace(/\$/g, '');
@@ -268,7 +365,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
       return `${cleanTitle} · ${stepLabel}`;
     }
     if (snapshot.route.view === 'labs' && snapshot.activeLabId) {
-      return `Interactive Lab · ${snapshot.activeLabId}`;
+      return `Lab · ${snapshot.activeLabId}`;
     }
     if (snapshot.route.view === 'journal') {
       return 'Mistake Notebook & Journal';
@@ -280,106 +377,103 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
     if (snapshot.practice) {
       if (snapshot.practice.result === 'incorrect') {
         return [
-          'Why did my answer miss? Walk me through gently.',
+          'Why did my answer miss? Highlight where to look and walk me through.',
           'Draw a visual diagram to make this click',
-          'Explain this like I am 10 years old',
+          'Give me a quick check quiz to test if I got it',
         ];
       }
       return [
         'Give me a gentle hint without spoiling the answer',
         'Draw a visual diagram of this problem',
-        'Explain the idea behind this step by step',
+        'Explain the idea behind this like I am 10',
       ];
     }
     if (snapshot.route.view === 'labs') {
       return [
-        'Explain what I am looking at in this lab',
+        'Walk me through what I am looking at in this lab',
         'Give me a concrete real-world example of this',
-        'What should I try moving first to have an aha moment?',
+        'Quiz me with a quick check right here',
       ];
     }
     return [
-      'Explain this concept in plain English with an analogy',
-      'Draw a simple visual diagram of this idea',
-      'Why does this matter and where is it used?',
+      'Explain this screen in plain English with a diagram',
+      'Quiz me with a quick interactive check',
+      'Why does this concept actually matter?',
     ];
   }, [snapshot]);
 
-  const activeSoulInfo = souls.find((s) => s.id === activeSoul);
-
   return (
     <>
-      {/* Floating On-Screen Tutor Trigger */}
+      {/* Floating reopen pill only when docked pane is collapsed */}
       {!open && (
         <button
           type="button"
           className="tutor-fab"
           onClick={() => onOpenChange(true)}
-          aria-label="Open on-screen AI Tutor (Command K)"
+          aria-label="Open Lumina AI Agent (Command K)"
         >
-          <span
-            className="tutor-fab-dot"
-            style={{ background: SOUL_COLORS[activeSoul] }}
-            aria-hidden="true"
-          />
-          <Sparkle size={16} weight="duotone" />
-          <span>Ask Tutor</span>
+          <ProviderIcon soul={activeSoul} size={16} />
+          <span>Ask Agent</span>
           <span className="tutor-kbd">⌘K</span>
         </button>
       )}
 
-      {/* Interactive On-Screen Slide-Over Tutor Drawer */}
+      {/* Docked Desktop Split-Pane (Slide-over on mobile/tablet) */}
       <aside
-        className={`tutor-drawer ${open ? 'open' : ''}`}
-        aria-label="Lumina AI Tutor"
+        className={`tutor-pane ${open ? 'open' : ''}`}
+        aria-label="Lumina AI Tutor Agent"
         aria-hidden={!open}
       >
         <div className="tutor-drawer-head">
           <div className="tutor-title-row">
-            <span className="tutor-avatar" style={{ color: SOUL_COLORS[activeSoul] }}>
-              <Sparkle size={16} weight="fill" />
-            </span>
-            <div>
-              <h2 className="tutor-title">Lumina Tutor</h2>
+            <ProviderIcon soul={activeSoul} size={22} />
+            <div style={{ minWidth: 0 }}>
+              <h2 className="tutor-title">Lumina Agent</h2>
               <div className="tutor-context-pill">
                 <Eye size={12} weight="duotone" />
-                <span>Looking at: {screenLabel}</span>
+                <span className="tutor-context-text">{screenLabel}</span>
               </div>
             </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <button
+              type="button"
+              className={`tutor-point-btn ${pointMode ? 'active' : ''}`}
+              title="Point at anything on screen to ask about it"
+              onClick={onTogglePointMode}
+            >
+              <Crosshair size={14} weight="bold" />
+              <span>{pointMode ? 'Pointing…' : 'Point'}</span>
+            </button>
             {messages.length > 0 && (
               <button
                 type="button"
                 className="icon-btn"
-                title="Clear conversation"
-                aria-label="Clear conversation"
+                title="New conversation"
+                aria-label="New conversation"
                 onClick={() => {
                   handleStop();
                   setMessages([]);
                 }}
               >
-                <Trash size={16} weight="duotone" />
+                <Trash size={15} weight="duotone" />
               </button>
             )}
             <button
               type="button"
               className="icon-btn"
-              title="Close Tutor (Esc)"
-              aria-label="Close Tutor"
+              title="Collapse Agent (⌘K)"
+              aria-label="Collapse Agent"
               onClick={() => onOpenChange(false)}
             >
-              <X size={16} weight="bold" />
+              <X size={15} weight="bold" />
             </button>
           </div>
         </div>
 
-        {/* Multi-Soul Switcher (Antigravity / Claude / Codex) */}
-        <div className="tutor-soul-bar" role="radiogroup" aria-label="Choose AI agent soul">
-          <span className="tutor-soul-label">
-            <Cpu size={13} weight="duotone" /> Soul
-          </span>
+        {/* Provider Soul Selector with real brand icons */}
+        <div className="tutor-soul-bar" role="radiogroup" aria-label="Choose AI provider soul">
           <div className="tutor-soul-pills">
             {(['antigravity', 'claude', 'codex'] as AgentSoulId[]).map((id) => {
               const info = souls.find((s) => s.id === id);
@@ -394,40 +488,47 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
                   className={`tutor-soul-chip ${isSelected ? 'active' : ''} ${!avail ? 'unavailable' : ''}`}
                   title={
                     avail
-                      ? `${info?.name} (${info?.resolvedPath})`
-                      : `${info?.name || id} CLI not detected on PATH`
+                      ? `${info?.name} ready (${info?.resolvedPath})`
+                      : `${info?.name || id} CLI not found on PATH`
                   }
                   onClick={() => setActiveSoul(id)}
                 >
-                  <span
-                    className="tutor-soul-dot"
-                    style={{
-                      background: avail ? SOUL_COLORS[id] : 'var(--text-tertiary)',
-                      opacity: avail ? 1 : 0.45,
-                    }}
-                  />
+                  <ProviderIcon soul={id} size={14} />
                   <span>{info?.name ?? id}</span>
+                  <span
+                    className={`tutor-ready-dot ${avail ? 'ready' : ''}`}
+                    aria-hidden="true"
+                  />
                 </button>
               );
             })}
           </div>
         </div>
 
+        {/* Agent Behavior Mode Bar */}
+        <div className="tutor-mode-bar" role="tablist" aria-label="Agent tutoring mode">
+          {MODE_OPTIONS.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={mode === m.id}
+              className={`tutor-mode-btn ${mode === m.id ? 'active' : ''}`}
+              onClick={() => setMode(m.id)}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
         {/* Conversation Feed */}
         <div ref={scrollRef} className="tutor-feed">
           {messages.length === 0 ? (
             <div className="tutor-empty">
-              <p className="tutor-empty-lead">
-                Ask anything about what&apos;s on screen right now—powered locally by{' '}
-                <strong>{activeSoulInfo?.name ?? activeSoul}</strong>.
-              </p>
-              <p className="type-footnote" style={{ margin: 0, color: 'var(--text-tertiary)' }}>
-                {transport === 'electron'
-                  ? 'Connected via native Electron desktop bridge.'
-                  : transport === 'dev-bridge'
-                    ? 'Connected via local multi-soul CLI bridge.'
-                    : 'Run `npm run desktop` to connect your local Antigravity, Claude, or Codex CLI.'}
-              </p>
+              <div className="tutor-empty-hero">
+                <Sparkle size={16} weight="duotone" color="var(--accent-primary)" />
+                <span>Highlight any text, click <strong>Point</strong> to target a formula or diagram, or ask directly.</span>
+              </div>
 
               <div className="tutor-quick-list">
                 {quickPrompts.map((qp) => (
@@ -442,29 +543,69 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
                   </button>
                 ))}
               </div>
+
+              <p className="type-footnote" style={{ margin: '4px 0 0', color: 'var(--text-tertiary)' }}>
+                {transport === 'electron'
+                  ? 'Native Electron desktop bridge active.'
+                  : transport === 'dev-bridge'
+                    ? 'Local multi-soul CLI bridge active.'
+                    : 'Launch via `npm run desktop` to connect local CLI souls.'}
+              </p>
             </div>
           ) : (
             messages.map((msg) => {
               if (msg.role === 'user') {
                 return (
                   <div key={msg.id} className="tutor-msg tutor-msg--user">
+                    {msg.pinned && (
+                      <div className="tutor-user-pin">
+                        <Crosshair size={11} weight="bold" />
+                        <span>{msg.pinned.label}: &ldquo;{msg.pinned.excerpt.slice(0, 72)}{msg.pinned.excerpt.length > 72 ? '…' : ''}&rdquo;</span>
+                      </div>
+                    )}
                     <MathText text={msg.content} />
                   </div>
                 );
               }
 
               const segments = parseTutorSegments(msg.content);
+              const isCopied = copiedId === msg.id;
+
               return (
                 <div key={msg.id} className="tutor-msg tutor-msg--assistant">
-                  {msg.soul && (
+                  <div className="tutor-msg-top">
                     <div className="tutor-msg-meta">
-                      <span
-                        className="tutor-soul-dot"
-                        style={{ background: SOUL_COLORS[msg.soul] }}
-                      />
-                      <span>{msg.soul === 'antigravity' ? 'Antigravity' : msg.soul === 'claude' ? 'Claude' : 'Codex'}</span>
+                      {msg.soul && <ProviderIcon soul={msg.soul} size={14} />}
+                      <span>
+                        {msg.soul === 'antigravity'
+                          ? 'Antigravity'
+                          : msg.soul === 'claude'
+                            ? 'Claude'
+                            : 'Codex'}
+                      </span>
                     </div>
-                  )}
+
+                    {msg.content && !msg.error && (
+                      <button
+                        type="button"
+                        className="tutor-copy-btn"
+                        onClick={() => copyMessage(msg.id, msg.content)}
+                        title="Copy explanation"
+                      >
+                        {isCopied ? (
+                          <>
+                            <Check size={12} weight="bold" color="var(--accent-green)" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy size={12} weight="duotone" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
 
                   {msg.error ? (
                     <div className="tutor-error-box">
@@ -488,15 +629,31 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
                             </div>
                           );
                         }
+                        if (seg.type === 'highlight') {
+                          return (
+                            <button
+                              key={i}
+                              type="button"
+                              className="tutor-tool-pill"
+                              onClick={() => onHighlightOnScreen(seg.highlight)}
+                            >
+                              <CheckCircle size={13} weight="fill" color="var(--accent-green)" />
+                              <span>
+                                Spotlighted <strong>{seg.highlight.target}</strong>
+                                {seg.highlight.caption ? ` · ${seg.highlight.caption}` : ''}
+                              </span>
+                            </button>
+                          );
+                        }
+                        if (seg.type === 'quiz') {
+                          return <InlineMiniQuiz key={i} quiz={seg.quiz} />;
+                        }
                         return (
                           <button
                             key={i}
                             type="button"
                             className="tutor-action-btn"
-                            onClick={() => {
-                              onNavigate(seg.action.route);
-                              onOpenChange(false);
-                            }}
+                            onClick={() => onNavigate(seg.action.route)}
                           >
                             <span>{seg.action.label}</span>
                             <ArrowRight size={14} weight="bold" />
@@ -510,6 +667,28 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
             })
           )}
         </div>
+
+        {/* Pinned Screen Target Chip */}
+        {pinned && (
+          <div className="tutor-pinned-bar">
+            <div className="tutor-pinned-info">
+              <Crosshair size={13} weight="bold" color="var(--accent-primary)" />
+              <div style={{ minWidth: 0 }}>
+                <span className="tutor-pinned-label">{pinned.label}</span>
+                <span className="tutor-pinned-excerpt">{pinned.excerpt}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onClearPinned}
+              aria-label="Remove pinned context"
+              title="Remove pinned target"
+            >
+              <X size={13} weight="bold" />
+            </button>
+          </div>
+        )}
 
         {/* Composer */}
         <form
@@ -531,8 +710,12 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
                 sendMessage(draft);
               }
             }}
-            placeholder="Ask about this step, equation, or diagram..."
-            aria-label="Ask Lumina Tutor"
+            placeholder={
+              pinned
+                ? `Ask about this ${pinned.label.toLowerCase()}...`
+                : 'Ask anything, or click Point to target on screen...'
+            }
+            aria-label="Ask Lumina Agent"
             className="tutor-input"
           />
 
@@ -551,7 +734,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
               type="submit"
               className="tutor-send-btn"
               disabled={!draft.trim()}
-              aria-label="Send question"
+              aria-label="Send message"
               title="Send (Enter)"
             >
               <ArrowUp size={15} weight="bold" />
