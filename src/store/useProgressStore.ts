@@ -102,9 +102,31 @@ export function useProgressStore() {
 
   useEffect(() => {
     savePersistedJson(STORAGE_KEY, state);
+    window.luminaDesktop?.db?.saveProgress(state).catch(() => {
+      // ignore sqlite background sync errors cleanly
+    });
   }, [state]);
 
   useEffect(() => {
+    const db = window.luminaDesktop?.db;
+    if (db) {
+      db.loadProgress()
+        .then((loaded) => {
+          if (!loaded || typeof loaded !== 'object') return;
+          const parsed = loaded as Partial<UserProgressState>;
+          setState({
+            ...DEFAULT_STATE,
+            ...parsed,
+            skills: parsed.skills ?? {},
+            mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
+          });
+        })
+        .catch(() => {
+          // fall back to localStorage
+        });
+      return;
+    }
+
     hydrateFromDesktopFile<Partial<UserProgressState>>(STORAGE_KEY, (parsed) => {
       if (!parsed || typeof parsed !== 'object') return;
       setState({
@@ -116,11 +138,12 @@ export function useProgressStore() {
     });
   }, []);
 
-  // Gently accumulate study minutes while tab is active
+  // Gently accumulate study minutes while tab is active (mirrored to SQLite study_days)
   useEffect(() => {
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         setState((prev) => ({ ...prev, totalMinutes: prev.totalMinutes + 1 }));
+        window.luminaDesktop?.db?.recordStudyMinute(todayKey()).catch(() => {});
       }
     }, 60_000);
     return () => window.clearInterval(interval);
@@ -146,6 +169,25 @@ export function useProgressStore() {
   const recordAnswer = useCallback(
     (skillId: string, question: Question, userAnswer: string, isCorrect: boolean) => {
       const now = Date.now();
+      const dateKey = todayKey();
+      window.luminaDesktop?.db
+        ?.recordAttempt(
+          {
+            id: `att-${now}-${Math.random().toString(36).slice(2, 7)}`,
+            skillId,
+            tier: question.tier,
+            kind: question.kind,
+            prompt: question.prompt,
+            promptLatex: question.promptLatex,
+            userAnswer: userAnswer.trim() || '(blank)',
+            correctAnswer: question.correctAnswer,
+            isCorrect,
+            createdAt: now,
+          },
+          dateKey
+        )
+        .catch(() => {});
+
       setState((prev) => {
         const existing = prev.skills[skillId] ?? createEmptySkillProgress(skillId);
         const nextStreak = isCorrect ? existing.streak + 1 : 0;

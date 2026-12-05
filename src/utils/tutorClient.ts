@@ -28,6 +28,78 @@ export type TutorStreamEvent =
   | { requestId: string; type: 'done'; fullText: string }
   | { requestId: string; type: 'error'; error: string };
 
+export interface DesktopTutorThread {
+  id: string;
+  title: string;
+  skillId: string | null;
+  soul: string;
+  mode: string;
+  createdAt: number;
+  updatedAt: number;
+  messageCount?: number;
+}
+
+export interface DesktopTutorMessage {
+  id: string;
+  threadId: string;
+  role: 'user' | 'assistant';
+  content: string;
+  displayContent?: string | null;
+  soul?: string | null;
+  pinned?: { kind: string; label: string; excerpt: string } | null;
+  error?: string | null;
+  createdAt: number;
+}
+
+export interface DesktopSavedWhiteboard {
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  skillId?: string | null;
+  threadId?: string | null;
+  specJson: string;
+  strokesJson?: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface DesktopDbApi {
+  loadProgress: () => Promise<Record<string, unknown> | null>;
+  saveProgress: (snap: unknown) => Promise<void>;
+  recordAttempt: (
+    attempt: {
+      id: string;
+      skillId: string;
+      tier: number;
+      kind: string;
+      prompt: string;
+      promptLatex?: string;
+      userAnswer: string;
+      correctAnswer: string;
+      isCorrect: boolean;
+      createdAt: number;
+    },
+    dateKey: string
+  ) => Promise<void>;
+  recordStudyMinute: (dateKey: string) => Promise<void>;
+  listAttempts: (skillId?: string, limit?: number) => Promise<unknown[]>;
+  listThreads: (limit?: number) => Promise<DesktopTutorThread[]>;
+  upsertThread: (thread: DesktopTutorThread) => Promise<void>;
+  deleteThread: (threadId: string) => Promise<void>;
+  getMessages: (threadId: string) => Promise<DesktopTutorMessage[]>;
+  upsertMessage: (msg: DesktopTutorMessage) => Promise<void>;
+  listWhiteboards: (limit?: number) => Promise<DesktopSavedWhiteboard[]>;
+  saveWhiteboard: (wb: DesktopSavedWhiteboard) => Promise<void>;
+  deleteWhiteboard: (id: string) => Promise<void>;
+  stats: () => Promise<{
+    dbPath: string;
+    totalAttempts: number;
+    totalThreads: number;
+    totalWhiteboards: number;
+    studyDaysCount: number;
+  }>;
+}
+
 interface LuminaDesktopBridge {
   isElectron: true;
   platform: string;
@@ -37,6 +109,7 @@ interface LuminaDesktopBridge {
   onTutorEvent: (listener: (event: TutorStreamEvent) => void) => () => void;
   readStateKey?: (key: string) => Promise<string | null>;
   writeStateKey?: (key: string, value: string) => Promise<void>;
+  db?: DesktopDbApi;
 }
 
 declare global {

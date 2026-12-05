@@ -5,12 +5,14 @@ import {
   ChalkboardTeacher,
   Check,
   CheckCircle,
+  ClockCounterClockwise,
   Copy,
   Crosshair,
   Eye,
   Lightbulb,
   PencilSimple,
   Play,
+  Plus,
   Sparkle,
   Stop,
   Target,
@@ -22,6 +24,8 @@ import {
   detectAvailableSouls,
   streamTutorAsk,
   type AgentSoulId,
+  type DesktopSavedWhiteboard,
+  type DesktopTutorThread,
   type SoulInfo,
 } from '../utils/tutorClient';
 import {
@@ -253,6 +257,11 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   const [souls, setSouls] = useState<SoulInfo[]>([]);
   const [transport, setTransport] = useState<'electron' | 'dev-bridge' | 'offline'>('offline');
   const [splitBoardOpen, setSplitBoardOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryTab, setLibraryTab] = useState<'threads' | 'boards'>('threads');
+  const [threads, setThreads] = useState<DesktopTutorThread[]>([]);
+  const [savedBoards, setSavedBoards] = useState<DesktopSavedWhiteboard[]>([]);
+  const [activeThreadId, setActiveThreadId] = useState<string>(() => `thread-${Date.now()}`);
 
   const initialSession = useMemo(
     () =>
@@ -285,16 +294,57 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   const [statusText, setStatusText] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Hydrate persisted tutor session from Electron disk store on startup if localStorage was empty
+  const refreshLibrary = useCallback(async () => {
+    const db = window.luminaDesktop?.db;
+    if (!db) return;
+    try {
+      const [ts, bs] = await Promise.all([db.listThreads(40), db.listWhiteboards(50)]);
+      setThreads(ts);
+      setSavedBoards(bs);
+    } catch {
+      // ignore sqlite refresh errors
+    }
+  }, []);
+
+  // Hydrate persisted threads & whiteboards from SQLite on Electron startup
   useEffect(() => {
+    const db = window.luminaDesktop?.db;
+    if (db) {
+      Promise.all([db.listThreads(40), db.listWhiteboards(50)])
+        .then(async ([ts, bs]) => {
+          setThreads(ts);
+          setSavedBoards(bs);
+          if (ts.length > 0 && initialSession.messages.length === 0) {
+            const latest = ts[0];
+            setActiveThreadId(latest.id);
+            const dbMsgs = await db.getMessages(latest.id);
+            if (dbMsgs.length > 0) {
+              setMessages(
+                dbMsgs.map((m) => ({
+                  id: m.id,
+                  role: m.role,
+                  content: m.content,
+                  displayContent: m.displayContent ?? undefined,
+                  soul: (m.soul as AgentSoulId | undefined) ?? undefined,
+                  pinned: m.pinned ?? null,
+                  error: m.error ?? undefined,
+                }))
+              );
+            }
+          }
+        })
+        .catch(() => {});
+      return;
+    }
+
     hydrateFromDesktopFile<PersistedTutorSession>(TUTOR_SESSION_KEY, (saved) => {
       if (saved.mode) setMode(saved.mode);
       if (Array.isArray(saved.messages)) setMessages(saved.messages);
       if (saved.activeCanvas) setActiveCanvas(saved.activeCanvas);
     });
-  }, []);
+  }, [initialSession.messages.length]);
 
-  // Persist tutor session whenever streaming settles or mode/canvas changes
+  // Persist current session to localStorage + SQLite tutor_threads / tutor_messages
   useEffect(() => {
     if (streaming) return;
     savePersistedJson<PersistedTutorSession>(TUTOR_SESSION_KEY, {
@@ -302,7 +352,46 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
       messages: messages.slice(-40),
       activeCanvas,
     });
-  }, [mode, messages, activeCanvas, streaming]);
+
+    const db = window.luminaDesktop?.db;
+    if (!db || messages.length === 0) return;
+
+    const now = Date.now();
+    const firstUser = messages.find((m) => m.role === 'user');
+    const title = (firstUser?.displayContent || firstUser?.content || 'Math Session')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 64);
+
+    db.upsertThread({
+      id: activeThreadId,
+      title: title || 'Math Session',
+      skillId: snapshot.skill?.id ?? null,
+      soul: activeSoul,
+      mode,
+      createdAt: now,
+      updatedAt: now,
+    })
+      .then(() =>
+        Promise.all(
+          messages.map((m, idx) =>
+            db.upsertMessage({
+              id: m.id,
+              threadId: activeThreadId,
+              role: m.role,
+              content: m.content,
+              displayContent: m.displayContent ?? null,
+              soul: m.soul ?? null,
+              pinned: m.pinned ?? null,
+              error: m.error ?? null,
+              createdAt: now + idx,
+            })
+          )
+        )
+      )
+      .then(() => refreshLibrary())
+      .catch(() => {});
+  }, [mode, messages, activeCanvas, streaming, activeThreadId, activeSoul, snapshot.skill?.id, refreshLibrary]);
 
   const cancelRef = useRef<(() => void) | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -401,10 +490,103 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
         if (!firedCanvasRef.current.has(key)) {
           firedCanvasRef.current.add(key);
           setActiveCanvas(seg.canvas);
+          // Archive whiteboard durably in SQLite saved_whiteboards
+          const db = window.luminaDesktop?.db;
+          if (db) {
+            const now = Date.now();
+            db.saveWhiteboard({
+              id: `wb-${last.id}-${idx}`,
+              title: seg.canvas.title,
+              subtitle: seg.canvas.subtitle ?? null,
+              skillId: snapshot.skill?.id ?? null,
+              threadId: activeThreadId,
+              specJson: JSON.stringify(seg.canvas),
+              strokesJson: null,
+              createdAt: now,
+              updatedAt: now,
+            })
+              .then(() => refreshLibrary())
+              .catch(() => {});
+          }
         }
       }
     });
-  }, [messages, onHighlightOnScreen]);
+  }, [messages, onHighlightOnScreen, activeThreadId, snapshot.skill?.id, refreshLibrary]);
+
+  const startNewThread = useCallback(() => {
+    cancelRef.current?.();
+    cancelRef.current = null;
+    setStreaming(false);
+    setStatusText('');
+    setActiveThreadId(`thread-${Date.now()}`);
+    setMessages([]);
+    setActiveCanvas(null);
+    setLibraryOpen(false);
+    closeSplitBoard();
+  }, [closeSplitBoard]);
+
+  const handleLoadThread = useCallback(async (thread: DesktopTutorThread) => {
+    const db = window.luminaDesktop?.db;
+    if (!db) return;
+    cancelRef.current?.();
+    cancelRef.current = null;
+    setStreaming(false);
+    setStatusText('');
+    setActiveThreadId(thread.id);
+    if (thread.mode === 'socratic' || thread.mode === 'explain' || thread.mode === 'quiz') {
+      setMode(thread.mode);
+    }
+    const dbMsgs = await db.getMessages(thread.id);
+    setMessages(
+      dbMsgs.map((m) => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        displayContent: m.displayContent ?? undefined,
+        soul: (m.soul as AgentSoulId | undefined) ?? undefined,
+        pinned: m.pinned ?? null,
+        error: m.error ?? undefined,
+      }))
+    );
+    setLibraryOpen(false);
+  }, []);
+
+  const handleDeleteThread = useCallback(
+    async (threadId: string) => {
+      const db = window.luminaDesktop?.db;
+      if (!db) return;
+      await db.deleteThread(threadId);
+      if (threadId === activeThreadId) {
+        setActiveThreadId(`thread-${Date.now()}`);
+        setMessages([]);
+      }
+      refreshLibrary();
+    },
+    [activeThreadId, refreshLibrary]
+  );
+
+  const handleOpenSavedBoard = useCallback(
+    (wb: DesktopSavedWhiteboard) => {
+      try {
+        const spec = JSON.parse(wb.specJson) as AgentCanvasSpec;
+        setLibraryOpen(false);
+        openSplitBoard(spec);
+      } catch {
+        // ignore invalid saved spec
+      }
+    },
+    [openSplitBoard]
+  );
+
+  const handleDeleteSavedBoard = useCallback(
+    async (id: string) => {
+      const db = window.luminaDesktop?.db;
+      if (!db) return;
+      await db.deleteWhiteboard(id);
+      refreshLibrary();
+    },
+    [refreshLibrary]
+  );
 
   const sendMessage = useCallback(
     (rawText: string, displayLabel?: string) => {
@@ -655,20 +837,29 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
               <Crosshair size={14} weight="bold" />
               <span>{pointMode ? 'Pointing' : 'Point'}</span>
             </button>
+            <button
+              type="button"
+              className={`icon-btn ${libraryOpen ? 'active' : ''}`}
+              title="Saved Threads & Whiteboards (SQLite)"
+              aria-label="Saved Threads & Whiteboards"
+              onClick={() => {
+                setLibraryOpen((v) => {
+                  if (!v) refreshLibrary();
+                  return !v;
+                });
+              }}
+            >
+              <ClockCounterClockwise size={15} weight="duotone" />
+            </button>
             {messages.length > 0 && (
               <button
                 type="button"
                 className="icon-btn"
-                title="New session"
-                aria-label="New session"
-                onClick={() => {
-                  handleStop();
-                  setMessages([]);
-                  setActiveCanvas(null);
-                  closeSplitBoard();
-                }}
+                title="New thread (previous thread stays saved)"
+                aria-label="New thread"
+                onClick={startNewThread}
               >
-                <Trash size={15} weight="duotone" />
+                <Plus size={15} weight="bold" />
               </button>
             )}
             <button
@@ -738,6 +929,111 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
             ))}
           </div>
         </div>
+
+        {/* SQLite Library Drawer: Saved Threads & Saved Whiteboards */}
+        {libraryOpen && (
+          <div className="tutor-library-panel" role="region" aria-label="Saved threads and whiteboards">
+            <div className="tutor-library-head">
+              <div className="tutor-library-tabs">
+                <button
+                  type="button"
+                  className={`tutor-lib-tab ${libraryTab === 'threads' ? 'active' : ''}`}
+                  onClick={() => setLibraryTab('threads')}
+                >
+                  Threads ({threads.length})
+                </button>
+                <button
+                  type="button"
+                  className={`tutor-lib-tab ${libraryTab === 'boards' ? 'active' : ''}`}
+                  onClick={() => setLibraryTab('boards')}
+                >
+                  Whiteboards ({savedBoards.length})
+                </button>
+              </div>
+              <button
+                type="button"
+                className="tutor-lib-new"
+                onClick={startNewThread}
+              >
+                <Plus size={12} weight="bold" /> New
+              </button>
+            </div>
+
+            <div className="tutor-library-list">
+              {libraryTab === 'threads' ? (
+                threads.length === 0 ? (
+                  <p className="tutor-lib-empty">
+                    Your conversations are saved automatically in SQLite (`lumina.db`). Start asking to create your first thread.
+                  </p>
+                ) : (
+                  threads.map((t) => (
+                    <div
+                      key={t.id}
+                      className={`tutor-lib-row ${t.id === activeThreadId ? 'active' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="tutor-lib-item-btn"
+                        onClick={() => handleLoadThread(t)}
+                      >
+                        <ProviderIcon
+                          soul={(t.soul === 'claude' || t.soul === 'codex' ? t.soul : 'antigravity')}
+                          size={14}
+                        />
+                        <span className="tutor-lib-item-meta">
+                          <strong>{t.title}</strong>
+                          <span>
+                            {t.messageCount ?? 0} msgs · {new Date(t.updatedAt).toLocaleDateString()}
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label="Delete thread"
+                        title="Delete thread"
+                        onClick={() => handleDeleteThread(t.id)}
+                      >
+                        <Trash size={13} weight="duotone" />
+                      </button>
+                    </div>
+                  ))
+                )
+              ) : savedBoards.length === 0 ? (
+                <p className="tutor-lib-empty">
+                  Every whiteboard the Agent draws is archived here automatically for 1-click replay.
+                </p>
+              ) : (
+                savedBoards.map((wb) => (
+                  <div key={wb.id} className="tutor-lib-row">
+                    <button
+                      type="button"
+                      className="tutor-lib-item-btn"
+                      onClick={() => handleOpenSavedBoard(wb)}
+                    >
+                      <ChalkboardTeacher size={15} weight="duotone" color="var(--accent-primary)" />
+                      <span className="tutor-lib-item-meta">
+                        <strong>{wb.title}</strong>
+                        <span>
+                          {wb.subtitle || new Date(wb.updatedAt).toLocaleDateString()}
+                        </span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label="Delete saved whiteboard"
+                      title="Delete saved whiteboard"
+                      onClick={() => handleDeleteSavedBoard(wb.id)}
+                    >
+                      <Trash size={13} weight="duotone" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Spacious Studio Body: Full-height reading stream, OR side-by-side Split Board + Reading */}
         <div className={`tutor-studio-body ${splitBoardOpen ? 'is-split' : ''}`}>

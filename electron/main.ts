@@ -1,7 +1,15 @@
 import { app, BrowserWindow, ipcMain, nativeImage, protocol, net } from 'electron';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {
+  LuminaDatabase,
+  type DbPracticeAttempt,
+  type DbProgressSnapshot,
+  type DbSavedWhiteboard,
+  type DbTutorMessage,
+  type DbTutorThread,
+} from './db';
 import {
   cancelTutorRequest,
   detectSouls,
@@ -29,6 +37,16 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let mainWindow: BrowserWindow | null = null;
+let luminaDb: LuminaDatabase | null = null;
+
+function getDb(): LuminaDatabase {
+  if (!luminaDb) {
+    const dbPath = join(app.getPath('userData'), 'lumina.db');
+    luminaDb = new LuminaDatabase(dbPath);
+    luminaDb.migrateFromLegacyJson();
+  }
+  return luminaDb;
+}
 
 function createMainWindow(): void {
   mainWindow = new BrowserWindow({
@@ -81,30 +99,6 @@ function registerStaticProtocol(): void {
   });
 }
 
-function getStateFilePath(): string {
-  return join(app.getPath('userData'), 'lumina-state.json');
-}
-
-function readStateMap(): Record<string, string> {
-  const filePath = getStateFilePath();
-  if (!existsSync(filePath)) return {};
-  try {
-    const raw = readFileSync(filePath, 'utf8');
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeStateMap(map: Record<string, string>): void {
-  const filePath = getStateFilePath();
-  mkdirSync(dirname(filePath), { recursive: true });
-  const tmpPath = `${filePath}.tmp`;
-  writeFileSync(tmpPath, JSON.stringify(map, null, 2), 'utf8');
-  renameSync(tmpPath, filePath);
-}
-
 function registerIpcHandlers(): void {
   ipcMain.handle('tutor:detectSouls', () => {
     return detectSouls();
@@ -122,19 +116,63 @@ function registerIpcHandlers(): void {
     return cancelTutorRequest(requestId);
   });
 
+  // KV settings backed by SQLite kv_settings table
   ipcMain.handle('state:readKey', (_event, key: string) => {
-    const map = readStateMap();
-    return typeof map[key] === 'string' ? map[key] : null;
+    return getDb().getKv(key);
   });
 
   ipcMain.handle('state:writeKey', (_event, key: string, value: string) => {
-    const map = readStateMap();
-    map[key] = value;
-    writeStateMap(map);
+    getDb().setKv(key, value);
   });
+
+  // Relational SQLite IPC handlers
+  ipcMain.handle('db:loadProgress', () => getDb().loadProgress());
+  ipcMain.handle('db:saveProgress', (_event, snap: DbProgressSnapshot) => {
+    getDb().saveFullProgress(snap);
+  });
+  ipcMain.handle(
+    'db:recordAttempt',
+    (_event, attempt: DbPracticeAttempt, dateKey: string) => {
+      getDb().recordAttempt(attempt, dateKey);
+    }
+  );
+  ipcMain.handle('db:recordStudyMinute', (_event, dateKey: string) => {
+    getDb().recordStudyMinute(dateKey);
+  });
+  ipcMain.handle('db:listAttempts', (_event, skillId?: string, limit?: number) => {
+    return getDb().listRecentAttempts(skillId, limit);
+  });
+  ipcMain.handle('db:listThreads', (_event, limit?: number) => {
+    return getDb().listTutorThreads(limit);
+  });
+  ipcMain.handle('db:upsertThread', (_event, thread: DbTutorThread) => {
+    getDb().upsertTutorThread(thread);
+  });
+  ipcMain.handle('db:deleteThread', (_event, threadId: string) => {
+    getDb().deleteTutorThread(threadId);
+  });
+  ipcMain.handle('db:getMessages', (_event, threadId: string) => {
+    return getDb().getTutorMessages(threadId);
+  });
+  ipcMain.handle('db:upsertMessage', (_event, msg: DbTutorMessage) => {
+    getDb().upsertTutorMessage(msg);
+  });
+  ipcMain.handle('db:listWhiteboards', (_event, limit?: number) => {
+    return getDb().listWhiteboards(limit);
+  });
+  ipcMain.handle('db:saveWhiteboard', (_event, wb: DbSavedWhiteboard) => {
+    getDb().saveWhiteboard(wb);
+  });
+  ipcMain.handle('db:deleteWhiteboard', (_event, id: string) => {
+    getDb().deleteWhiteboard(id);
+  });
+  ipcMain.handle('db:stats', () => getDb().getStats());
 }
 
 app.whenReady().then(() => {
+  // Initialize SQLite & auto-migrate legacy JSON on startup
+  getDb();
+
   if (process.platform === 'darwin' && app.dock && existsSync(ICON_PATH)) {
     const dockImg = nativeImage.createFromPath(ICON_PATH);
     if (!dockImg.isEmpty()) {
@@ -152,6 +190,13 @@ app.whenReady().then(() => {
       createMainWindow();
     }
   });
+});
+
+app.on('will-quit', () => {
+  if (luminaDb) {
+    luminaDb.close();
+    luminaDb = null;
+  }
 });
 
 app.on('window-all-closed', () => {

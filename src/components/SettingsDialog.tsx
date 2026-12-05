@@ -59,6 +59,13 @@ export function SettingsDialog({
   );
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [dbStats, setDbStats] = useState<{
+    dbPath: string;
+    totalAttempts: number;
+    totalThreads: number;
+    totalWhiteboards: number;
+    studyDaysCount: number;
+  } | null>(null);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -85,6 +92,10 @@ export function SettingsDialog({
     if (open && !dialog.open) {
       setStatusMsg(null);
       setConfirmReset(false);
+      window.luminaDesktop?.db
+        ?.stats()
+        .then(setDbStats)
+        .catch(() => setDbStats(null));
       dialog.showModal();
     } else if (!open && dialog.open) {
       dialog.close();
@@ -181,8 +192,27 @@ export function SettingsDialog({
             Backup &amp; Restore
           </span>
           <p className="type-subheadline" style={{ margin: 0, color: 'var(--text-secondary)' }}>
-            Your progress stays locally on this device. Export a JSON file anytime to move between Mac and phone.
+            {dbStats
+              ? 'Stored durably in local SQLite (WAL mode) on your Mac. Export a JSON snapshot anytime.'
+              : 'Your progress stays locally on this device. Export a JSON file anytime to move between Mac and phone.'}
           </p>
+          {dbStats && (
+            <div className="db-stats-card">
+              <div className="db-stats-row">
+                <span>SQLite Database</span>
+                <code className="tutor-inline-code">lumina.db</code>
+              </div>
+              <div className="db-stats-metrics tabular">
+                <span>{dbStats.totalAttempts} attempts</span>
+                <span>·</span>
+                <span>{dbStats.totalThreads} threads</span>
+                <span>·</span>
+                <span>{dbStats.totalWhiteboards} whiteboards</span>
+                <span>·</span>
+                <span>{dbStats.studyDaysCount} study days</span>
+              </div>
+            </div>
+          )}
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}>
             <button type="button" className="btn-secondary" onClick={handleDownload}>
               <Download size={14} strokeWidth={1.85} /> Export JSON
