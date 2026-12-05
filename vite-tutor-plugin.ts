@@ -7,7 +7,7 @@ import {
   type TutorAskPayload,
 } from './electron/souls';
 
-const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2MB
+const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10MB (supports pasted math problem screenshots)
 const LOOPBACK_ADDRS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 function isLocalAuthorizedRequest(req: IncomingMessage): boolean {

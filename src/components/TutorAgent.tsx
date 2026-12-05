@@ -10,6 +10,7 @@ import {
   Crosshair,
   Eye,
   Flask,
+  Image as ImageIcon,
   Lightbulb,
   NotePencil,
   PencilSimple,
@@ -32,6 +33,7 @@ import {
   type DesktopSavedWhiteboard,
   type DesktopTutorThread,
   type SoulInfo,
+  type TutorImageAttachment,
 } from '../utils/tutorClient';
 import {
   buildTutorSystemPrompt,
@@ -66,7 +68,55 @@ interface ChatMessage {
   displayContent?: string;
   soul?: AgentSoulId;
   pinned?: PinnedContext | null;
+  imageThumbs?: string[];
   error?: string;
+}
+
+async function readImageFileAsAttachment(file: File): Promise<TutorImageAttachment | null> {
+  if (!file.type.startsWith('image/')) return null;
+  const rawDataUrl = await new Promise<string | null>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+  if (!rawDataUrl) return null;
+
+  // Downscale very large Retina screenshots to <= 1600px for crisp OCR & fast CLI handoff
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = rawDataUrl;
+    });
+    const maxDim = 1600;
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height, 1));
+    if (scale < 1 || file.size > 1_200_000) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const outMime = file.type === 'image/png' && file.size < 1_800_000 ? 'image/png' : 'image/jpeg';
+        const compressed = canvas.toDataURL(outMime, 0.88);
+        return {
+          name: file.name || `screenshot.${outMime === 'image/png' ? 'png' : 'jpg'}`,
+          mimeType: outMime,
+          dataUrl: compressed,
+        };
+      }
+    }
+  } catch {
+    // fall back to original dataUrl
+  }
+
+  return {
+    name: file.name || 'screenshot.png',
+    mimeType: file.type,
+    dataUrl: rawDataUrl,
+  };
 }
 
 interface TutorAgentProps {
@@ -91,6 +141,7 @@ interface TutorAgentProps {
   onResolveMistake?: (mistakeId: string) => void;
   onInjectPractice?: (spec: TutorPracticeProblemSpec) => void;
   onWorkspaceAction?: (action: TutorWorkspaceAction) => void;
+  pendingWhiteboard?: { wb: DesktopSavedWhiteboard; seq: number } | null;
 }
 
 const SOUL_STORAGE_KEY = 'lumina_tutor_soul_v1';
@@ -328,6 +379,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   onResolveMistake,
   onInjectPractice,
   onWorkspaceAction,
+  pendingWhiteboard,
 }) => {
   const initialSession = useMemo(
     () =>
@@ -368,6 +420,8 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
 
   const [messages, setMessages] = useState<ChatMessage[]>(initialSession.messages);
   const [draft, setDraft] = useState('');
+  const [pendingImages, setPendingImages] = useState<TutorImageAttachment[]>([]);
+  const [dragActive, setDragActive] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [statusText, setStatusText] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -375,6 +429,8 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   const cancelRef = useRef<(() => void) | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastPendingWbSeqRef = useRef<number>(0);
   const firedHighlightsRef = useRef<Set<string>>(new Set());
   const firedCanvasRef = useRef<Set<string>>(new Set());
   const firedNavigationsRef = useRef<Set<string>>(new Set());
@@ -518,12 +574,14 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   // Persist current session to localStorage + SQLite tutor_threads / tutor_messages
   useEffect(() => {
     if (streaming || !hydratedRef.current) return;
+    const persistableMsgs = messages.slice(-40).map(({ imageThumbs: _thumbs, ...rest }) => rest);
+
     if (skipPersistRef.current) {
       skipPersistRef.current = false;
       savePersistedJson<PersistedTutorSession>(TUTOR_SESSION_KEY, {
         threadId: activeThreadId,
         mode,
-        messages: messages.slice(-40),
+        messages: persistableMsgs,
         activeCanvas,
       });
       return;
@@ -532,7 +590,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
     savePersistedJson<PersistedTutorSession>(TUTOR_SESSION_KEY, {
       threadId: activeThreadId,
       mode,
-      messages: messages.slice(-40),
+      messages: persistableMsgs,
       activeCanvas,
     });
 
@@ -864,6 +922,24 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
     [openSplitBoard]
   );
 
+  // Open a saved whiteboard requested from Spotlight Command Palette (⌘P)
+  useEffect(() => {
+    if (!pendingWhiteboard || pendingWhiteboard.seq === lastPendingWbSeqRef.current) return;
+    lastPendingWbSeqRef.current = pendingWhiteboard.seq;
+    handleOpenSavedBoard(pendingWhiteboard.wb);
+  }, [pendingWhiteboard, handleOpenSavedBoard]);
+
+  const attachImageFiles = useCallback(async (files: FileList | File[]) => {
+    const arr = Array.from(files).filter((f) => f.type.startsWith('image/')).slice(0, 3);
+    if (arr.length === 0) return;
+    const loaded = (await Promise.all(arr.map(readImageFileAsAttachment))).filter(
+      (a): a is TutorImageAttachment => a !== null
+    );
+    if (loaded.length > 0) {
+      setPendingImages((prev) => [...prev, ...loaded].slice(0, 3));
+    }
+  }, []);
+
   const handleDeleteSavedBoard = useCallback(
     async (id: string) => {
       const db = window.luminaDesktop?.db;
@@ -876,16 +952,28 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
 
   const sendMessage = useCallback(
     (rawText: string, displayLabel?: string) => {
-      const text = rawText.trim();
-      if (!text || streaming) return;
+      const attachedImgs = pendingImages;
+      const trimmed = rawText.trim();
+      if ((!trimmed && attachedImgs.length === 0) || streaming) return;
+
+      const text =
+        trimmed ||
+        'Read the math problem in the attached screenshot(s), transcribe it into clean KaTeX, explain the intuition step by step (use <<<CANVAS>>> if helpful), verify the calculation with <<<VERIFY_MATH>>>, and offer a similar custom drill.';
+      const effectiveDisplay =
+        displayLabel ||
+        (trimmed ? undefined : `Solve & explain ${attachedImgs.length === 1 ? 'this screenshot' : `${attachedImgs.length} screenshots`}`);
 
       const attachedPin = pinned;
       const userMsg: ChatMessage = {
         id: `u-${Date.now()}`,
         role: 'user',
-        content: text,
-        displayContent: displayLabel,
+        content:
+          attachedImgs.length > 0
+            ? `[Attached ${attachedImgs.length} image${attachedImgs.length > 1 ? 's' : ''}: ${attachedImgs.map((a) => a.name).join(', ')}]\n${text}`
+            : text,
+        displayContent: effectiveDisplay ?? (attachedImgs.length > 0 ? trimmed : undefined),
         pinned: attachedPin,
+        imageThumbs: attachedImgs.length > 0 ? attachedImgs.map((a) => a.dataUrl) : undefined,
       };
       const assistantId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const assistantPlaceholder: ChatMessage = {
@@ -898,15 +986,18 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
       const nextHistory = [...messages, userMsg];
       setMessages([...nextHistory, assistantPlaceholder]);
       setDraft('');
+      setPendingImages([]);
       if (inputRef.current) {
         inputRef.current.style.height = 'auto';
       }
       onClearPinned();
       setStreaming(true);
       setStatusText(
-        attachedPin
-          ? `Inspecting "${attachedPin.label}" with ${activeSoul}...`
-          : `Thinking with ${activeSoul}...`
+        attachedImgs.length > 0
+          ? `Reading screenshot with ${activeSoul}...`
+          : attachedPin
+            ? `Inspecting "${attachedPin.label}" with ${activeSoul}...`
+            : `Thinking with ${activeSoul}...`
       );
       window.requestAnimationFrame(() => {
         if (scrollRef.current) {
@@ -947,6 +1038,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
               ? `[Pointed at ${m.pinned.label}: "${m.pinned.excerpt}"]\n${m.content}`
               : m.content,
           })),
+          attachments: attachedImgs.length > 0 ? attachedImgs : undefined,
         },
         (ev) => {
           if (ev.type === 'status') {
@@ -982,7 +1074,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
 
       cancelRef.current = stop;
     },
-    [activeSoul, getLivePractice, messages, mode, onClearPinned, pinned, savedBoards, snapshot, streaming]
+    [activeSoul, getLivePractice, messages, mode, onClearPinned, pendingImages, pinned, savedBoards, snapshot, streaming]
   );
 
   useEffect(() => {
@@ -1095,11 +1187,36 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
 
       {/* Docked Desktop Split-Pane Studio (Side-by-Side Whiteboard + Full-Height Reading when splitBoardOpen) */}
       <aside
-        className={`tutor-pane ${open ? 'open' : ''} ${splitBoardOpen ? 'is-split-board' : ''} ${streaming ? 'is-streaming' : ''}`}
+        className={`tutor-pane ${open ? 'open' : ''} ${splitBoardOpen ? 'is-split-board' : ''} ${streaming ? 'is-streaming' : ''} ${dragActive ? 'is-drag-over' : ''}`}
         aria-label="Lumina AI Tutor Studio"
         aria-hidden={!open}
         inert={!open}
+        onDragOver={(e) => {
+          if (Array.from(e.dataTransfer.types).includes('Files')) {
+            e.preventDefault();
+            setDragActive(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setDragActive(false);
+          }
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragActive(false);
+          if (e.dataTransfer.files?.length) {
+            void attachImageFiles(e.dataTransfer.files);
+          }
+        }}
       >
+        {dragActive && (
+          <div className="tutor-drop-overlay" aria-hidden="true">
+            <ImageIcon size={28} weight="duotone" color="var(--accent-primary)" />
+            <strong>Drop a math screenshot</strong>
+            <span>I’ll transcribe it, explain it visually, and verify every step.</span>
+          </div>
+        )}
         <div className="tutor-drawer-head">
           <div className="tutor-title-row">
             <div className={`tutor-avatar-ring ${streaming ? 'active' : ''}`}>
@@ -1467,6 +1584,18 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                   if (msg.role === 'user') {
                     return (
                       <div key={msg.id} className="tutor-msg tutor-msg--user">
+                        {msg.imageThumbs && msg.imageThumbs.length > 0 && (
+                          <div className="tutor-user-images">
+                            {msg.imageThumbs.map((src, ti) => (
+                              <img
+                                key={ti}
+                                src={src}
+                                alt={`Attached math problem ${ti + 1}`}
+                                className="tutor-user-thumb"
+                              />
+                            ))}
+                          </div>
+                        )}
                         {msg.pinned && (
                           <div className="tutor-user-pin">
                             <Crosshair size={11} weight="bold" />
@@ -1786,8 +1915,43 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
               </div>
             )}
 
+            {/* Pending Screenshot Attachments Preview Strip */}
+            {pendingImages.length > 0 && (
+              <div className="tutor-attach-strip" aria-label="Attached problem screenshots">
+                {pendingImages.map((img, idx) => (
+                  <div key={`${img.name}-${idx}`} className="tutor-attach-chip">
+                    <img src={img.dataUrl} alt={img.name} className="tutor-attach-thumb" />
+                    <button
+                      type="button"
+                      className="tutor-attach-remove"
+                      aria-label={`Remove ${img.name}`}
+                      onClick={() =>
+                        setPendingImages((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                    >
+                      <X size={10} weight="bold" />
+                    </button>
+                  </div>
+                ))}
+                <span className="tutor-attach-hint">Ready to transcribe & solve</span>
+              </div>
+            )}
+
             {/* Compact Single-Line Auto-Growing Composer Dock */}
             <div className="tutor-composer-dock">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                multiple
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  if (e.target.files?.length) {
+                    void attachImageFiles(e.target.files);
+                  }
+                  e.target.value = '';
+                }}
+              />
               <form
                 className="tutor-composer-box"
                 onSubmit={(e) => {
@@ -1805,6 +1969,17 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                     e.target.style.height = 'auto';
                     e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
                   }}
+                  onPaste={(e) => {
+                    const items = Array.from(e.clipboardData?.items ?? []);
+                    const imgFiles = items
+                      .filter((it) => it.kind === 'file' && it.type.startsWith('image/'))
+                      .map((it) => it.getAsFile())
+                      .filter((f): f is File => f !== null);
+                    if (imgFiles.length > 0) {
+                      e.preventDefault();
+                      void attachImageFiles(imgFiles);
+                    }
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
@@ -1812,9 +1987,11 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                     }
                   }}
                   placeholder={
-                    pinned
-                      ? `Ask about this ${pinned.label.toLowerCase()}...`
-                      : 'Ask anything, or say "draw this on the board"...'
+                    pendingImages.length > 0
+                      ? 'Add a question about this screenshot, or press Enter to solve...'
+                      : pinned
+                        ? `Ask about this ${pinned.label.toLowerCase()}...`
+                        : 'Ask anything, paste a screenshot (⌘V), or say "take me to..."'
                   }
                   aria-label="Ask Lumina Agent"
                   className="tutor-input"
@@ -1822,6 +1999,16 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
 
                 <div className="tutor-composer-bar">
                   <div className="tutor-composer-tools">
+                    <button
+                      type="button"
+                      className={`tutor-mini-tool ${pendingImages.length > 0 ? 'active' : ''}`}
+                      disabled={streaming}
+                      onClick={() => fileInputRef.current?.click()}
+                      title="Attach or paste (⌘V) a math problem screenshot"
+                    >
+                      <ImageIcon size={13} weight="duotone" />
+                      <span>Image</span>
+                    </button>
                     <button
                       type="button"
                       className={`tutor-mini-tool ${pointMode ? 'active' : ''}`}
@@ -1838,7 +2025,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                       title="Open side-by-side math whiteboard"
                     >
                       <ChalkboardTeacher size={13} weight="duotone" />
-                      <span>Split Board</span>
+                      <span>Board</span>
                     </button>
                     <button
                       type="button"
@@ -1871,7 +2058,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                     <button
                       type="submit"
                       className="tutor-send-btn"
-                      disabled={!draft.trim()}
+                      disabled={!draft.trim() && pendingImages.length === 0}
                       aria-label="Send message"
                       title="Send (Enter)"
                     >

@@ -4,6 +4,7 @@ import type {
   DbProgressSnapshot,
   DbSavedWhiteboard,
   DbStatsSummary,
+  DbStudyDay,
   DbTutorMessage,
   DbTutorThread,
 } from './db';
@@ -16,6 +17,7 @@ export interface LuminaDesktopDbApi {
   resetProgress: () => Promise<void>;
   recordAttempt: (attempt: DbPracticeAttempt, dateKey: string) => Promise<void>;
   recordStudyMinute: (dateKey: string) => Promise<void>;
+  listStudyDays: (limit?: number) => Promise<DbStudyDay[]>;
   listAttempts: (skillId?: string, limit?: number) => Promise<DbPracticeAttempt[]>;
   listThreads: (limit?: number) => Promise<DbTutorThread[]>;
   upsertThread: (thread: DbTutorThread) => Promise<void>;
@@ -64,6 +66,7 @@ const bridge: LuminaDesktopBridge = {
     resetProgress: () => ipcRenderer.invoke('db:resetProgress'),
     recordAttempt: (attempt, dateKey) => ipcRenderer.invoke('db:recordAttempt', attempt, dateKey),
     recordStudyMinute: (dateKey) => ipcRenderer.invoke('db:recordStudyMinute', dateKey),
+    listStudyDays: (limit) => ipcRenderer.invoke('db:listStudyDays', limit),
     listAttempts: (skillId, limit) => ipcRenderer.invoke('db:listAttempts', skillId, limit),
     listThreads: (limit) => ipcRenderer.invoke('db:listThreads', limit),
     upsertThread: (thread) => ipcRenderer.invoke('db:upsertThread', thread),

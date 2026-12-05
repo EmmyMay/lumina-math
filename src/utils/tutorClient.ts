@@ -14,12 +14,19 @@ export interface TutorMessageInput {
   content: string;
 }
 
+export interface TutorImageAttachment {
+  name: string;
+  mimeType: string;
+  dataUrl: string;
+}
+
 export interface TutorAskPayload {
   requestId: string;
   soul: AgentSoulId;
   systemPrompt: string;
   screenContext: string;
   messages: TutorMessageInput[];
+  attachments?: TutorImageAttachment[];
 }
 
 export type TutorStreamEvent =
@@ -76,6 +83,13 @@ export interface DesktopPracticeAttempt {
   createdAt: number;
 }
 
+export interface DesktopStudyDay {
+  dateKey: string;
+  minutes: number;
+  answered: number;
+  correct: number;
+}
+
 export interface DesktopDbApi {
   loadProgress: () => Promise<Record<string, unknown> | null>;
   saveProgress: (snap: unknown) => Promise<void>;
@@ -83,6 +97,7 @@ export interface DesktopDbApi {
   resetProgress: () => Promise<void>;
   recordAttempt: (attempt: DesktopPracticeAttempt, dateKey: string) => Promise<void>;
   recordStudyMinute: (dateKey: string) => Promise<void>;
+  listStudyDays: (limit?: number) => Promise<DesktopStudyDay[]>;
   listAttempts: (skillId?: string, limit?: number) => Promise<DesktopPracticeAttempt[]>;
   listThreads: (limit?: number) => Promise<DesktopTutorThread[]>;
   upsertThread: (thread: DesktopTutorThread) => Promise<void>;

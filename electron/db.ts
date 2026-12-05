@@ -58,6 +58,13 @@ export interface DbPracticeAttempt {
   createdAt: number;
 }
 
+export interface DbStudyDay {
+  dateKey: string;
+  minutes: number;
+  answered: number;
+  correct: number;
+}
+
 export interface DbProgressSnapshot {
   version: number;
   skills: Record<string, DbSkillProgress>;
@@ -645,6 +652,20 @@ export class LuminaDatabase {
          ON CONFLICT(date_key) DO UPDATE SET minutes = minutes + 1`
       )
       .run(dateKey);
+  }
+
+  listStudyDays(limit = 90): DbStudyDay[] {
+    const rows = this.db
+      .prepare(
+        'SELECT date_key, minutes, answered, correct FROM study_days ORDER BY date_key DESC LIMIT ?'
+      )
+      .all(limit);
+    return rows.map((r) => ({
+      dateKey: String(r.date_key),
+      minutes: Number(r.minutes ?? 0),
+      answered: Number(r.answered ?? 0),
+      correct: Number(r.correct ?? 0),
+    }));
   }
 
   listRecentAttempts(skillId?: string, limit = 50): DbPracticeAttempt[] {

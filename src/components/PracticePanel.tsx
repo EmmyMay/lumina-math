@@ -1,20 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   ArrowsClockwise,
   Backspace,
   BookOpen,
+  Check,
   CheckCircle,
   Flame,
   Keyboard,
   Lightbulb,
+  PencilSimple,
+  Plus,
   Question as QuestionIcon,
+  Sparkle,
+  X,
 } from '@phosphor-icons/react';
 import type { Question, SkillDefinition, SkillProgress } from '../types/math';
 import { generateQuestion, generateWorkedExample } from '../curriculum/questionEngine';
 import { getQuestionTierForScore } from '../store/useProgressStore';
 import { checkAnswer } from '../utils/mathEval';
+import { runMathVerification } from '../utils/mathVerifier';
 import { MathFormula, MathText } from './MathText';
 import { QuestionVisual } from './QuestionVisual';
 import type { ActivePracticeSnapshot } from '../utils/tutorProtocol';
@@ -89,6 +95,8 @@ export function PracticePanel({
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [showKeypad, setShowKeypad] = useState(false);
+  const [showScratchpad, setShowScratchpad] = useState(false);
+  const [workLines, setWorkLines] = useState<string[]>(['', '']);
   const [showExample, setShowExample] = useState(false);
   const [exampleQuestion, setExampleQuestion] = useState<Question>(() =>
     generateWorkedExample(skill.id, currentTier)
@@ -177,6 +185,7 @@ export function PracticePanel({
     setShowHint(false);
     setShowKeypad(false);
     setShowExample(false);
+    setWorkLines(['', '']);
     setShaking(false);
     setResult('idle');
   }, [skill.id, progress.smartScore, injectedQuestion]);
@@ -193,6 +202,7 @@ export function PracticePanel({
     setSelectedChoice(null);
     setShowHint(false);
     setShowExample(false);
+    setWorkLines(['', '']);
     setShaking(false);
     setResult('idle');
     window.clearTimeout(focusTimerRef.current);
@@ -210,11 +220,58 @@ export function PracticePanel({
     setInputValue('');
     setSelectedChoice(null);
     setShowHint(false);
+    setWorkLines(['', '']);
     setShaking(false);
     setResult('idle');
     window.clearTimeout(focusTimerRef.current);
     focusTimerRef.current = window.setTimeout(() => inputRef.current?.focus(), 30);
   }, [progress.smartScore, skill.id]);
+
+  // Live deterministic verification of learner's multi-line scratchpad work
+  const scratchpadAnalysis = useMemo(() => {
+    const indexed = workLines
+      .map((text, idx) => ({ idx, text: text.trim() }))
+      .filter((item) => item.text.length > 0);
+    if (indexed.length < 2) {
+      return {
+        nonEmptyCount: indexed.length,
+        stepStatusByLine: new Map<number, boolean>(),
+        firstBad: null as { from: string; to: string; lineNum: number } | null,
+        allValid: false,
+      };
+    }
+    const res = runMathVerification({
+      mode: 'steps',
+      steps: indexed.map((i) => i.text),
+    });
+    const map = new Map<number, boolean>();
+    let firstBad: { from: string; to: string; lineNum: number } | null = null;
+    (res.stepChecks ?? []).forEach((sc, i) => {
+      const targetLineIdx = indexed[i + 1].idx;
+      map.set(targetLineIdx, sc.valid);
+      if (!sc.valid && !firstBad) {
+        firstBad = { from: sc.from, to: sc.to, lineNum: targetLineIdx + 1 };
+      }
+    });
+    return {
+      nonEmptyCount: indexed.length,
+      stepStatusByLine: map,
+      firstBad,
+      allValid: res.passed,
+    };
+  }, [workLines]);
+
+  const updateWorkLine = (idx: number, val: string) => {
+    setWorkLines((prev) => prev.map((line, i) => (i === idx ? val : line)));
+  };
+
+  const addWorkLine = () => {
+    setWorkLines((prev) => (prev.length < 8 ? [...prev, ''] : prev));
+  };
+
+  const removeWorkLine = (idx: number) => {
+    setWorkLines((prev) => (prev.length > 2 ? prev.filter((_, i) => i !== idx) : prev));
+  };
 
   const openExample = () => {
     if (!showExample) {
@@ -541,7 +598,15 @@ export function PracticePanel({
               </div>
 
               {result === 'idle' && (
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className={`btn-ghost ${showScratchpad ? 'active' : ''}`}
+                    onClick={() => setShowScratchpad((v) => !v)}
+                  >
+                    <PencilSimple size={15} weight="duotone" />
+                    {showScratchpad ? 'Hide scratchpad' : 'Show work'}
+                  </button>
                   <button
                     type="button"
                     className="btn-ghost"
@@ -602,14 +667,24 @@ export function PracticePanel({
                   gap: '8px',
                 }}
               >
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  onClick={() => setShowKeypad((v) => !v)}
-                >
-                  <Keyboard size={15} weight="duotone" />
-                  {showKeypad ? 'Hide keypad' : 'Math keypad'}
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => setShowKeypad((v) => !v)}
+                  >
+                    <Keyboard size={15} weight="duotone" />
+                    {showKeypad ? 'Hide keypad' : 'Math keypad'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn-ghost ${showScratchpad ? 'active' : ''}`}
+                    onClick={() => setShowScratchpad((v) => !v)}
+                  >
+                    <PencilSimple size={15} weight="duotone" />
+                    {showScratchpad ? 'Hide scratchpad' : 'Show work'}
+                  </button>
+                </div>
 
                 {result === 'idle' && (
                   <button
@@ -655,6 +730,124 @@ export function PracticePanel({
                 </div>
               )}
             </form>
+          )}
+
+          {/* LIVE STEP-BY-STEP SCRATCHPAD (Locally verified algebra / expression steps) */}
+          {showScratchpad && !isInteractiveKind && (
+            <div className="scratchpad-card" aria-label="Step-by-step work scratchpad">
+              <div className="scratchpad-head">
+                <div className="scratchpad-title-row">
+                  <PencilSimple size={14} weight="duotone" color="var(--accent-primary)" />
+                  <span>Step-by-Step Scratchpad</span>
+                  {scratchpadAnalysis.nonEmptyCount >= 2 && (
+                    <span
+                      className={`scratchpad-badge ${scratchpadAnalysis.allValid ? 'valid' : 'invalid'}`}
+                    >
+                      {scratchpadAnalysis.allValid
+                        ? 'All steps equivalent ✓'
+                        : `Check step ${scratchpadAnalysis.firstBad?.lineNum}`}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ height: '26px', padding: '0 8px', fontSize: '12px' }}
+                  onClick={() => setWorkLines(['', ''])}
+                >
+                  Clear
+                </button>
+              </div>
+
+              <div className="scratchpad-lines">
+                {workLines.map((line, idx) => {
+                  const status = scratchpadAnalysis.stepStatusByLine.get(idx);
+                  return (
+                    <div
+                      key={idx}
+                      className={`scratchpad-row ${status === true ? 'ok' : status === false ? 'bad' : ''}`}
+                    >
+                      <span className="scratchpad-num tabular">{idx + 1}</span>
+                      <input
+                        type="text"
+                        className="scratchpad-input"
+                        value={line}
+                        spellCheck={false}
+                        autoComplete="off"
+                        placeholder={
+                          idx === 0
+                            ? 'Step 1 (e.g. 2x + 4 = 12 or (3 + 5) * 2)'
+                            : idx === 1
+                              ? 'Step 2 (e.g. 2x = 8 or 8 * 2)'
+                              : `Step ${idx + 1}...`
+                        }
+                        onChange={(e) => updateWorkLine(idx, e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            if (idx === workLines.length - 1) addWorkLine();
+                          }
+                        }}
+                      />
+                      {status === true && (
+                        <span className="scratchpad-status ok" title="Algebraically equivalent to previous step">
+                          <Check size={13} weight="bold" />
+                        </span>
+                      )}
+                      {status === false && (
+                        <span className="scratchpad-status bad" title="Equivalence breaks here — check signs or arithmetic">
+                          <X size={13} weight="bold" />
+                        </span>
+                      )}
+                      {workLines.length > 2 && (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          style={{ width: '24px', height: '24px' }}
+                          aria-label={`Remove step ${idx + 1}`}
+                          onClick={() => removeWorkLine(idx)}
+                        >
+                          <X size={11} weight="bold" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="scratchpad-footer">
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ height: '28px', fontSize: '12.5px' }}
+                  disabled={workLines.length >= 8}
+                  onClick={addWorkLine}
+                >
+                  <Plus size={13} weight="bold" /> Add step
+                </button>
+
+                {onAskTutor && scratchpadAnalysis.nonEmptyCount > 0 && (
+                  <button
+                    type="button"
+                    className="btn-link"
+                    style={{ fontSize: '12.5px' }}
+                    onClick={() => {
+                      const lines = workLines.map((l) => l.trim()).filter(Boolean);
+                      const stepsText = lines.map((l, i) => `Step ${i + 1}: ${l}`).join('\n');
+                      const focus = scratchpadAnalysis.firstBad
+                        ? `My step check flagged Step ${scratchpadAnalysis.firstBad.lineNum} (${scratchpadAnalysis.firstBad.from} -> ${scratchpadAnalysis.firstBad.to}). Help me spot why without spoiling the final answer!`
+                        : 'Check my step-by-step work below and let me know if I am on the right track (without spoiling the final answer).';
+                      onAskTutor(`${focus}\n\n${stepsText}`);
+                    }}
+                  >
+                    <Sparkle size={13} weight="duotone" />
+                    {scratchpadAnalysis.firstBad
+                      ? `Ask Lumina about Step ${scratchpadAnalysis.firstBad.lineNum}`
+                      : 'Ask Lumina to check my work'}
+                  </button>
+                )}
+              </div>
+            </div>
           )}
 
           {showHint && result === 'idle' && (

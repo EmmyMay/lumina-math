@@ -1,5 +1,14 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { accessSync, constants, existsSync, readdirSync, statSync } from 'node:fs';
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
@@ -20,12 +29,19 @@ export interface TutorMessageInput {
   content: string;
 }
 
+export interface TutorImageAttachment {
+  name: string;
+  mimeType: string;
+  dataUrl: string;
+}
+
 export interface TutorAskPayload {
   requestId: string;
   soul: AgentSoulId;
   systemPrompt: string;
   screenContext: string;
   messages: TutorMessageInput[];
+  attachments?: TutorImageAttachment[];
 }
 
 export type TutorStreamEvent =
@@ -212,7 +228,64 @@ export function parseSoulStreamLine(
   return {};
 }
 
-function buildCombinedPrompt(payload: TutorAskPayload, includeSystem: boolean): string {
+const ATTACH_DIR = join(tmpdir(), 'lumina-attachments');
+const ALLOWED_MIME_EXT: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+
+function persistImageAttachments(
+  requestId: string,
+  attachments?: TutorImageAttachment[]
+): string[] {
+  if (!Array.isArray(attachments) || attachments.length === 0) return [];
+  const saved: string[] = [];
+  try {
+    mkdirSync(ATTACH_DIR, { recursive: true });
+  } catch {
+    return [];
+  }
+  const safeReqId = requestId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'req';
+
+  for (const att of attachments.slice(0, 3)) {
+    if (!att || typeof att.dataUrl !== 'string') continue;
+    const match = att.dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) continue;
+    const mime = match[1].toLowerCase();
+    const ext = ALLOWED_MIME_EXT[mime];
+    if (!ext) continue;
+    try {
+      const buf = Buffer.from(match[2], 'base64');
+      if (buf.length === 0 || buf.length > MAX_IMAGE_BYTES) continue;
+      const filePath = join(ATTACH_DIR, `${safeReqId}-${saved.length + 1}.${ext}`);
+      writeFileSync(filePath, buf);
+      saved.push(filePath);
+    } catch {
+      // Skip invalid attachment gracefully
+    }
+  }
+  return saved;
+}
+
+function cleanupImageAttachments(paths: string[]): void {
+  for (const p of paths) {
+    try {
+      unlinkSync(p);
+    } catch {
+      // ignore missing file
+    }
+  }
+}
+
+function buildCombinedPrompt(
+  payload: TutorAskPayload,
+  includeSystem: boolean,
+  savedImagePaths: string[] = []
+): string {
   const history = payload.messages
     .slice(-10)
     .map((m) => `${m.role === 'user' ? 'Learner' : 'Tutor'}: ${m.content}`)
@@ -223,6 +296,15 @@ function buildCombinedPrompt(payload: TutorAskPayload, includeSystem: boolean): 
     sections.push(payload.systemPrompt);
   }
   sections.push(`=== LIVE SCREEN CONTEXT ===\n${payload.screenContext}`);
+  if (savedImagePaths.length > 0) {
+    sections.push(
+      [
+        '=== ATTACHED PROBLEM SCREENSHOT(S) ===',
+        ...savedImagePaths.map((p, i) => `Image ${i + 1}: ${p}`),
+        'Inspect the attached image file(s) directly, transcribe the math problem accurately into KaTeX, explain the intuition step by step (use <<<CANVAS>>> if a visual helps), verify the math with <<<VERIFY_MATH>>>, and offer or inject a similar custom drill with <<<PRACTICE_SET>>> if appropriate.',
+      ].join('\n')
+    );
+  }
   sections.push(`=== CONVERSATION ===\n${history}\n\nTutor:`);
   return sections.join('\n\n');
 }
@@ -289,17 +371,22 @@ export function runTutorWithSoul(
     return;
   }
 
+  const savedImagePaths = persistImageAttachments(payload.requestId, payload.attachments);
+
   emit({
     requestId: payload.requestId,
     type: 'status',
-    message: `Thinking with ${def.name}...`,
+    message:
+      savedImagePaths.length > 0
+        ? `Reading screenshot with ${def.name}...`
+        : `Thinking with ${def.name}...`,
   });
 
   let args: string[];
   let stdinText: string | null = null;
 
   if (def.id === 'antigravity') {
-    const prompt = buildCombinedPrompt(payload, true);
+    const prompt = buildCombinedPrompt(payload, true, savedImagePaths);
     args = [
       '--output-format',
       'stream-json',
@@ -308,7 +395,7 @@ export function runTutorWithSoul(
       `--print=${prompt}`,
     ];
   } else if (def.id === 'claude') {
-    stdinText = buildCombinedPrompt(payload, false);
+    stdinText = buildCombinedPrompt(payload, false, savedImagePaths);
     args = [
       '-p',
       '--output-format',
@@ -317,8 +404,9 @@ export function runTutorWithSoul(
       '--include-partial-messages',
       '--permission-mode',
       'dontAsk',
-      '--tools',
-      '',
+      ...(savedImagePaths.length > 0
+        ? ['--tools', 'Read', '--allowedTools', 'Read', '--add-dir', ATTACH_DIR]
+        : ['--tools', '']),
       '--strict-mcp-config',
       '--mcp-config',
       '{"mcpServers":{}}',
@@ -326,13 +414,14 @@ export function runTutorWithSoul(
       payload.systemPrompt,
     ];
   } else {
-    stdinText = buildCombinedPrompt(payload, true);
+    stdinText = buildCombinedPrompt(payload, true, savedImagePaths);
     args = [
       'exec',
       '--json',
       '--sandbox',
       'read-only',
       '--skip-git-repo-check',
+      ...savedImagePaths.flatMap((imgPath) => ['-i', imgPath]),
       '-',
     ];
   }
@@ -375,6 +464,7 @@ export function runTutorWithSoul(
     settled = true;
     clearTimeout(timeoutId);
     cleanupEntry();
+    cleanupImageAttachments(savedImagePaths);
     emit({ requestId: payload.requestId, type: 'done', fullText: text.trim() });
   };
 
@@ -383,6 +473,7 @@ export function runTutorWithSoul(
     settled = true;
     clearTimeout(timeoutId);
     cleanupEntry();
+    cleanupImageAttachments(savedImagePaths);
     emit({ requestId: payload.requestId, type: 'error', error: msg });
   };
 
@@ -400,6 +491,7 @@ export function runTutorWithSoul(
       cancelled = true;
       settled = true;
       clearTimeout(timeoutId);
+      cleanupImageAttachments(savedImagePaths);
       killWithEscalation(child);
     },
   });

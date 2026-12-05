@@ -1,10 +1,14 @@
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronRight,
+  Flame,
+  Play,
   Trash2,
 } from 'lucide-react';
 import type { MistakeEntry, SkillProgress } from '../types/math';
-import { ALL_SKILLS, getSkillById } from '../curriculum/roadmap';
+import { ALL_SKILLS, getSkillById, ROADMAP } from '../curriculum/roadmap';
+import type { DesktopStudyDay } from '../utils/tutorClient';
 import { SkillStatusIcon } from './SkillStatusIcon';
 import { MathFormula, MathText } from './MathText';
 
@@ -12,35 +16,251 @@ interface JournalViewProps {
   skillsProgress: Record<string, SkillProgress>;
   mistakes: MistakeEntry[];
   dueReviewSkillIds: string[];
+  dailyStreak: number;
+  totalMinutes: number;
+  totalAnswered: number;
   onOpenSkill: (skillId: string) => void;
   onResolveMistake: (id: string) => void;
   onDeleteMistake: (id: string) => void;
+  onStartDailyReview: () => void;
+}
+
+function localDateKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 export function JournalView({
   skillsProgress,
   mistakes,
   dueReviewSkillIds,
+  dailyStreak,
+  totalMinutes,
+  totalAnswered,
   onOpenSkill,
   onResolveMistake,
   onDeleteMistake,
+  onStartDailyReview,
 }: JournalViewProps) {
+  const [studyDays, setStudyDays] = useState<DesktopStudyDay[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const db = window.luminaDesktop?.db;
+    if (db?.listStudyDays) {
+      db.listStudyDays(90)
+        .then((rows) => {
+          if (active) setStudyDays(rows);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [totalAnswered, totalMinutes]);
+
   const notesList = ALL_SKILLS.map((s) => ({
     skill: s,
     note: skillsProgress[s.id]?.ahaNote?.trim() ?? '',
   })).filter((item) => item.note.length > 0);
 
+  // Build 12-week (84-day) study activity calendar from SQLite study_days
+  const heatmapCells = useMemo(() => {
+    const byKey = new Map<string, DesktopStudyDay>();
+    for (const row of studyDays) {
+      byKey.set(row.dateKey, row);
+    }
+    const today = new Date();
+    const todayKey = localDateKey(today);
+    // Fallback in browser preview when SQLite isn't present
+    if (!byKey.has(todayKey) && (totalAnswered > 0 || totalMinutes > 0) && !window.luminaDesktop) {
+      byKey.set(todayKey, {
+        dateKey: todayKey,
+        minutes: totalMinutes,
+        answered: totalAnswered,
+        correct: totalAnswered,
+      });
+    }
+
+    const cells: {
+      dateKey: string;
+      label: string;
+      answered: number;
+      correct: number;
+      minutes: number;
+      level: 0 | 1 | 2 | 3 | 4;
+    }[] = [];
+
+    for (let offset = 83; offset >= 0; offset -= 1) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+      const key = localDateKey(d);
+      const row = byKey.get(key);
+      const answered = row?.answered ?? 0;
+      const minutes = row?.minutes ?? 0;
+      const score = answered + Math.floor(minutes / 2);
+      const level: 0 | 1 | 2 | 3 | 4 =
+        score === 0 ? 0 : score <= 3 ? 1 : score <= 8 ? 2 : score <= 16 ? 3 : 4;
+      cells.push({
+        dateKey: key,
+        label: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+        answered,
+        correct: row?.correct ?? 0,
+        minutes,
+        level,
+      });
+    }
+    return cells;
+  }, [studyDays, totalAnswered, totalMinutes]);
+
+  const accuracyPct = useMemo(() => {
+    let attempts = 0;
+    let correct = 0;
+    for (const p of Object.values(skillsProgress)) {
+      attempts += p.attempts;
+      correct += p.correct;
+    }
+    return attempts > 0 ? Math.round((correct / attempts) * 100) : null;
+  }, [skillsProgress]);
+
+  const chapterMastery = useMemo(
+    () =>
+      ROADMAP.map((tier) => {
+        const mastered = tier.skills.filter(
+          (s) => (skillsProgress[s.id]?.smartScore ?? 0) >= 80
+        ).length;
+        const avgScore = Math.round(
+          tier.skills.reduce((sum, s) => sum + (skillsProgress[s.id]?.smartScore ?? 0), 0) /
+            tier.skills.length
+        );
+        return {
+          id: tier.id,
+          index: tier.index,
+          title: tier.title,
+          mastered,
+          total: tier.skills.length,
+          avgScore,
+          firstSkillId: tier.skills[0].id,
+        };
+      }),
+    [skillsProgress]
+  );
+
+  const activeMistakesCount = mistakes.filter((m) => !m.resolved).length;
+  const activeDaysCount = heatmapCells.filter((c) => c.level > 0).length;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
-      <header>
-        <h1 className="type-large-title">Journal</h1>
-        <p
-          className="type-subheadline"
-          style={{ margin: '6px 0 0', color: 'var(--text-secondary)' }}
+      <header
+        style={{
+          display: 'flex',
+          alignItems: 'flex-end',
+          justifyContent: 'space-between',
+          gap: '16px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div>
+          <h1 className="type-large-title">Journal</h1>
+          <p
+            className="type-subheadline"
+            style={{ margin: '6px 0 0', color: 'var(--text-secondary)' }}
+          >
+            Study consistency, spaced refreshers, past mistakes, and personal notes.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={onStartDailyReview}
         >
-          Scheduled refreshers, past mistakes to revisit, and your own notes.
-        </p>
+          <Play size={14} fill="currentColor" strokeWidth={2} />
+          Start 5-Min Daily Review
+          {dueReviewSkillIds.length + activeMistakesCount > 0 && (
+            <span className="review-cta-count tabular">
+              {Math.min(6, dueReviewSkillIds.length + activeMistakesCount)}
+            </span>
+          )}
+        </button>
       </header>
+
+      {/* SQLite Study Consistency Heatmap & Analytics */}
+      <section aria-label="Study activity analytics" className="surface-card analytics-card">
+        <div className="analytics-kpi-row">
+          <div className="analytics-kpi">
+            <span className="analytics-kpi-label">Daily Streak</span>
+            <span className="analytics-kpi-val tabular">
+              <Flame size={15} color="var(--accent-orange)" fill="var(--accent-orange)" />
+              {dailyStreak}d
+            </span>
+          </div>
+          <div className="analytics-kpi">
+            <span className="analytics-kpi-label">Problems Solved</span>
+            <span className="analytics-kpi-val tabular">{totalAnswered}</span>
+          </div>
+          <div className="analytics-kpi">
+            <span className="analytics-kpi-label">Accuracy</span>
+            <span className="analytics-kpi-val tabular">
+              {accuracyPct !== null ? `${accuracyPct}%` : '—'}
+            </span>
+          </div>
+          <div className="analytics-kpi">
+            <span className="analytics-kpi-label">Study Time</span>
+            <span className="analytics-kpi-val tabular">{totalMinutes}m</span>
+          </div>
+        </div>
+
+        <div className="heatmap-block">
+          <div className="heatmap-head">
+            <span className="type-footnote" style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+              12-Week Study Activity · {activeDaysCount} active day{activeDaysCount === 1 ? '' : 's'}
+            </span>
+            <div className="heatmap-legend" aria-hidden="true">
+              <span>Less</span>
+              <span className="heatmap-cell lv-0" />
+              <span className="heatmap-cell lv-1" />
+              <span className="heatmap-cell lv-2" />
+              <span className="heatmap-cell lv-3" />
+              <span className="heatmap-cell lv-4" />
+              <span>More</span>
+            </div>
+          </div>
+
+          <div className="heatmap-grid" role="img" aria-label="12 week study activity calendar">
+            {heatmapCells.map((cell) => (
+              <div
+                key={cell.dateKey}
+                className={`heatmap-cell lv-${cell.level}`}
+                title={`${cell.label}: ${cell.answered} solved${cell.minutes > 0 ? `, ${cell.minutes}m studied` : ''}`}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="chapter-bars">
+          {chapterMastery.map((ch) => (
+            <button
+              key={ch.id}
+              type="button"
+              className="chapter-bar-row"
+              onClick={() => onOpenSkill(ch.firstSkillId)}
+              title={`Open Chapter ${ch.index + 1}: ${ch.title}`}
+            >
+              <span className="chapter-bar-name">
+                Ch.{ch.index + 1} {ch.title}
+              </span>
+              <span className="chapter-bar-track">
+                <span className="chapter-bar-fill" style={{ width: `${ch.avgScore}%` }} />
+              </span>
+              <span className="chapter-bar-meta tabular">
+                {ch.mastered}/{ch.total}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* Due for Review — Inset Grouped List */}
       <section aria-label="Due for review">
@@ -111,7 +331,7 @@ export function JournalView({
         >
           <h2 className="type-title-3">Mistake Notebook</h2>
           <span className="type-footnote tabular" style={{ color: 'var(--text-tertiary)' }}>
-            {mistakes.filter((m) => !m.resolved).length} active
+            {activeMistakesCount} active
           </span>
         </div>
 

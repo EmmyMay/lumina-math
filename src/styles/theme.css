@@ -5581,6 +5581,722 @@ body.point-mode-active {
   }
 }
 
+/* ============================================================================
+   Step-by-Step Practice Scratchpad, SQLite Heatmap, Daily Review,
+   Spotlight Command Palette (⌘P), Formula Sheet, & Agent Image Attachments
+   ============================================================================ */
+
+.scratchpad-card {
+  margin-top: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-grouped);
+  border: 1px solid var(--separator);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scratchpad-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scratchpad-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  flex-wrap: wrap;
+}
+
+.scratchpad-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+}
+
+.scratchpad-badge.valid {
+  background: var(--accent-green-soft);
+  color: var(--accent-green);
+}
+
+.scratchpad-badge.invalid {
+  background: var(--accent-red-soft);
+  color: var(--accent-red);
+}
+
+.scratchpad-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scratchpad-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--separator);
+}
+
+.scratchpad-row.ok {
+  border-color: rgba(48, 209, 88, 0.35);
+}
+
+.scratchpad-row.bad {
+  border-color: rgba(255, 69, 58, 0.45);
+  background: var(--accent-red-soft);
+}
+
+.scratchpad-num {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  width: 16px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.scratchpad-input {
+  flex: 1;
+  min-inline-size: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  padding: 4px 2px;
+  outline: none;
+}
+
+.scratchpad-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.scratchpad-status.ok {
+  background: var(--accent-green-soft);
+  color: var(--accent-green);
+}
+
+.scratchpad-status.bad {
+  background: var(--accent-red-soft);
+  color: var(--accent-red);
+}
+
+.scratchpad-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* SQLite Analytics & Study Activity Heatmap */
+.analytics-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.analytics-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .analytics-kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.analytics-kpi {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-grouped);
+  border: 1px solid var(--separator);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.analytics-kpi-label {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+
+.analytics-kpi-val {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.heatmap-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.heatmap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.heatmap-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.heatmap-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, 13px);
+  grid-auto-columns: minmax(11px, 1fr);
+  gap: 4px;
+}
+
+.heatmap-cell {
+  width: 100%;
+  min-width: 11px;
+  height: 13px;
+  border-radius: 3px;
+  background: var(--bg-fill-tertiary);
+}
+
+.heatmap-legend .heatmap-cell {
+  width: 11px;
+  height: 11px;
+}
+
+.heatmap-cell.lv-1 {
+  background: rgba(48, 209, 88, 0.28);
+}
+
+.heatmap-cell.lv-2 {
+  background: rgba(48, 209, 88, 0.5);
+}
+
+.heatmap-cell.lv-3 {
+  background: rgba(48, 209, 88, 0.74);
+}
+
+.heatmap-cell.lv-4 {
+  background: var(--accent-green);
+}
+
+.chapter-bars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+
+@media (max-width: 780px) {
+  .chapter-bars {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .chapter-bars {
+    grid-template-columns: 1fr;
+  }
+}
+
+.chapter-bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px 26px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  transition: background-color var(--duration-fast) ease;
+}
+
+.chapter-bar-name {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chapter-bar-track {
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-fill-tertiary);
+  overflow: hidden;
+}
+
+.chapter-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent-green);
+}
+
+.chapter-bar-meta {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  text-align: right;
+}
+
+.review-cta-count {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.review-dialog {
+  width: min(560px, calc(100dvw - 28px));
+  max-height: 86dvh;
+  padding: 0;
+  border-radius: 16px;
+  border: 1px solid var(--border-card);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+  overflow: auto;
+}
+
+.review-summary {
+  padding: 18px 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.review-summary-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--accent-green-soft);
+  display: grid;
+  place-items: center;
+}
+
+/* Spotlight Command Palette (⌘P) & Formula Reference Sheet */
+.toolbar-search-btn {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--separator);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
+}
+
+.cmd-palette {
+  width: min(680px, calc(100dvw - 28px));
+  max-height: min(620px, 82dvh);
+  padding: 0;
+  margin-top: min(10vh, 84px);
+  border-radius: 16px;
+  border: 1px solid var(--border-card);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.52);
+  overflow: hidden;
+  display: none;
+  flex-direction: column;
+}
+
+.cmd-palette[open] {
+  display: flex;
+}
+
+.cmd-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.cmd-search-input {
+  flex: 1;
+  min-inline-size: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 15px;
+  outline: none;
+}
+
+.cmd-tab-pills {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-grouped);
+  border: 1px solid var(--separator);
+  gap: 2px;
+}
+
+.cmd-tab-pill {
+  height: 26px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cmd-tab-pill.active {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.cmd-results {
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.cmd-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  width: 100%;
+}
+
+.cmd-row.active {
+  background: var(--accent-primary-soft);
+}
+
+.cmd-row-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--bg-grouped);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.cmd-row-text {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.cmd-row-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmd-row-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmd-row-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--bg-grouped);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.cmd-empty {
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.cmd-formulas-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cmd-formulas-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--separator);
+  gap: 10px;
+}
+
+.cmd-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.cmd-formulas-grid {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 600px) {
+  .cmd-formulas-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.formula-ref-card {
+  padding: 12px 13px;
+  border-radius: 12px;
+  background: var(--bg-grouped);
+  border: 1px solid var(--separator);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.formula-ref-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.formula-ref-ch {
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+
+.formula-ref-title {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.formula-ref-status {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.formula-ref-status.mastered {
+  background: var(--accent-green-soft);
+  color: var(--accent-green);
+}
+
+.formula-ref-status.unlocked {
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
+}
+
+.formula-ref-status.locked {
+  background: var(--bg-fill-tertiary);
+  color: var(--text-tertiary);
+}
+
+.formula-ref-math {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--bg-surface);
+  border: 1px solid var(--separator);
+  overflow-x: auto;
+  font-size: 13px;
+}
+
+.formula-ref-caption {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  flex: 1;
+}
+
+.formula-ref-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 2px;
+}
+
+.cmd-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--separator);
+  background: var(--bg-grouped);
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.cmd-footer kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--separator);
+  color: var(--text-secondary);
+  margin-right: 3px;
+}
+
+/* Agent Screenshot Paste & Drag-Drop */
+.tutor-pane.is-drag-over {
+  position: relative;
+}
+
+.tutor-drop-overlay {
+  position: absolute;
+  inset: 10px;
+  z-index: 90;
+  border-radius: 14px;
+  border: 2px dashed var(--accent-primary);
+  background: rgba(16, 16, 20, 0.9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  padding: 20px;
+  color: var(--text-primary);
+  pointer-events: none;
+}
+
+.tutor-drop-overlay span {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.tutor-attach-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--separator);
+  background: var(--bg-grouped);
+  flex-wrap: wrap;
+}
+
+.tutor-attach-chip {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  overflow: visible;
+}
+
+.tutor-attach-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border-control);
+  display: block;
+}
+
+.tutor-attach-remove {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--border-card);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.tutor-attach-hint {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.tutor-user-images {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.tutor-user-thumb {
+  max-width: 160px;
+  max-height: 110px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .view-stage,
   .view-stage--lesson-next,

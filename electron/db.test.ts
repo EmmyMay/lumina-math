@@ -201,8 +201,12 @@ describe('LuminaDatabase (SQLite durability layer)', () => {
     };
     db.recordAttempt(att, '2026-12-05');
     db.recordAttempt(att, '2026-12-05');
+    db.recordStudyMinute('2026-12-05');
     expect(db.getStats().totalAttempts).toBe(1);
     expect(db.getStats().studyDaysCount).toBe(1);
+    expect(db.listStudyDays(30)).toEqual([
+      { dateKey: '2026-12-05', minutes: 1, answered: 1, correct: 1 },
+    ]);
 
     // resetAllProgress wipes progress, mistakes, attempts, and study_days cleanly
     db.resetAllProgress();

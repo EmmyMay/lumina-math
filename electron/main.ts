@@ -183,6 +183,9 @@ function registerIpcHandlers(): void {
   ipcMain.handle('db:recordStudyMinute', (_event, dateKey: string) => {
     getDb().recordStudyMinute(dateKey);
   });
+  ipcMain.handle('db:listStudyDays', (_event, limit?: number) => {
+    return getDb().listStudyDays(limit);
+  });
   ipcMain.handle('db:listAttempts', (_event, skillId?: string, limit?: number) => {
     return getDb().listRecentAttempts(skillId, limit);
   });

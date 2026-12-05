@@ -5,7 +5,9 @@ import {
   CaretRight,
   Flame,
   Flask,
+  Function as FunctionIcon,
   GearSix,
+  MagnifyingGlass,
   Notebook,
   Sidebar,
   Sparkle,
@@ -15,6 +17,8 @@ import { ALL_SKILLS, getSkillById, getTierById } from './curriculum/roadmap';
 import { useProgressStore } from './store/useProgressStore';
 import { loadLocalJson, savePersistedJson } from './store/desktopStorage';
 import { buildPath, parseRoute, type AppRoute, type LessonStep } from './utils/router';
+import { CommandPalette } from './components/CommandPalette';
+import { DailyReviewDialog } from './components/DailyReviewDialog';
 import { DesktopSidebar } from './components/DesktopSidebar';
 import { RoadmapView } from './components/RoadmapView';
 import { LessonStudio } from './components/LessonStudio';
@@ -24,7 +28,7 @@ import { PlacementDialog } from './components/PlacementDialog';
 import { ScreenPointerOverlay } from './components/ScreenPointerOverlay';
 import { SettingsDialog } from './components/SettingsDialog';
 import { TutorAgent } from './components/TutorAgent';
-import { isElectronDesktop } from './utils/tutorClient';
+import { isElectronDesktop, type DesktopSavedWhiteboard } from './utils/tutorClient';
 import type {
   ActivePracticeSnapshot,
   PinnedContext,
@@ -94,6 +98,10 @@ export default function App() {
   const [lessonDir, setLessonDir] = useState<'enter' | 'next' | 'prev'>('enter');
   const [placementOpen, setPlacementOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteTab, setPaletteTab] = useState<'jump' | 'formulas'>('jump');
+  const [dailyReviewOpen, setDailyReviewOpen] = useState(false);
+  const [pendingWhiteboard, setPendingWhiteboard] = useState<{ wb: DesktopSavedWhiteboard; seq: number } | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(initialPrefs.sidebarOpen);
   const [tutorOpen, setTutorOpen] = useState<boolean>(initialPrefs.tutorOpen);
   const [tutorExpanded, setTutorExpanded] = useState(false);
@@ -248,6 +256,14 @@ export default function App() {
       if (e.key === '\\') {
         e.preventDefault();
         setSidebarOpen((v) => !v);
+      } else if (e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        setPaletteTab('jump');
+        setPaletteOpen((v) => !v);
+      } else if (e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setPaletteTab('formulas');
+        setPaletteOpen(true);
       } else if (e.key === '1') {
         e.preventDefault();
         navigate({ view: 'roadmap' });
@@ -703,6 +719,33 @@ export default function App() {
 
               <button
                 type="button"
+                className="toolbar-search-btn"
+                onClick={() => {
+                  setPaletteTab('jump');
+                  setPaletteOpen(true);
+                }}
+                title="Quick Jump & Command Palette (⌘P)"
+              >
+                <MagnifyingGlass size={13} weight="bold" />
+                <span>Jump</span>
+                <span className="toolbar-kbd">⌘P</span>
+              </button>
+
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Formula Reference Sheet"
+                title="Formula Sheet (⌘⇧F)"
+                onClick={() => {
+                  setPaletteTab('formulas');
+                  setPaletteOpen(true);
+                }}
+              >
+                <FunctionIcon size={16} weight="bold" />
+              </button>
+
+              <button
+                type="button"
                 className={`toolbar-agent-btn ${tutorOpen ? 'active' : ''}`}
                 onClick={() => setTutorOpen((v) => !v)}
                 title="Toggle Lumina Agent Inspector (⌘K)"
@@ -783,9 +826,13 @@ export default function App() {
                     skillsProgress={state.skills}
                     mistakes={state.mistakes}
                     dueReviewSkillIds={dueReviewSkillIds}
+                    dailyStreak={state.dailyStreak}
+                    totalMinutes={state.totalMinutes}
+                    totalAnswered={state.totalAnswered}
                     onOpenSkill={(sid) => openSkill(sid)}
                     onResolveMistake={resolveMistake}
                     onDeleteMistake={deleteMistake}
+                    onStartDailyReview={() => setDailyReviewOpen(true)}
                   />
                 )}
               </div>
@@ -815,6 +862,7 @@ export default function App() {
           onResolveMistake={resolveMistake}
           onInjectPractice={handleAgentInjectPractice}
           onWorkspaceAction={handleAgentWorkspace}
+          pendingWhiteboard={pendingWhiteboard}
         />
       </div>
 
@@ -874,6 +922,36 @@ export default function App() {
         onExportJson={exportJson}
         onImportJson={importJson}
         onResetProgress={resetProgress}
+      />
+
+      <CommandPalette
+        open={paletteOpen}
+        initialTab={paletteTab}
+        onClose={() => setPaletteOpen(false)}
+        getSkillProgress={getSkillProgress}
+        onSelectSkill={(sid) => openSkill(sid)}
+        onOpenLab={openLab}
+        onOpenJournal={() => navigate({ view: 'journal' })}
+        onOpenRoadmap={() => navigate({ view: 'roadmap' })}
+        onStartDailyReview={() => setDailyReviewOpen(true)}
+        onOpenPlacement={() => setPlacementOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onToggleSidebar={handleToggleSidebar}
+        onToggleTutor={() => setTutorOpen((v) => !v)}
+        onOpenWhiteboard={(wb) => {
+          setTutorOpen(true);
+          setPendingWhiteboard({ wb, seq: ++toolSeqRef.current });
+        }}
+      />
+
+      <DailyReviewDialog
+        open={dailyReviewOpen}
+        onClose={() => setDailyReviewOpen(false)}
+        skillsProgress={state.skills}
+        mistakes={state.mistakes}
+        dueReviewSkillIds={dueReviewSkillIds}
+        onRecordAnswer={recordAnswer}
+        onOpenSkill={(sid) => openSkill(sid)}
       />
     </div>
   );
