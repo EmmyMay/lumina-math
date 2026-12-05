@@ -1079,19 +1079,19 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
 
   return (
     <>
-      {/* Floating reopen pill only when docked pane is collapsed */}
-      {!open && (
-        <button
-          type="button"
-          className="tutor-fab"
-          onClick={() => onOpenChange(true)}
-          aria-label="Open Lumina AI Studio (Command K)"
-        >
-          <ProviderIcon soul={activeSoul} size={16} />
-          <span>Lumina Studio</span>
-          <span className="tutor-kbd">⌘K</span>
-        </button>
-      )}
+      {/* Floating reopen pill only when docked pane is collapsed (mobile/narrow windows) */}
+      <button
+        type="button"
+        className={`tutor-fab ${open ? 'hidden' : ''}`}
+        onClick={() => onOpenChange(true)}
+        aria-label="Open Lumina AI Studio (Command K)"
+        aria-hidden={open}
+        tabIndex={open ? -1 : 0}
+      >
+        <ProviderIcon soul={activeSoul} size={16} />
+        <span>Lumina Studio</span>
+        <span className="tutor-kbd">⌘K</span>
+      </button>
 
       {/* Docked Desktop Split-Pane Studio (Side-by-Side Whiteboard + Full-Height Reading when splitBoardOpen) */}
       <aside
