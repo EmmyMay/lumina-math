@@ -312,6 +312,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const firedHighlightsRef = useRef<Set<string>>(new Set());
   const firedCanvasRef = useRef<Set<string>>(new Set());
+  const firedNavigationsRef = useRef<Set<string>>(new Set());
   const hydratedRef = useRef<boolean>(!window.luminaDesktop);
   const skipPersistRef = useRef<boolean>(false);
   const loadSeqRef = useRef<number>(0);
@@ -327,6 +328,8 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
           firedHighlightsRef.current.add(`${msg.id}-${idx}-${seg.highlight.target}`);
         } else if (seg.type === 'canvas') {
           firedCanvasRef.current.add(`${msg.id}-${idx}-${seg.canvas.title}`);
+        } else if (seg.type === 'navigate') {
+          firedNavigationsRef.current.add(`${msg.id}-${idx}-${JSON.stringify(seg.navigate.route)}`);
         }
       });
     }
@@ -545,7 +548,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
     }
   }, [messages, statusText]);
 
-  // Auto-execute agentic HIGHLIGHT and track latest CANVAS spec for split board
+  // Auto-execute agentic HIGHLIGHT, NAVIGATE, and track latest CANVAS spec for split board
   useEffect(() => {
     const last = messages[messages.length - 1];
     if (!last || last.role !== 'assistant' || !last.content) return;
@@ -556,6 +559,12 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
         if (!firedHighlightsRef.current.has(key)) {
           firedHighlightsRef.current.add(key);
           onHighlightOnScreen(seg.highlight);
+        }
+      } else if (seg.type === 'navigate') {
+        const key = `${last.id}-${idx}-${JSON.stringify(seg.navigate.route)}`;
+        if (!firedNavigationsRef.current.has(key)) {
+          firedNavigationsRef.current.add(key);
+          onNavigate(seg.navigate.route);
         }
       } else if (seg.type === 'canvas') {
         const key = `${last.id}-${idx}-${seg.canvas.title}`;
@@ -584,7 +593,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
         }
       }
     });
-  }, [messages, onHighlightOnScreen, activeThreadId, refreshLibrary]);
+  }, [messages, onHighlightOnScreen, onNavigate, activeThreadId, refreshLibrary]);
 
   const startNewThread = useCallback(() => {
     cancelRef.current?.();
@@ -807,7 +816,9 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   };
 
   const copyMessage = async (id: string, rawContent: string) => {
-    const clean = rawContent.replace(/<<<(?:CANVAS|VISUAL|ACTION|HIGHLIGHT|QUIZ)[\s\S]*?>>>/g, '').trim();
+    const clean = rawContent
+      .replace(/<<<(?:CANVAS|VISUAL|ACTION|NAVIGATE|HIGHLIGHT|QUIZ)[\s\S]*?>>>/g, '')
+      .trim();
     try {
       await navigator.clipboard.writeText(clean);
       setCopiedId(id);
@@ -1177,7 +1188,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                         : 'Your visual math studio'}
                     </h3>
                     <p className="tutor-studio-hero-sub">
-                      Ask anything in plain English — I can draw animated graphs & diagrams right inline, open a side-by-side whiteboard, or quiz you live.
+                      Ask anything in plain English — I can draw animated diagrams inline, quiz you live, or take you straight to any lesson or 3D lab.
                     </p>
                   </div>
 
@@ -1400,6 +1411,23 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                                     Spotlighted <strong>{seg.highlight.target}</strong>
                                     {seg.highlight.caption ? ` · ${seg.highlight.caption}` : ''}
                                   </span>
+                                </button>
+                              );
+                            }
+                            if (seg.type === 'navigate') {
+                              return (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  className="tutor-tool-pill"
+                                  onClick={() => onNavigate(seg.navigate.route)}
+                                  title="Click to jump back to this destination"
+                                >
+                                  <CheckCircle size={13} weight="fill" color="var(--accent-green)" />
+                                  <span>
+                                    Navigated to <strong>{seg.navigate.label}</strong>
+                                  </span>
+                                  <ArrowRight size={12} weight="bold" style={{ marginLeft: 'auto', opacity: 0.7 }} />
                                 </button>
                               );
                             }

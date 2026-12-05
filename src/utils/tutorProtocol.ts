@@ -1,4 +1,5 @@
 import type { LabId, Question, QuestionVisual, SkillDefinition, TierDefinition } from '../types/math';
+import { ALL_SKILLS, getSkillById, ROADMAP } from '../curriculum/roadmap';
 import type { AppRoute, LessonStep } from './router';
 
 export type TutorMode = 'socratic' | 'explain' | 'quiz';
@@ -33,6 +34,12 @@ export interface ScreenSnapshot {
 export interface TutorActionSpec {
   label: string;
   route: AppRoute;
+}
+
+export interface TutorNavigateSpec {
+  label: string;
+  route: AppRoute;
+  reason?: string;
 }
 
 export interface TutorHighlightSpec {
@@ -169,8 +176,26 @@ export type TutorSegment =
   | { type: 'canvas'; canvas: AgentCanvasSpec }
   | { type: 'visual'; visual: QuestionVisual }
   | { type: 'action'; action: TutorActionSpec }
+  | { type: 'navigate'; navigate: TutorNavigateSpec }
   | { type: 'highlight'; highlight: TutorHighlightSpec }
   | { type: 'quiz'; quiz: TutorMiniQuizSpec };
+
+function cleanDirectoryTitle(title: string): string {
+  return title
+    .replace(/\$/g, '')
+    .replace(/\\pi\b/g, 'π')
+    .replace(/\\theta\b/g, 'θ')
+    .replace(/\\sigma\b/g, 'σ')
+    .replace(/\\mu\b/g, 'μ')
+    .trim();
+}
+
+const NAVIGATION_DIRECTORY_TEXT = ROADMAP.map((tier) => {
+  const skillsStr = tier.skills
+    .map((s) => `${s.id} ("${cleanDirectoryTitle(s.title)}")`)
+    .join(', ');
+  return `  Ch.${tier.index + 1} ${tier.title} [lab: ${tier.labId}]: ${skillsStr}`;
+}).join('\n');
 
 export function buildTutorSystemPrompt(mode: TutorMode = 'socratic'): string {
   const modeGuidance =
@@ -216,10 +241,24 @@ export function buildTutorSystemPrompt(mode: TutorMode = 'socratic'): string {
     '{"prompt":"What is $67$ rounded to the nearest ten?","choices":["60","65","70","80"],"correctIndex":2,"explanation":"67 is only 3 away from 70, but 7 away from 60."}',
     '>>>',
     '',
-    '4. Offer a one-click navigation jump to any 3D/2D Lab or Lesson:',
+    '4. LIVE NAVIGATION TOOL — Immediately navigate the learner’s app when they ask to go to, open, switch to, or jump to ANY lesson, lesson tab, 3D/2D lab, Journal, or Learning Path overview:',
+    '<<<NAVIGATE',
+    '{"label":"Pythagorean Theorem · Practice","route":{"view":"lesson","skillId":"t3-pythagoras","step":"practice"}}',
+    '>>>',
+    'Valid routes for <<<NAVIGATE>>> and <<<ACTION>>>:',
+    '  - Lesson: {"view":"lesson","skillId":"<skillId>","step":"why"|"intuition"|"explore"|"practice"|"reflect"} (default step: "why")',
+    '  - Interactive Lab: {"view":"labs","labId":"<labId>"}',
+    '  - Learning Path Overview: {"view":"roadmap"}',
+    '  - Journal & Mistake Review: {"view":"journal"}',
+    'Rule: Emit <<<NAVIGATE>>> (it moves the app right away!) whenever the user asks to go/take/open/switch to a lesson, tab, lab, next lesson, journal, or home. Only use <<<ACTION>>> for optional buttons the user did not explicitly ask to open immediately.',
+    '',
+    '5. Optional clickable navigation suggestion button (does not auto-navigate):',
     '<<<ACTION',
     '{"label":"Open 3D Waves & Helix Lab","route":{"view":"labs","labId":"trig-wave"}}',
     '>>>',
+    '',
+    'LUMINA MATH CURRICULUM & LAB DIRECTORY (use exact skillId / labId):',
+    NAVIGATION_DIRECTORY_TEXT,
   ].join('\n');
 }
 
@@ -233,7 +272,16 @@ export function serializeScreenContext(snap: ScreenSnapshot): string {
     lines.push(`Chapter ${snap.tier.index + 1}: ${snap.tier.title}`);
     lines.push(`Active Skill: ${snap.skill.title} (${snap.skill.id})`);
     if (snap.lessonStep) {
-      lines.push(`Active Lesson Tab: ${snap.lessonStep}`);
+      lines.push(`Active Lesson Tab: ${snap.lessonStep} (available tabs: why, intuition, explore, practice, reflect)`);
+    }
+    const idx = ALL_SKILLS.findIndex((s) => s.id === snap.skill?.id);
+    if (idx > 0) {
+      const prev = ALL_SKILLS[idx - 1];
+      lines.push(`Previous Lesson: ${cleanDirectoryTitle(prev.title)} (${prev.id})`);
+    }
+    if (idx >= 0 && idx < ALL_SKILLS.length - 1) {
+      const next = ALL_SKILLS[idx + 1];
+      lines.push(`Next Lesson: ${cleanDirectoryTitle(next.title)} (${next.id})`);
     }
     lines.push(`Skill Core Intuition: ${snap.skill.story.intuition}`);
     lines.push(`Key Idea Formula: ${snap.skill.story.keyIdeaLatex}`);
@@ -587,34 +635,175 @@ export function evaluateMathExpr(rawExpr: string, xVal: number): number {
   }
 }
 
-const VALID_ROUTE_VIEWS = new Set(['roadmap', 'lesson', 'labs', 'journal']);
+const VALID_LESSON_STEPS = new Set<LessonStep>([
+  'why',
+  'intuition',
+  'explore',
+  'practice',
+  'reflect',
+]);
 
-function isValidActionRoute(raw: unknown): raw is AppRoute {
-  if (!raw || typeof raw !== 'object') return false;
+const VALID_LAB_IDS = new Set<LabId>(ROADMAP.map((t) => t.labId));
+
+function normalizeLookupText(s: string): string {
+  return cleanDirectoryTitle(s)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function resolveSkillId(rawQuery: string): string | null {
+  const trimmed = rawQuery.trim();
+  if (!trimmed) return null;
+
+  // 1. Exact ID match
+  if (getSkillById(trimmed)) return trimmed;
+
+  // 2. Case-insensitive / normalized ID match
+  const lower = trimmed.toLowerCase();
+  const byId = ALL_SKILLS.find((s) => s.id.toLowerCase() === lower);
+  if (byId) return byId.id;
+
+  // 3. "lesson N" or "chapter N" lookup
+  const lessonNumMatch = lower.match(/^lesson\s+(\d+)$/);
+  if (lessonNumMatch) {
+    const idx = Number(lessonNumMatch[1]) - 1;
+    if (idx >= 0 && idx < ALL_SKILLS.length) return ALL_SKILLS[idx].id;
+  }
+  const chapterNumMatch = lower.match(/^(?:chapter|ch\.?|tier)\s+(\d+)$/);
+  if (chapterNumMatch) {
+    const idx = Number(chapterNumMatch[1]) - 1;
+    if (idx >= 0 && idx < ROADMAP.length) return ROADMAP[idx].skills[0].id;
+  }
+
+  // 4. Fuzzy token overlap against skill ID + title
+  const qNorm = normalizeLookupText(trimmed);
+  if (!qNorm) return null;
+  const qTokens = qNorm.split(' ').filter((t) => t.length >= 2);
+  let bestSkillId: string | null = null;
+  let bestScore = 0;
+
+  for (const skill of ALL_SKILLS) {
+    const titleNorm = normalizeLookupText(skill.title);
+    const idNorm = normalizeLookupText(skill.id);
+    if (titleNorm === qNorm) return skill.id;
+    let score = 0;
+    if (titleNorm.includes(qNorm) || qNorm.includes(titleNorm)) score += 6;
+    if (idNorm.includes(qNorm)) score += 4;
+    for (const tok of qTokens) {
+      if (titleNorm.includes(tok)) score += 2;
+      else if (idNorm.includes(tok)) score += 1.5;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestSkillId = skill.id;
+    }
+  }
+
+  return bestScore >= 2 ? bestSkillId : null;
+}
+
+function resolveLabId(rawQuery: string): LabId | null {
+  const trimmed = rawQuery.trim().toLowerCase();
+  if (!trimmed) return null;
+  if (VALID_LAB_IDS.has(trimmed as LabId)) return trimmed as LabId;
+
+  const qNorm = normalizeLookupText(trimmed);
+  if (!qNorm) return null;
+  const qTokens = qNorm.split(' ').filter((t) => t.length >= 2);
+  let bestLab: LabId | null = null;
+  let bestScore = 0;
+
+  for (const tier of ROADMAP) {
+    const hay = normalizeLookupText(`${tier.labId} ${tier.labTitle} ${tier.title}`);
+    let score = 0;
+    if (hay.includes(qNorm)) score += 6;
+    for (const tok of qTokens) {
+      if (hay.includes(tok)) score += 2;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestLab = tier.labId;
+    }
+  }
+
+  return bestScore >= 2 ? bestLab : null;
+}
+
+export function resolveTutorRoute(raw: unknown): AppRoute | null {
+  if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  if (typeof r.view !== 'string' || !VALID_ROUTE_VIEWS.has(r.view)) return false;
-  if (r.view === 'lesson') {
-    return typeof r.skillId === 'string' && r.skillId.length > 0;
+  const rawView = typeof r.view === 'string' ? r.view.trim().toLowerCase() : '';
+
+  if (rawView === 'roadmap' || rawView === 'overview' || rawView === 'home' || rawView === 'path') {
+    return { view: 'roadmap' };
   }
-  if (r.view === 'labs') {
-    return typeof r.labId === 'string' && r.labId.length > 0;
+  if (rawView === 'journal' || rawView === 'mistakes' || rawView === 'review') {
+    return { view: 'journal' };
   }
-  return true;
+  if (rawView === 'lesson' || (!rawView && (typeof r.skillId === 'string' || typeof r.skill === 'string'))) {
+    const rawSkill =
+      typeof r.skillId === 'string'
+        ? r.skillId
+        : typeof r.skill === 'string'
+          ? r.skill
+          : typeof r.topic === 'string'
+            ? r.topic
+            : '';
+    const skillId = resolveSkillId(rawSkill);
+    if (!skillId) return null;
+    const rawStep = typeof r.step === 'string' ? r.step.trim().toLowerCase() : '';
+    const step: LessonStep = VALID_LESSON_STEPS.has(rawStep as LessonStep)
+      ? (rawStep as LessonStep)
+      : 'why';
+    return { view: 'lesson', skillId, step };
+  }
+  if (rawView === 'labs' || rawView === 'lab' || (!rawView && (typeof r.labId === 'string' || typeof r.lab === 'string'))) {
+    const rawLab =
+      typeof r.labId === 'string'
+        ? r.labId
+        : typeof r.lab === 'string'
+          ? r.lab
+          : '';
+    const labId = resolveLabId(rawLab);
+    if (!labId) return null;
+    return { view: 'labs', labId };
+  }
+  return null;
+}
+
+function describeTutorRoute(route: AppRoute): string {
+  switch (route.view) {
+    case 'roadmap':
+      return 'Learning Path';
+    case 'journal':
+      return 'Journal & Mistakes';
+    case 'labs': {
+      const tier = ROADMAP.find((t) => t.labId === route.labId);
+      return tier ? tier.labTitle : `Lab · ${route.labId}`;
+    }
+    case 'lesson': {
+      const skill = getSkillById(route.skillId);
+      const title = skill ? cleanDirectoryTitle(skill.title) : route.skillId;
+      const stepLabel = route.step.charAt(0).toUpperCase() + route.step.slice(1);
+      return `${title} · ${stepLabel}`;
+    }
+  }
 }
 
 /**
  * Parses tutor response text into prose segments, animated Whiteboard CANVAS blocks,
  * live QuestionVisual blocks, screen highlight tool calls, interactive mini-quizzes,
- * and navigation actions. Safely hides incomplete trailing <<<... blocks while streaming.
+ * live NAVIGATE tool calls, and optional ACTION chips. Safely hides incomplete trailing <<<... blocks while streaming.
  */
 export function parseTutorSegments(raw: string): TutorSegment[] {
   // Only strip an unclosed trailing block (works even when earlier completed blocks exist!)
   const clean = raw.replace(
-    /<<<(?:CANVAS|VISUAL|ACTION|HIGHLIGHT|QUIZ)(?![\s\S]*>>>)[\s\S]*$/,
+    /<<<(?:CANVAS|VISUAL|ACTION|NAVIGATE|HIGHLIGHT|QUIZ)(?![\s\S]*>>>)[\s\S]*$/,
     ''
   );
 
-  const regex = /<<<(CANVAS|VISUAL|ACTION|HIGHLIGHT|QUIZ)\s*([\s\S]*?)>>>/g;
+  const regex = /<<<(CANVAS|VISUAL|ACTION|NAVIGATE|HIGHLIGHT|QUIZ)\s*([\s\S]*?)>>>/g;
   const segments: TutorSegment[] = [];
   let lastIdx = 0;
   let match: RegExpExecArray | null;
@@ -636,19 +825,37 @@ export function parseTutorSegments(raw: string): TutorSegment[] {
         }
       } else if (kind === 'VISUAL' && typeof parsed.type === 'string' && VALID_VISUAL_TYPES.has(parsed.type)) {
         segments.push({ type: 'visual', visual: parsed as unknown as QuestionVisual });
-      } else if (
-        kind === 'ACTION' &&
-        typeof parsed.label === 'string' &&
-        parsed.label.trim() &&
-        isValidActionRoute(parsed.route)
-      ) {
-        segments.push({
-          type: 'action',
-          action: {
-            label: parsed.label.trim(),
-            route: parsed.route,
-          },
-        });
+      } else if (kind === 'NAVIGATE') {
+        const resolvedRoute = resolveTutorRoute(parsed.route ?? parsed);
+        if (resolvedRoute) {
+          const label =
+            typeof parsed.label === 'string' && parsed.label.trim()
+              ? parsed.label.trim()
+              : describeTutorRoute(resolvedRoute);
+          segments.push({
+            type: 'navigate',
+            navigate: {
+              label,
+              route: resolvedRoute,
+              reason: typeof parsed.reason === 'string' ? parsed.reason.trim() : undefined,
+            },
+          });
+        }
+      } else if (kind === 'ACTION') {
+        const resolvedRoute = resolveTutorRoute(parsed.route ?? parsed);
+        if (resolvedRoute) {
+          const label =
+            typeof parsed.label === 'string' && parsed.label.trim()
+              ? parsed.label.trim()
+              : describeTutorRoute(resolvedRoute);
+          segments.push({
+            type: 'action',
+            action: {
+              label,
+              route: resolvedRoute,
+            },
+          });
+        }
       } else if (
         kind === 'HIGHLIGHT' &&
         typeof parsed.target === 'string' &&

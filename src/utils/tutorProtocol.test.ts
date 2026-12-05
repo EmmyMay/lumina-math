@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { parseSoulStreamLine } from '../../electron/souls';
-import { evaluateMathExpr, parseTutorSegments, serializeScreenContext } from './tutorProtocol';
-import { ROADMAP } from '../curriculum/roadmap';
+import {
+  buildTutorSystemPrompt,
+  evaluateMathExpr,
+  parseTutorSegments,
+  resolveTutorRoute,
+  serializeScreenContext,
+} from './tutorProtocol';
+import { ALL_SKILLS, ROADMAP } from '../curriculum/roadmap';
 
 describe('Multi-Soul CLI Stream Parser', () => {
   it('extracts Antigravity (agy) text_delta and result events', () => {
@@ -100,6 +106,61 @@ describe('Tutor Protocol Segments & Screen Context', () => {
     const bad =
       '<<<ACTION\n{"label":"Broken","route":{"view":"unknown"}}\n>>>\n<<<QUIZ\n{"prompt":"Q","choices":["only-one"],"correctIndex":0}\n>>>\n<<<CANVAS\n{"title":"Bad","steps":[{"caption":"s1","elements":[{"kind":"point","x":"oops","y":2}]}]}\n>>>';
     expect(parseTutorSegments(bad)).toEqual([]);
+  });
+
+  it('parses <<<NAVIGATE>>> blocks, resolves fuzzy lesson/lab targets, and hides partial streams', () => {
+    const reply = `Taking you straight to Pythagorean Theorem!\n\n<<<NAVIGATE\n{"label":"Pythagorean Theorem · Practice","route":{"view":"lesson","skillId":"t3-pythagoras","step":"practice"}}\n>>>`;
+    const segs = parseTutorSegments(reply);
+    expect(segs).toHaveLength(2);
+    expect(segs[1]).toEqual({
+      type: 'navigate',
+      navigate: {
+        label: 'Pythagorean Theorem · Practice',
+        route: { view: 'lesson', skillId: 't3-pythagoras', step: 'practice' },
+        reason: undefined,
+      },
+    });
+
+    // Flattened JSON shorthand + fuzzy topic match + default step ('why')
+    const fuzzy = parseTutorSegments(
+      '<<<NAVIGATE\n{"view":"lesson","skill":"Pythagoras"}\n>>>'
+    );
+    expect(fuzzy).toHaveLength(1);
+    expect(fuzzy[0].type).toBe('navigate');
+    if (fuzzy[0].type === 'navigate') {
+      expect(fuzzy[0].navigate.route).toEqual({
+        view: 'lesson',
+        skillId: 't3-pythagoras',
+        step: 'why',
+      });
+    }
+
+    // Fuzzy lab resolution + chapter lookup + streaming hide
+    expect(resolveTutorRoute({ view: 'labs', labId: 'calculus' })).toEqual({
+      view: 'labs',
+      labId: 'calculus-zoom',
+    });
+    expect(resolveTutorRoute({ view: 'lesson', skillId: 'chapter 4' })).toEqual({
+      view: 'lesson',
+      skillId: ROADMAP[3].skills[0].id,
+      step: 'why',
+    });
+    expect(resolveTutorRoute({ view: 'journal' })).toEqual({ view: 'journal' });
+    expect(resolveTutorRoute({ view: 'lesson', skillId: 'nonexistent-xyz-999' })).toBeNull();
+
+    const partial = 'Jumping now...\n<<<NAVIGATE\n{"view":"lesson","skillId":"t6-int';
+    expect(parseTutorSegments(partial)).toEqual([{ type: 'text', content: 'Jumping now...' }]);
+  });
+
+  it('includes every skill ID and lab ID in the agent navigation directory prompt', () => {
+    const prompt = buildTutorSystemPrompt('socratic');
+    expect(prompt).toContain('<<<NAVIGATE');
+    for (const skill of ALL_SKILLS) {
+      expect(prompt).toContain(skill.id);
+    }
+    for (const tier of ROADMAP) {
+      expect(prompt).toContain(tier.labId);
+    }
   });
 
   it('safely evaluates mathematical expressions for canvas plotting', () => {
