@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowsClockwise, Pause, Play, Sparkle } from '@phosphor-icons/react';
+import { Pause, Play, RotateCw, Sparkles } from 'lucide-react';
 import type { TierId } from '../types/math';
 
 interface InteractiveExplainerProps {
@@ -18,7 +18,7 @@ const ArrayExplainer: React.FC = () => {
     <div className="explainer-box">
       <div className="explainer-head">
         <span className="explainer-eyebrow">
-          <Sparkle size={13} weight="duotone" color="#2dd4bf" />
+          <Sparkles size={13} strokeWidth={1.7} />
           Resize the array & watch × and ÷ stay linked
         </span>
         <span className="explainer-eq tabular">
@@ -85,7 +85,7 @@ const NumberLineExplainer: React.FC = () => {
     <div className="explainer-box">
       <div className="explainer-head">
         <span className="explainer-eyebrow">
-          <Sparkle size={13} weight="duotone" color="var(--accent-primary)" />
+          <Sparkles size={13} strokeWidth={1.7} />
           Try it right here
         </span>
         <span className="explainer-eq tabular">
@@ -193,7 +193,7 @@ const BalanceExplainer: React.FC = () => {
     <div className="explainer-box">
       <div className="explainer-head">
         <span className="explainer-eyebrow">
-          <Sparkle size={13} weight="duotone" color="var(--accent-orange)" />
+          <Sparkles size={13} strokeWidth={1.7} />
           Do the same to both sides
         </span>
         <span className="explainer-eq tabular" style={{ color: solved ? '#34d399' : undefined }}>
@@ -273,7 +273,7 @@ const BalanceExplainer: React.FC = () => {
           ÷ 2 both sides
         </button>
         <button type="button" className="preset-chip" onClick={reset}>
-          <ArrowsClockwise size={13} weight="bold" /> Reset
+          <RotateCw size={12} strokeWidth={1.9} /> Reset
         </button>
       </div>
     </div>
@@ -302,7 +302,7 @@ const FunctionSlopeExplainer: React.FC = () => {
     <div className="explainer-box">
       <div className="explainer-head">
         <span className="explainer-eyebrow">
-          <Sparkle size={13} weight="duotone" color="#818cf8" />
+          <Sparkles size={13} strokeWidth={1.7} />
           Sculpt the equation live
         </span>
         <span className="explainer-eq tabular">
@@ -359,7 +359,7 @@ const GeometryExplainer: React.FC = () => {
     <div className="explainer-box">
       <div className="explainer-head">
         <span className="explainer-eyebrow">
-          <Sparkle size={13} weight="duotone" color="var(--accent-green)" />
+          <Sparkles size={13} strokeWidth={1.7} />
           Resize the triangle & watch the areas
         </span>
         <span className="explainer-eq tabular" style={{ color: '#34d399' }}>
@@ -447,7 +447,7 @@ const TrigExplainer: React.FC = () => {
     <div className="explainer-box">
       <div className="explainer-head">
         <span className="explainer-eyebrow">
-          <Sparkle size={13} weight="duotone" color="#fb7185" />
+          <Sparkles size={13} strokeWidth={1.7} />
           Spin the circle to trace the wave
         </span>
         <span className="explainer-eq tabular">
@@ -486,7 +486,7 @@ const TrigExplainer: React.FC = () => {
           <input type="range" min={0} max={360} step={1} value={deg} onChange={(e) => { setPlaying(false); setDeg(Number(e.target.value)); }} />
         </label>
         <button type="button" className={`preset-chip ${playing ? 'active' : ''}`} onClick={() => setPlaying((p) => !p)}>
-          {playing ? <Pause size={12} weight="fill" /> : <Play size={12} weight="fill" />}
+          {playing ? <Pause size={12} strokeWidth={1.8} /> : <Play size={12} strokeWidth={1.8} />}
           {playing ? 'Pause' : 'Spin'}
         </button>
       </div>
@@ -519,7 +519,7 @@ const MatrixExplainer: React.FC = () => {
     <div className="explainer-box">
       <div className="explainer-head">
         <span className="explainer-eyebrow">
-          <Sparkle size={13} weight="duotone" color="#38bdf8" />
+          <Sparkles size={13} strokeWidth={1.7} />
           Warp the unit square live
         </span>
         <span className="explainer-eq tabular" style={{ color: Math.abs(det) < 0.05 ? '#fbbf24' : det < 0 ? '#fb7185' : '#34d399' }}>
@@ -593,7 +593,7 @@ const CalculusExplainer: React.FC = () => {
     <div className="explainer-box">
       <div className="explainer-head">
         <span className="explainer-eyebrow">
-          <Sparkle size={13} weight="duotone" color="#c084fc" />
+          <Sparkles size={13} strokeWidth={1.7} />
           Zoom into y = x² at x = 1
         </span>
         <span className="explainer-eq tabular" style={{ color: '#c084fc' }}>
@@ -651,7 +651,7 @@ const BayesExplainer: React.FC = () => {
     <div className="explainer-box">
       <div className="explainer-head">
         <span className="explainer-eyebrow">
-          <Sparkle size={13} weight="duotone" color="var(--accent-orange)" />
+          <Sparkles size={13} strokeWidth={1.7} />
           See why base rates matter (Bayes’ rule)
         </span>
         <span className="explainer-eq tabular" style={{ color: '#34d399' }}>

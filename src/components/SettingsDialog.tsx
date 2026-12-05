@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, RotateCcw, Upload, X } from 'lucide-react';
+import { TEXTURE_SURFACES, useAppTexture } from '../hooks/useAppTexture';
 
 type ColorSchemePref = 'system' | 'light' | 'dark';
 
@@ -54,6 +55,7 @@ export function SettingsDialog({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [scheme, setScheme] = useState<ColorSchemePref>(getStoredScheme);
+  const { isTextured, allTextured, toggleSurface, setAll } = useAppTexture();
   const [systemDark, setSystemDark] = useState(() =>
     window.matchMedia('(prefers-color-scheme: dark)').matches
   );
@@ -199,6 +201,43 @@ export function SettingsDialog({
                 {opt.label}
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Surface Film-Grain Texture (LetAgents-style per-surface switches) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="type-footnote" style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
+              Surface Texture
+            </span>
+            <button
+              type="button"
+              className="texture-toggle-all-btn"
+              onClick={() => setAll(!allTextured)}
+            >
+              {allTextured ? 'Plain' : 'All'}
+            </button>
+          </div>
+          <div className="texture-surface-list">
+            {TEXTURE_SURFACES.map((surface) => {
+              const active = isTextured(surface.id);
+              return (
+                <button
+                  key={surface.id}
+                  type="button"
+                  role="switch"
+                  aria-checked={active}
+                  className={`texture-surface-row ${active ? 'active' : ''}`}
+                  onClick={() => toggleSurface(surface.id)}
+                >
+                  <div className="texture-surface-copy">
+                    <span className="texture-surface-label">{surface.label}</span>
+                    <span className="texture-surface-note">{surface.note}</span>
+                  </div>
+                  <span className={`texture-switch ${active ? 'on' : ''}`} aria-hidden="true" />
+                </button>
+              );
+            })}
           </div>
         </div>
 

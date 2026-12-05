@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Crosshair, Sparkle, X } from '@phosphor-icons/react';
+import { Check, Copy, Crosshair, Sparkles, X } from 'lucide-react';
 import type { PinnedContext } from '../utils/tutorProtocol';
 
 interface ScreenPointerOverlayProps {
@@ -270,14 +270,14 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
       {/* Point-at-Screen Top Banner & Target Ring */}
       {pointMode && (
         <div className="pointer-banner" role="status">
-          <Crosshair size={15} weight="bold" color="var(--accent-primary)" />
+          <Crosshair size={15} strokeWidth={1.8} color="var(--accent-primary)" />
           <span>Click any formula, diagram, question, or lab to point the Tutor at it</span>
           <button
             type="button"
             className="pointer-cancel-btn"
             onClick={onExitPointMode}
           >
-            <X size={13} weight="bold" /> Cancel (Esc)
+            <X size={13} strokeWidth={2} /> Cancel (Esc)
           </button>
         </div>
       )}
@@ -292,7 +292,7 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
           }}
         >
           <span className="pointer-target-tag">
-            <Crosshair size={11} weight="bold" /> {hover.label}
+            <Crosshair size={11} strokeWidth={1.9} /> {hover.label}
           </span>
         </div>
       )}
@@ -317,7 +317,7 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
               );
             }}
           >
-            <Sparkle size={13} weight="fill" /> Explain
+            <Sparkles size={13} strokeWidth={1.75} /> Explain
           </button>
           <button
             type="button"
@@ -336,7 +336,7 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
             className="selection-pop-btn"
             onClick={handleCopySelection}
           >
-            {copiedSel ? <Check size={13} weight="bold" color="var(--accent-green)" /> : <Copy size={13} weight="duotone" />}
+            {copiedSel ? <Check size={13} strokeWidth={2} color="var(--accent-green)" /> : <Copy size={13} strokeWidth={1.75} />}
             {copiedSel ? 'Copied' : 'Copy'}
           </button>
         </div>

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowRight,
-  CaretRight,
-  Cube,
-  Sparkle,
+  Box,
+  ChevronRight,
+  Sparkles,
   Square,
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 import type { LabId } from '../types/math';
 import { ROADMAP } from '../curriculum/roadmap';
 import { MathLabRenderer, type LabDimension } from '../labs/LabRegistry';
@@ -104,7 +104,7 @@ function SandboxGalleryInner({
           className="btn-primary"
           onClick={() => onJumpToTierSkill(activeTier.skills[0].id)}
         >
-          Chapter {activeTier.index + 1} lessons <ArrowRight size={15} weight="bold" />
+          Chapter {activeTier.index + 1} lessons <ArrowRight size={15} strokeWidth={1.9} />
         </button>
       </div>
 
@@ -161,7 +161,7 @@ function SandboxGalleryInner({
                   className={`dim-switch-btn ${dimension === '3d' ? 'active' : ''}`}
                   onClick={() => setDimension('3d')}
                 >
-                  <Cube size={13} weight={dimension === '3d' ? 'fill' : 'duotone'} />
+                  <Box size={13} strokeWidth={1.7} />
                   3D Studio
                 </button>
                 <button
@@ -169,7 +169,7 @@ function SandboxGalleryInner({
                   className={`dim-switch-btn ${dimension === '2d' ? 'active' : ''}`}
                   onClick={() => setDimension('2d')}
                 >
-                  <Square size={13} weight={dimension === '2d' ? 'fill' : 'duotone'} />
+                  <Square size={13} strokeWidth={1.7} />
                   2D Plane
                 </button>
               </div>
@@ -194,7 +194,7 @@ function SandboxGalleryInner({
           <div className="surface-card labs-guide-card">
             <div className="labs-guide-head">
               <span className="labs-guide-eyebrow">
-                <Sparkle size={14} weight="duotone" color="var(--accent-primary)" />
+                <Sparkles size={14} strokeWidth={1.7} />
                 Guided Walkthrough
               </span>
               <span className="type-footnote tabular" style={{ color: 'var(--text-tertiary)' }}>
@@ -250,7 +250,7 @@ function SandboxGalleryInner({
                   <span className="labs-lesson-row-title">
                     <MathText text={skill.title} />
                   </span>
-                  <CaretRight size={13} weight="bold" color="var(--text-tertiary)" />
+                  <ChevronRight size={13} strokeWidth={1.8} color="var(--text-tertiary)" />
                 </button>
               ))}
             </div>

@@ -288,10 +288,12 @@ dialog::backdrop {
 }
 
 .brand-mark {
-  width: 28px;
-  height: 28px;
-  border-radius: 7.5px;
-  background: var(--accent-primary);
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--bg-surface-secondary);
+  border: 1px solid var(--border-control);
+  color: var(--text-primary);
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
@@ -1066,32 +1068,21 @@ dialog::backdrop {
 }
 
 .kpi-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 20px;
+  height: 20px;
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
+  color: var(--text-secondary);
+  background: transparent;
 }
 
-.kpi-icon--green {
-  background: var(--accent-green-soft);
-  color: var(--accent-green);
-}
-
-.kpi-icon--orange {
-  background: var(--accent-orange-soft);
-  color: var(--accent-orange);
-}
-
-.kpi-icon--blue {
-  background: var(--accent-primary-soft);
-  color: var(--accent-primary);
-}
-
+.kpi-icon--green,
+.kpi-icon--orange,
+.kpi-icon--blue,
 .kpi-icon--purple {
-  background: rgba(191, 90, 242, 0.16);
-  color: #bf5af2;
+  background: transparent;
+  color: var(--text-secondary);
 }
 
 .kpi-meta {
@@ -1433,37 +1424,31 @@ dialog::backdrop {
   animation: beat-in-prev 210ms var(--ease-out) both;
 }
 
-/* Chapter Solid macOS Settings Squircle Badges (Zero Gradients, Zero Muddy Tints) */
+/* Chapter Icon — Clean Monochrome Geometry (No Colored Box Wrappers) */
 .chapter-icon {
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
-  color: #ffffff;
-  background: var(--ch-color);
-  transition: transform 180ms var(--ease-spring);
+  color: var(--text-secondary);
+  background: transparent;
+  transition: color 150ms ease, transform 180ms var(--ease-spring);
 }
 
 .chapter-icon--md {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 26px;
+  height: 26px;
 }
 
 .chapter-icon--sm {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
+  width: 18px;
+  height: 18px;
 }
 
-.chapter-icon[data-tier='tier-foundations'] { --ch-color: var(--tier-foundations-color); }
-.chapter-icon[data-tier='tier-0'] { --ch-color: var(--tier-0-color); }
-.chapter-icon[data-tier='tier-1'] { --ch-color: var(--tier-1-color); }
-.chapter-icon[data-tier='tier-2'] { --ch-color: var(--tier-2-color); }
-.chapter-icon[data-tier='tier-3'] { --ch-color: var(--tier-3-color); }
-.chapter-icon[data-tier='tier-4'] { --ch-color: var(--tier-4-color); }
-.chapter-icon[data-tier='tier-5'] { --ch-color: var(--tier-5-color); }
-.chapter-icon[data-tier='tier-6'] { --ch-color: var(--tier-6-color); }
-.chapter-icon[data-tier='tier-7'] { --ch-color: var(--tier-7-color); }
+.chapter-header:hover .chapter-icon,
+.sidebar-tier-btn:hover .chapter-icon,
+.sidebar-tier-btn.active .chapter-icon {
+  color: var(--text-primary);
+}
 
 .skill-status-icon {
   display: inline-grid;
@@ -3635,16 +3620,10 @@ dialog::backdrop {
   border-radius: 4px;
 }
 
-.provider-icon-badge--antigravity {
-  background: rgba(56, 189, 248, 0.14);
-}
-
-.provider-icon-badge--claude {
-  background: rgba(217, 119, 87, 0.18);
-}
-
+.provider-icon-badge--antigravity,
+.provider-icon-badge--claude,
 .provider-icon-badge--codex {
-  background: rgba(255, 255, 255, 0.14);
+  background: transparent;
 }
 
 .tutor-fab {
@@ -4555,13 +4534,9 @@ dialog::backdrop {
 }
 
 .tutor-studio-hero-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: var(--bg-surface-secondary);
-  border: 1px solid var(--separator);
   display: inline-grid;
   place-items: center;
+  color: var(--text-secondary);
   margin-bottom: 4px;
 }
 
@@ -4607,33 +4582,26 @@ dialog::backdrop {
 }
 
 .tutor-studio-card-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 20px;
+  height: 20px;
   display: inline-grid;
   place-items: center;
-  margin-bottom: 2px;
-  transition: transform 180ms var(--ease-spring);
+  margin-bottom: 3px;
+  background: transparent;
+  color: var(--text-secondary);
+  transition: color 150ms ease, transform 180ms var(--ease-spring);
 }
 
-.tutor-studio-card-icon--blue {
-  background: var(--accent-primary-soft);
-  color: var(--accent-primary);
+.tutor-studio-card:hover .tutor-studio-card-icon {
+  color: var(--text-primary);
 }
 
-.tutor-studio-card-icon--green {
-  background: var(--accent-green-soft);
-  color: var(--accent-green);
-}
-
-.tutor-studio-card-icon--orange {
-  background: var(--accent-orange-soft);
-  color: var(--accent-orange);
-}
-
+.tutor-studio-card-icon--blue,
+.tutor-studio-card-icon--green,
+.tutor-studio-card-icon--orange,
 .tutor-studio-card-icon--purple {
-  background: rgba(191, 90, 242, 0.16);
-  color: #bf5af2;
+  background: transparent;
+  color: var(--text-secondary);
 }
 
 .tutor-studio-card-title {
@@ -4733,11 +4701,10 @@ dialog::backdrop {
 }
 
 .tutor-canvas-card-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: var(--accent-primary-soft);
-  color: var(--accent-primary);
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  color: var(--text-secondary);
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
@@ -5938,11 +5905,11 @@ dialog.review-dialog:modal {
 }
 
 .review-dialog-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: var(--accent-orange-soft);
-  display: grid;
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-grid;
   place-items: center;
   flex-shrink: 0;
 }
@@ -6007,11 +5974,11 @@ dialog.review-dialog:modal {
 }
 
 .review-summary-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  background: var(--accent-green-soft);
-  display: grid;
+  width: 36px;
+  height: 36px;
+  background: transparent;
+  color: var(--accent-green);
+  display: inline-grid;
   place-items: center;
 }
 
@@ -6120,13 +6087,17 @@ dialog.cmd-palette:modal {
 }
 
 .cmd-row-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--bg-grouped);
-  display: grid;
+  width: 18px;
+  height: 18px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-grid;
   place-items: center;
   flex-shrink: 0;
+}
+
+.cmd-row.active .cmd-row-icon {
+  color: var(--text-primary);
 }
 
 .cmd-row-text {

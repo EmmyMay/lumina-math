@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
-  CaretRight,
+  ChevronRight,
   Compass,
   Flame,
-  Flask,
-  GearSix,
-  Notebook,
-  Sidebar,
-} from '@phosphor-icons/react';
+  FlaskConical,
+  NotebookText,
+  PanelLeft,
+  Settings,
+} from 'lucide-react';
 import type { LabId, SkillProgress, TierId } from '../types/math';
 import type { AppRoute } from '../utils/router';
 import { ALL_SKILLS, ROADMAP } from '../curriculum/roadmap';
@@ -85,11 +85,11 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
         >
           <span className="brand-mark brand-mark--sm" aria-hidden="true">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-              <line x1="3" y1="12" x2="21" y2="12" stroke="#ffffff" strokeOpacity="0.32" strokeWidth="1.6" />
+              <line x1="3" y1="12" x2="21" y2="12" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1.4" />
               <path
                 d="M3 12c2.2-6 4.8-6 7 0s4.8 6 7 0c.7-2 1.4-3.2 2-3.8"
-                stroke="#ffffff"
-                strokeWidth="2.3"
+                stroke="currentColor"
+                strokeWidth="2.1"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -105,7 +105,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
           title="Toggle Sidebar (⌘\)"
           aria-label="Toggle Sidebar"
         >
-          <Sidebar size={16} weight="duotone" />
+          <PanelLeft size={16} strokeWidth={1.65} />
         </button>
       </div>
 
@@ -118,7 +118,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
             className={`sidebar-nav-item ${route.view === 'roadmap' ? 'active' : ''}`}
             onClick={() => onNavigate({ view: 'roadmap' })}
           >
-            <BookOpen size={15} weight={route.view === 'roadmap' ? 'fill' : 'duotone'} />
+            <BookOpen size={15} strokeWidth={1.65} />
             <span className="sidebar-nav-text">Overview</span>
             <span className="sidebar-kbd">⌘1</span>
           </button>
@@ -130,7 +130,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
               onOpenLab(route.view === 'labs' ? route.labId : 'arithmetic-studio')
             }
           >
-            <Flask size={15} weight={route.view === 'labs' ? 'fill' : 'duotone'} />
+            <FlaskConical size={15} strokeWidth={1.65} />
             <span className="sidebar-nav-text">Interactive Labs</span>
             <span className="sidebar-kbd">⌘2</span>
           </button>
@@ -140,7 +140,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
             className={`sidebar-nav-item ${route.view === 'journal' ? 'active' : ''}`}
             onClick={() => onNavigate({ view: 'journal' })}
           >
-            <Notebook size={15} weight={route.view === 'journal' ? 'fill' : 'duotone'} />
+            <NotebookText size={15} strokeWidth={1.65} />
             <span className="sidebar-nav-text">Journal & Review</span>
             {journalBadgeCount > 0 ? (
               <span className="sidebar-badge">{journalBadgeCount}</span>
@@ -154,7 +154,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
             className="sidebar-nav-item"
             onClick={onOpenPlacement}
           >
-            <Compass size={15} weight="duotone" />
+            <Compass size={15} strokeWidth={1.65} />
             <span className="sidebar-nav-text">Placement Check</span>
           </button>
         </div>
@@ -183,9 +183,9 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
                     aria-expanded={isExpanded}
                     onClick={() => toggleTier(tier.id)}
                   >
-                    <CaretRight
-                      size={11}
-                      weight="bold"
+                    <ChevronRight
+                      size={12}
+                      strokeWidth={1.9}
                       className={`sidebar-caret ${isExpanded ? 'open' : ''}`}
                     />
                     <ChapterIcon tierId={tier.id} size="sm" />
@@ -247,7 +247,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
 
         <div className="sidebar-footer-row">
           <span className="sidebar-streak tabular" title="Daily learning streak">
-            <Flame size={14} weight="fill" color={dailyStreak > 0 ? 'var(--accent-orange)' : 'var(--text-tertiary)'} />
+            <Flame size={14} strokeWidth={1.7} />
             <span>{dailyStreak > 0 ? `${dailyStreak}d streak` : 'Start streak'}</span>
           </span>
           <button
@@ -257,7 +257,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
             title="Settings & Backup"
             onClick={onOpenSettings}
           >
-            <GearSix size={16} weight="duotone" />
+            <Settings size={15} strokeWidth={1.65} />
           </button>
         </div>
       </div>

@@ -1,29 +1,29 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   ArrowUp,
-  ChalkboardTeacher,
   Check,
-  CheckCircle,
-  ClockCounterClockwise,
+  CheckCircle2,
   Copy,
   Crosshair,
   Eye,
-  Flask,
+  FlaskConical,
+  History,
   Image as ImageIcon,
   Lightbulb,
-  NotePencil,
-  PencilSimple,
+  NotebookPen,
+  Pencil,
   Play,
   Plus,
+  Presentation,
   SlidersHorizontal,
-  Sparkle,
-  Stop,
+  Sparkles,
+  Square,
   Target,
-  Trash,
-  WarningCircle,
+  Trash2,
   X,
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 import type { AppRoute } from '../utils/router';
 import { getSkillById } from '../curriculum/roadmap';
 import {
@@ -176,9 +176,9 @@ const MathVerifyCard: React.FC<{ spec: MathVerifySpec }> = ({ spec }) => {
     <div className={`tutor-verify-card ${result.passed ? 'passed' : 'failed'}`}>
       <div className="tutor-verify-head">
         {result.passed ? (
-          <CheckCircle size={14} weight="fill" color="var(--accent-green)" />
+          <CheckCircle2 size={14} strokeWidth={1.8} color="var(--accent-green)" />
         ) : (
-          <WarningCircle size={14} weight="fill" color="var(--accent-orange)" />
+          <AlertCircle size={14} strokeWidth={1.8} color="var(--accent-orange)" />
         )}
         <span className="tutor-verify-badge">
           {result.passed ? 'Verified Locally' : 'Check Mismatch'}
@@ -195,9 +195,9 @@ const MathVerifyCard: React.FC<{ spec: MathVerifySpec }> = ({ spec }) => {
           {result.stepChecks.map((sc, idx) => (
             <div key={idx} className={`tutor-verify-step ${sc.valid ? 'ok' : 'bad'}`}>
               {sc.valid ? (
-                <Check size={12} weight="bold" color="var(--accent-green)" />
+                <Check size={12} strokeWidth={2} color="var(--accent-green)" />
               ) : (
-                <X size={12} weight="bold" color="var(--accent-red)" />
+                <X size={12} strokeWidth={2} color="var(--accent-red)" />
               )}
               <code className="tutor-verify-code">
                 {sc.from} → {sc.to}
@@ -219,7 +219,7 @@ const InlineMiniQuiz: React.FC<{ quiz: TutorMiniQuizSpec }> = ({ quiz }) => {
   return (
     <div className="tutor-quiz-card">
       <div className="tutor-quiz-eyebrow">
-        <Target size={13} weight="duotone" color="var(--accent-primary)" />
+        <Target size={13} strokeWidth={1.7} />
         <span>Quick Check</span>
       </div>
       <p className="tutor-quiz-prompt">
@@ -1212,7 +1212,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
       >
         {dragActive && (
           <div className="tutor-drop-overlay" aria-hidden="true">
-            <ImageIcon size={28} weight="duotone" color="var(--accent-primary)" />
+            <ImageIcon size={26} strokeWidth={1.5} color="var(--text-secondary)" />
             <strong>Drop a math screenshot</strong>
             <span>I’ll transcribe it, explain it visually, and verify every step.</span>
           </div>
@@ -1235,7 +1235,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                 />
               </div>
               <div className="tutor-context-pill">
-                <Eye size={11} weight="duotone" style={{ flexShrink: 0 }} />
+                <Eye size={11} strokeWidth={1.75} style={{ flexShrink: 0 }} />
                 <span className="tutor-context-text">{screenLabel}</span>
               </div>
             </div>
@@ -1248,7 +1248,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
               title="Open side-by-side interactive Math Whiteboard"
               onClick={toggleSplitBoard}
             >
-              <ChalkboardTeacher size={14} weight={splitBoardOpen ? 'fill' : 'duotone'} />
+              <Presentation size={14} strokeWidth={1.65} />
               <span>Board</span>
               {activeCanvas && !splitBoardOpen && <span className="tutor-dot-ping" aria-hidden="true" />}
             </button>
@@ -1258,7 +1258,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
               title="Point at anything on screen to ask about it"
               onClick={onTogglePointMode}
             >
-              <Crosshair size={14} weight="bold" />
+              <Crosshair size={14} strokeWidth={1.7} />
               <span>{pointMode ? 'Pointing' : 'Point'}</span>
             </button>
             <button
@@ -1273,7 +1273,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                 });
               }}
             >
-              <ClockCounterClockwise size={15} weight="duotone" />
+              <History size={15} strokeWidth={1.65} />
             </button>
             {messages.length > 0 && (
               <button
@@ -1283,7 +1283,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                 aria-label="New thread"
                 onClick={startNewThread}
               >
-                <Plus size={15} weight="bold" />
+                <Plus size={15} strokeWidth={1.85} />
               </button>
             )}
             <button
@@ -1293,7 +1293,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
               aria-label="Collapse Studio"
               onClick={() => onOpenChange(false)}
             >
-              <X size={15} weight="bold" />
+              <X size={15} strokeWidth={1.85} />
             </button>
           </div>
         </div>
@@ -1379,7 +1379,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                 className="tutor-lib-new"
                 onClick={startNewThread}
               >
-                <Plus size={12} weight="bold" /> New
+                <Plus size={12} strokeWidth={2} /> New
               </button>
             </div>
 
@@ -1418,7 +1418,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                         title="Delete thread"
                         onClick={() => handleDeleteThread(t.id)}
                       >
-                        <Trash size={13} weight="duotone" />
+                        <Trash2 size={13} strokeWidth={1.7} />
                       </button>
                     </div>
                   ))
@@ -1435,7 +1435,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                       className="tutor-lib-item-btn"
                       onClick={() => handleOpenSavedBoard(wb)}
                     >
-                      <ChalkboardTeacher size={15} weight="duotone" color="var(--accent-primary)" />
+                      <Presentation size={15} strokeWidth={1.65} />
                       <span className="tutor-lib-item-meta">
                         <strong>{wb.title}</strong>
                         <span>
@@ -1450,7 +1450,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                       title="Delete saved whiteboard"
                       onClick={() => handleDeleteSavedBoard(wb.id)}
                     >
-                      <Trash size={13} weight="duotone" />
+                      <Trash2 size={13} strokeWidth={1.7} />
                     </button>
                   </div>
                 ))
@@ -1512,7 +1512,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                       }
                     >
                       <span className="tutor-studio-card-icon tutor-studio-card-icon--blue">
-                        <ChalkboardTeacher size={16} weight="duotone" />
+                        <Presentation size={16} strokeWidth={1.65} />
                       </span>
                       <span className="tutor-studio-card-title">Illustrate on Canvas</span>
                       <span className="tutor-studio-card-desc">Animated visual walkthrough</span>
@@ -1529,7 +1529,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                       }
                     >
                       <span className="tutor-studio-card-icon tutor-studio-card-icon--green">
-                        <Target size={16} weight="duotone" />
+                        <Target size={16} strokeWidth={1.65} />
                       </span>
                       <span className="tutor-studio-card-title">Quick Check</span>
                       <span className="tutor-studio-card-desc">Interactive 1-question pulse</span>
@@ -1541,7 +1541,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                       onClick={onTogglePointMode}
                     >
                       <span className="tutor-studio-card-icon tutor-studio-card-icon--orange">
-                        <Crosshair size={16} weight="bold" />
+                        <Crosshair size={16} strokeWidth={1.65} />
                       </span>
                       <span className="tutor-studio-card-title">Point at Screen</span>
                       <span className="tutor-studio-card-desc">Click any equation or lab</span>
@@ -1553,7 +1553,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                       onClick={() => openSplitBoard()}
                     >
                       <span className="tutor-studio-card-icon tutor-studio-card-icon--purple">
-                        <PencilSimple size={16} weight="duotone" />
+                        <Pencil size={16} strokeWidth={1.65} />
                       </span>
                       <span className="tutor-studio-card-title">Side-by-Side Board</span>
                       <span className="tutor-studio-card-desc">Sketch together on a grid</span>
@@ -1562,7 +1562,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
 
                   <div className="tutor-quick-section">
                     <span className="tutor-quick-heading">
-                      <Lightbulb size={12} weight="duotone" /> Suggested prompts
+                      <Lightbulb size={12} strokeWidth={1.75} /> Suggested prompts
                     </span>
                     <div className="tutor-quick-list">
                       {quickPrompts.map((qp) => (
@@ -1573,7 +1573,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                           onClick={() => sendMessage(qp)}
                         >
                           <span>{qp}</span>
-                          <ArrowRight size={13} weight="bold" className="tutor-quick-arrow" />
+                          <ArrowRight size={13} strokeWidth={1.8} className="tutor-quick-arrow" />
                         </button>
                       ))}
                     </div>
@@ -1598,7 +1598,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                         )}
                         {msg.pinned && (
                           <div className="tutor-user-pin">
-                            <Crosshair size={11} weight="bold" />
+                            <Crosshair size={11} strokeWidth={1.8} />
                             <span>
                               {msg.pinned.label}: &ldquo;{msg.pinned.excerpt.slice(0, 72)}
                               {msg.pinned.excerpt.length > 72 ? '…' : ''}&rdquo;
@@ -1637,12 +1637,12 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                           >
                             {isCopied ? (
                               <>
-                                <Check size={12} weight="bold" color="var(--accent-green)" />
+                                <Check size={12} strokeWidth={2} color="var(--accent-green)" />
                                 <span>Copied</span>
                               </>
                             ) : (
                               <>
-                                <Copy size={12} weight="duotone" />
+                                <Copy size={12} strokeWidth={1.75} />
                                 <span>Copy</span>
                               </>
                             )}
@@ -1681,7 +1681,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                                     }}
                                   >
                                     <span className="tutor-canvas-card-icon">
-                                      <ChalkboardTeacher size={16} weight="duotone" />
+                                      <Presentation size={16} strokeWidth={1.65} />
                                     </span>
                                     <span className="tutor-canvas-card-meta">
                                       <strong>{seg.canvas.title}</strong>
@@ -1690,7 +1690,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                                       </span>
                                     </span>
                                     <span className="tutor-canvas-card-play">
-                                      <Play size={12} weight="fill" />
+                                      <Play size={12} strokeWidth={1.8} />
                                     </span>
                                   </button>
                                 );
@@ -1726,7 +1726,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                                   className="tutor-tool-pill"
                                   onClick={() => onHighlightOnScreen(seg.highlight)}
                                 >
-                                  <CheckCircle size={13} weight="fill" color="var(--accent-green)" />
+                                  <CheckCircle2 size={13} strokeWidth={1.8} color="var(--accent-green)" />
                                   <span>
                                     Spotlighted <strong>{seg.highlight.target}</strong>
                                     {seg.highlight.caption ? ` · ${seg.highlight.caption}` : ''}
@@ -1743,11 +1743,11 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                                   onClick={() => onNavigate(seg.navigate.route)}
                                   title="Click to jump back to this destination"
                                 >
-                                  <CheckCircle size={13} weight="fill" color="var(--accent-green)" />
+                                  <CheckCircle2 size={13} strokeWidth={1.8} color="var(--accent-green)" />
                                   <span>
                                     Navigated to <strong>{seg.navigate.label}</strong>
                                   </span>
-                                  <ArrowRight size={12} weight="bold" style={{ marginLeft: 'auto', opacity: 0.7 }} />
+                                  <ArrowRight size={12} strokeWidth={1.85} style={{ marginLeft: 'auto', opacity: 0.7 }} />
                                 </button>
                               );
                             }
@@ -1767,7 +1767,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                                   onClick={() => onLabControl?.(lc)}
                                   title="Click to re-apply this lab view"
                                 >
-                                  <Flask size={13} weight="duotone" color="var(--accent-primary)" />
+                                  <FlaskConical size={13} strokeWidth={1.7} />
                                   <span>
                                     Lab updated: <strong>{summary}</strong>
                                   </span>
@@ -1792,7 +1792,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                                   }}
                                   title="Click to open this skill's Aha Note"
                                 >
-                                  <NotePencil size={13} weight="duotone" color="var(--accent-green)" />
+                                  <NotebookPen size={13} strokeWidth={1.7} />
                                   <span>
                                     Saved note to <strong>{skillTitle}</strong>
                                   </span>
@@ -1808,7 +1808,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                                   onClick={() => onNavigate({ view: 'journal' })}
                                   title="Open Mistake Notebook"
                                 >
-                                  <CheckCircle size={13} weight="fill" color="var(--accent-green)" />
+                                  <CheckCircle2 size={13} strokeWidth={1.8} color="var(--accent-green)" />
                                   <span>
                                     Marked mistake <strong>resolved</strong>
                                     {seg.resolveMistake.summary ? ` · ${seg.resolveMistake.summary}` : ''}
@@ -1831,11 +1831,11 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                                   onClick={() => onInjectPractice?.(seg.practice)}
                                   title="Click to load this custom practice drill again"
                                 >
-                                  <Target size={13} weight="duotone" color="var(--accent-primary)" />
+                                  <Target size={13} strokeWidth={1.7} />
                                   <span>
                                     Loaded custom drill · <strong>{label}</strong>
                                   </span>
-                                  <ArrowRight size={12} weight="bold" style={{ marginLeft: 'auto', opacity: 0.7 }} />
+                                  <ArrowRight size={12} strokeWidth={1.85} style={{ marginLeft: 'auto', opacity: 0.7 }} />
                                 </button>
                               );
                             }
@@ -1863,7 +1863,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                                   className="tutor-tool-pill"
                                   onClick={() => executeWorkspaceSpec(ws)}
                                 >
-                                  <SlidersHorizontal size={13} weight="duotone" color="var(--accent-primary)" />
+                                  <SlidersHorizontal size={13} strokeWidth={1.7} />
                                   <span>
                                     <strong>{wsLabel}</strong>
                                   </span>
@@ -1881,7 +1881,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                                 onClick={() => onNavigate(seg.action.route)}
                               >
                                 <span>{seg.action.label}</span>
-                                <ArrowRight size={14} weight="bold" />
+                                <ArrowRight size={14} strokeWidth={1.85} />
                               </button>
                             );
                           })}
@@ -1897,7 +1897,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
             {pinned && (
               <div className="tutor-pinned-bar">
                 <div className="tutor-pinned-info">
-                  <Crosshair size={13} weight="bold" color="var(--accent-primary)" />
+                  <Crosshair size={13} strokeWidth={1.75} />
                   <div style={{ minWidth: 0 }}>
                     <span className="tutor-pinned-label">{pinned.label}</span>
                     <span className="tutor-pinned-excerpt">{pinned.excerpt}</span>
@@ -1910,7 +1910,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                   aria-label="Remove pinned context"
                   title="Remove pinned target"
                 >
-                  <X size={13} weight="bold" />
+                  <X size={13} strokeWidth={2} />
                 </button>
               </div>
             )}
@@ -1929,7 +1929,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                         setPendingImages((prev) => prev.filter((_, i) => i !== idx))
                       }
                     >
-                      <X size={10} weight="bold" />
+                      <X size={10} strokeWidth={2} />
                     </button>
                   </div>
                 ))}
@@ -2006,7 +2006,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                       onClick={() => fileInputRef.current?.click()}
                       title="Attach or paste (⌘V) a math problem screenshot"
                     >
-                      <ImageIcon size={13} weight="duotone" />
+                      <ImageIcon size={13} strokeWidth={1.7} />
                       <span>Image</span>
                     </button>
                     <button
@@ -2015,7 +2015,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                       onClick={onTogglePointMode}
                       title="Point at an element on screen"
                     >
-                      <Crosshair size={13} weight="bold" />
+                      <Crosshair size={13} strokeWidth={1.75} />
                       <span>Point</span>
                     </button>
                     <button
@@ -2024,7 +2024,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                       onClick={toggleSplitBoard}
                       title="Open side-by-side math whiteboard"
                     >
-                      <ChalkboardTeacher size={13} weight="duotone" />
+                      <Presentation size={13} strokeWidth={1.7} />
                       <span>Board</span>
                     </button>
                     <button
@@ -2039,7 +2039,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                       }
                       title="Ask agent to draw an illustration right now"
                     >
-                      <Sparkle size={13} weight="fill" color="var(--accent-primary)" />
+                      <Sparkles size={13} strokeWidth={1.75} />
                       <span>Illustrate</span>
                     </button>
                   </div>
@@ -2052,7 +2052,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                       aria-label="Stop response"
                       title="Stop response"
                     >
-                      <Stop size={14} weight="fill" />
+                      <Square size={12} strokeWidth={2} fill="currentColor" />
                     </button>
                   ) : (
                     <button
@@ -2062,7 +2062,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                       aria-label="Send message"
                       title="Send (Enter)"
                     >
-                      <ArrowUp size={15} weight="bold" />
+                      <ArrowUp size={15} strokeWidth={2} />
                     </button>
                   )}
                 </div>

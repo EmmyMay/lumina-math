@@ -1,27 +1,27 @@
 import {
-  CubeTransparent,
-  DiceFive,
-  Function as FunctionIcon,
-  MathOperations,
-  Scales,
+  Activity,
+  Box,
+  Calculator,
+  Dices,
+  Grid2x2,
+  Scale,
   Shapes,
   Sigma,
-  SquaresFour,
-  WaveSine,
-} from '@phosphor-icons/react';
-import type { Icon } from '@phosphor-icons/react';
+  Variable,
+  type LucideIcon,
+} from 'lucide-react';
 import type { TierId } from '../types/math';
 
-const CHAPTER_ICONS: Record<TierId, Icon> = {
-  'tier-foundations': SquaresFour,
-  'tier-0': MathOperations,
-  'tier-1': Scales,
-  'tier-2': FunctionIcon,
+const CHAPTER_ICONS: Record<TierId, LucideIcon> = {
+  'tier-foundations': Grid2x2,
+  'tier-0': Calculator,
+  'tier-1': Scale,
+  'tier-2': Variable,
   'tier-3': Shapes,
-  'tier-4': WaveSine,
-  'tier-5': CubeTransparent,
+  'tier-4': Activity,
+  'tier-5': Box,
   'tier-6': Sigma,
-  'tier-7': DiceFive,
+  'tier-7': Dices,
 };
 
 interface ChapterIconProps {
@@ -30,8 +30,8 @@ interface ChapterIconProps {
 }
 
 export function ChapterIcon({ tierId, size = 'md' }: ChapterIconProps) {
-  const IconComp = CHAPTER_ICONS[tierId] ?? MathOperations;
-  const px = size === 'sm' ? 14 : 20;
+  const IconComp = CHAPTER_ICONS[tierId] ?? Calculator;
+  const px = size === 'sm' ? 14 : 18;
 
   return (
     <span
@@ -39,7 +39,7 @@ export function ChapterIcon({ tierId, size = 'md' }: ChapterIconProps) {
       data-tier={tierId}
       aria-hidden="true"
     >
-      <IconComp size={px} weight="duotone" />
+      <IconComp size={px} strokeWidth={1.65} />
     </span>
   );
 }

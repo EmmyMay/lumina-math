@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Cube, Square } from '@phosphor-icons/react';
+import { Box, Square } from 'lucide-react';
 import type { LabId, LabProps } from '../types/math';
 import { AlgebraFieldLab } from './AlgebraFieldLab';
 import { ArithmeticStudioLab } from './ArithmeticStudioLab';
@@ -168,7 +168,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
               className={`dim-switch-btn ${activeDim === '2d' ? 'active' : ''}`}
               onClick={() => setDim('2d')}
             >
-              <Square size={13} weight={activeDim === '2d' ? 'fill' : 'duotone'} />
+              <Square size={13} strokeWidth={1.7} />
               2D Plane
             </button>
             <button
@@ -176,7 +176,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
               className={`dim-switch-btn ${activeDim === '3d' ? 'active' : ''}`}
               onClick={() => setDim('3d')}
             >
-              <Cube size={13} weight={activeDim === '3d' ? 'fill' : 'duotone'} />
+              <Box size={13} strokeWidth={1.7} />
               3D Studio
             </button>
           </div>

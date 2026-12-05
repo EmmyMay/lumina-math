@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  CheckCircle,
-  Fire,
-  Sparkle,
+  CheckCircle2,
+  Flame,
+  RotateCw,
   Target,
   X,
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 import type { MistakeEntry, Question, SkillProgress } from '../types/math';
 import { ALL_SKILLS, getSkillById } from '../curriculum/roadmap';
 import { generateQuestion } from '../curriculum/questionEngine';
@@ -185,7 +185,7 @@ export function DailyReviewDialog({
       <div className="review-dialog-head">
         <div className="review-dialog-title-group">
           <span className="review-dialog-icon" aria-hidden="true">
-            <Fire size={16} weight="fill" color="var(--accent-orange)" />
+            <Flame size={17} strokeWidth={1.7} />
           </span>
           <div>
             <h2 className="type-title-3" style={{ fontSize: '16px' }}>5-Minute Daily Review</h2>
@@ -202,7 +202,7 @@ export function DailyReviewDialog({
           aria-label="Close daily review"
           onClick={onClose}
         >
-          <X size={14} weight="bold" />
+          <X size={14} strokeWidth={2} />
         </button>
       </div>
 
@@ -210,7 +210,7 @@ export function DailyReviewDialog({
         {finished ? (
           <div className="review-summary">
             <div className="review-summary-icon">
-              <CheckCircle size={32} weight="fill" color="var(--accent-green)" />
+              <CheckCircle2 size={28} strokeWidth={1.65} />
             </div>
             <h3 className="type-title-2">Daily Review Complete</h3>
             <p className="type-subheadline" style={{ color: 'var(--text-secondary)', margin: 0, maxWidth: '40ch' }}>
@@ -230,7 +230,7 @@ export function DailyReviewDialog({
                   setFinished(false);
                 }}
               >
-                <Sparkle size={14} weight="duotone" /> Run another mix
+                <RotateCw size={14} strokeWidth={1.75} /> Run another mix
               </button>
               <button type="button" className="btn-primary" onClick={onClose}>
                 Done
@@ -313,7 +313,7 @@ export function DailyReviewDialog({
                   </button>
                 ) : (
                   <button type="button" className="btn-primary" onClick={handleNext}>
-                    {idx + 1 >= deck.length ? 'Finish Review' : 'Next'} <ArrowRight size={14} weight="bold" />
+                    {idx + 1 >= deck.length ? 'Finish Review' : 'Next'} <ArrowRight size={14} strokeWidth={1.9} />
                   </button>
                 )}
               </div>
@@ -373,7 +373,7 @@ export function DailyReviewDialog({
                   </button>
                 ) : (
                   <button type="button" className="btn-primary" onClick={handleNext}>
-                    {idx + 1 >= deck.length ? 'Finish' : 'Next'} <ArrowRight size={14} weight="bold" />
+                    {idx + 1 >= deck.length ? 'Finish' : 'Next'} <ArrowRight size={14} strokeWidth={1.9} />
                   </button>
                 )}
               </form>
@@ -387,7 +387,7 @@ export function DailyReviewDialog({
                   </strong>
                   {card.question.kind === 'choice' && (
                     <button type="button" className="btn-primary" style={{ height: '30px' }} onClick={handleNext}>
-                      {idx + 1 >= deck.length ? 'Finish' : 'Next'} <ArrowRight size={14} weight="bold" />
+                      {idx + 1 >= deck.length ? 'Finish' : 'Next'} <ArrowRight size={14} strokeWidth={1.9} />
                     </button>
                   )}
                 </div>
@@ -405,7 +405,7 @@ export function DailyReviewDialog({
           </>
         ) : (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
-            <Target size={16} /> Building your personalized review queue...
+            <Target size={16} strokeWidth={1.7} /> Building your personalized review queue...
           </div>
         )}
       </div>

@@ -1,18 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowCounterClockwise,
-  ArrowsInSimple,
-  ArrowsOutSimple,
-  CaretLeft,
-  CaretRight,
-  DownloadSimple,
+  ChevronLeft,
+  ChevronRight,
+  Download,
   Eraser,
+  Maximize2,
+  Minimize2,
   Pause,
-  PencilSimple,
+  Pencil,
   Play,
-  Sparkle,
+  RotateCcw,
+  Sparkles,
   X,
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 import {
   evaluateMathExpr,
   type AgentCanvasSpec,
@@ -1040,7 +1040,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
             onClick={() => setSketchMode((v) => !v)}
             title="Sketch / annotate on whiteboard"
           >
-            <PencilSimple size={13} weight={sketchMode ? 'fill' : 'duotone'} />
+            <Pencil size={13} strokeWidth={1.7} />
             <span>Draw</span>
           </button>
           <button
@@ -1050,7 +1050,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
             title="Save whiteboard as PNG"
             aria-label="Save whiteboard as PNG"
           >
-            <DownloadSimple size={14} weight="duotone" />
+            <Download size={14} strokeWidth={1.7} />
           </button>
           {onToggleExpand && (
             <button
@@ -1060,7 +1060,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
               title={expanded ? 'Return to inline flow' : 'Pop out side-by-side whiteboard'}
               aria-label={expanded ? 'Return to inline flow' : 'Pop out side-by-side whiteboard'}
             >
-              {expanded ? <ArrowsInSimple size={14} weight="bold" /> : <ArrowsOutSimple size={14} weight="bold" />}
+              {expanded ? <Minimize2 size={14} strokeWidth={1.8} /> : <Maximize2 size={14} strokeWidth={1.8} />}
             </button>
           )}
           {onClose && (
@@ -1071,7 +1071,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
               title="Close split whiteboard"
               aria-label="Close split whiteboard"
             >
-              <X size={14} weight="bold" />
+              <X size={14} strokeWidth={2} />
             </button>
           )}
         </div>
@@ -1153,7 +1153,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
               className="canvas-cta-pill"
               onClick={onRequestIllustration}
             >
-              <Sparkle size={14} weight="fill" />
+              <Sparkles size={14} strokeWidth={1.7} />
               <span>Ask Agent to illustrate this screen</span>
             </button>
           </div>
@@ -1192,7 +1192,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
                   onClick={() => setStrokes([])}
                   title="Clear sketch"
                 >
-                  <Eraser size={12} weight="duotone" /> Clear
+                  <Eraser size={12} strokeWidth={1.75} /> Clear
                 </button>
                 {onAskAboutSketch && (
                   <button
@@ -1200,7 +1200,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
                     className="canvas-mini-btn canvas-mini-btn--primary"
                     onClick={handleSendSketchToAgent}
                   >
-                    <Sparkle size={12} weight="fill" /> Ask about sketch
+                    <Sparkles size={12} strokeWidth={1.75} /> Ask about sketch
                   </button>
                 )}
               </>
@@ -1222,7 +1222,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
                 title={playing ? 'Pause' : 'Play animation'}
                 aria-label={playing ? 'Pause' : 'Play animation'}
               >
-                {playing ? <Pause size={13} weight="fill" /> : <Play size={13} weight="fill" />}
+                {playing ? <Pause size={13} strokeWidth={1.8} /> : <Play size={13} strokeWidth={1.8} />}
               </button>
               <button
                 type="button"
@@ -1231,7 +1231,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
                 title="Replay from step 1"
                 aria-label="Replay from step 1"
               >
-                <ArrowCounterClockwise size={13} weight="bold" />
+                <RotateCcw size={13} strokeWidth={1.8} />
               </button>
             </div>
 
@@ -1247,7 +1247,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
                   }}
                   aria-label="Previous drawing step"
                 >
-                  <CaretLeft size={13} weight="bold" />
+                  <ChevronLeft size={13} strokeWidth={1.8} />
                 </button>
                 <div className="canvas-step-dots">
                   {spec.steps.map((_, idx) => (
@@ -1273,7 +1273,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
                   }}
                   aria-label="Next drawing step"
                 >
-                  <CaretRight size={13} weight="bold" />
+                  <ChevronRight size={13} strokeWidth={1.8} />
                 </button>
               </div>
             )}

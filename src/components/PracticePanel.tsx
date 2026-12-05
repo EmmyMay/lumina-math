@@ -2,20 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  ArrowsClockwise,
-  Backspace,
   BookOpen,
   Check,
-  CheckCircle,
+  CheckCircle2,
+  Delete,
   Flame,
+  HelpCircle,
   Keyboard,
   Lightbulb,
-  PencilSimple,
+  Pencil,
   Plus,
-  Question as QuestionIcon,
-  Sparkle,
+  RotateCw,
+  Sparkles,
   X,
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 import type { Question, SkillDefinition, SkillProgress } from '../types/math';
 import { generateQuestion, generateWorkedExample } from '../curriculum/questionEngine';
 import { getQuestionTierForScore } from '../store/useProgressStore';
@@ -370,7 +370,7 @@ export function PracticePanel({
           <span className="tier-tag">{TIER_LABELS[question.tier]}</span>
           {progress.streak > 0 && (
             <span className="streak-readout">
-              <Flame size={14} weight="fill" color="var(--accent-orange)" />
+              <Flame size={14} strokeWidth={1.7} />
               {progress.streak} streak
             </span>
           )}
@@ -381,7 +381,7 @@ export function PracticePanel({
           className={`example-toggle-btn ${showExample ? 'active' : ''}`}
           onClick={openExample}
         >
-          <BookOpen size={14} weight={showExample ? 'fill' : 'duotone'} />
+          <BookOpen size={14} strokeWidth={1.65} />
           {showExample ? 'Back to practice' : 'Learn with an example'}
         </button>
       </div>
@@ -409,7 +409,7 @@ export function PracticePanel({
         <div className="worked-example-panel" aria-label="Worked example">
           <div className="worked-example-head">
             <span className="worked-example-eyebrow">
-              <BookOpen size={14} weight="duotone" color="var(--accent-primary)" />
+              <BookOpen size={14} strokeWidth={1.65} />
               Worked Example · {TIER_LABELS[exampleQuestion.tier]}
             </span>
             <button
@@ -419,7 +419,7 @@ export function PracticePanel({
                 setExampleQuestion(generateWorkedExample(skill.id, question.tier))
               }
             >
-              <ArrowsClockwise size={14} weight="bold" />
+              <RotateCw size={13} strokeWidth={1.85} />
               Another example
             </button>
           </div>
@@ -460,7 +460,7 @@ export function PracticePanel({
             </ol>
 
             <div className="worked-example-answer">
-              <CheckCircle size={16} weight="fill" color="var(--accent-green)" />
+              <CheckCircle2 size={16} strokeWidth={1.75} color="var(--accent-green)" />
               <span>Answer:</span>
               <strong>
                 {exampleQuestion.displayAnswerLatex ? (
@@ -478,7 +478,7 @@ export function PracticePanel({
               className="btn-primary"
               onClick={() => setShowExample(false)}
             >
-              <ArrowLeft size={14} weight="bold" /> Back to practice
+              <ArrowLeft size={14} strokeWidth={1.85} /> Back to practice
             </button>
           </div>
         </div>
@@ -541,7 +541,7 @@ export function PracticePanel({
                     className="btn-ghost"
                     onClick={() => setShowHint(true)}
                   >
-                    <QuestionIcon size={15} weight="duotone" />
+                    <HelpCircle size={15} strokeWidth={1.65} />
                     Hint <span className="kbd-hint">H</span>
                   </button>
                 )}
@@ -558,7 +558,7 @@ export function PracticePanel({
                 </button>
               ) : (
                 <button type="button" className="btn-primary" onClick={nextQuestion}>
-                  Next <ArrowRight size={15} weight="bold" />
+                  Next <ArrowRight size={15} strokeWidth={1.85} />
                 </button>
               )}
             </div>
@@ -604,7 +604,7 @@ export function PracticePanel({
                     className={`btn-ghost ${showScratchpad ? 'active' : ''}`}
                     onClick={() => setShowScratchpad((v) => !v)}
                   >
-                    <PencilSimple size={15} weight="duotone" />
+                    <Pencil size={15} strokeWidth={1.65} />
                     {showScratchpad ? 'Hide scratchpad' : 'Show work'}
                   </button>
                   <button
@@ -612,7 +612,7 @@ export function PracticePanel({
                     className="btn-ghost"
                     onClick={() => setShowHint(true)}
                   >
-                    <QuestionIcon size={15} weight="duotone" />
+                    <HelpCircle size={15} strokeWidth={1.65} />
                     Hint <span className="kbd-hint">H</span>
                   </button>
                 </div>
@@ -653,7 +653,7 @@ export function PracticePanel({
                   </button>
                 ) : (
                   <button type="button" className="btn-primary" onClick={nextQuestion}>
-                    Next <ArrowRight size={15} weight="bold" />
+                    Next <ArrowRight size={15} strokeWidth={1.85} />
                   </button>
                 )}
               </div>
@@ -673,7 +673,7 @@ export function PracticePanel({
                     className="btn-ghost"
                     onClick={() => setShowKeypad((v) => !v)}
                   >
-                    <Keyboard size={15} weight="duotone" />
+                    <Keyboard size={15} strokeWidth={1.65} />
                     {showKeypad ? 'Hide keypad' : 'Math keypad'}
                   </button>
                   <button
@@ -681,7 +681,7 @@ export function PracticePanel({
                     className={`btn-ghost ${showScratchpad ? 'active' : ''}`}
                     onClick={() => setShowScratchpad((v) => !v)}
                   >
-                    <PencilSimple size={15} weight="duotone" />
+                    <Pencil size={15} strokeWidth={1.65} />
                     {showScratchpad ? 'Hide scratchpad' : 'Show work'}
                   </button>
                 </div>
@@ -692,7 +692,7 @@ export function PracticePanel({
                     className="btn-ghost"
                     onClick={() => setShowHint(true)}
                   >
-                    <QuestionIcon size={15} weight="duotone" />
+                    <HelpCircle size={15} strokeWidth={1.65} />
                     Hint <span className="kbd-hint">H</span>
                   </button>
                 )}
@@ -717,7 +717,7 @@ export function PracticePanel({
                     onClick={() => setInputValue((v) => v.slice(0, -1))}
                     aria-label="Backspace"
                   >
-                    <Backspace size={14} weight="duotone" style={{ verticalAlign: 'middle' }} /> Back
+                    <Delete size={14} strokeWidth={1.7} style={{ verticalAlign: 'middle' }} /> Back
                   </button>
                   <button
                     type="button"
@@ -737,7 +737,7 @@ export function PracticePanel({
             <div className="scratchpad-card" aria-label="Step-by-step work scratchpad">
               <div className="scratchpad-head">
                 <div className="scratchpad-title-row">
-                  <PencilSimple size={14} weight="duotone" color="var(--accent-primary)" />
+                  <Pencil size={14} strokeWidth={1.65} />
                   <span>Step-by-Step Scratchpad</span>
                   {scratchpadAnalysis.nonEmptyCount >= 2 && (
                     <span
@@ -791,12 +791,12 @@ export function PracticePanel({
                       />
                       {status === true && (
                         <span className="scratchpad-status ok" title="Algebraically equivalent to previous step">
-                          <Check size={13} weight="bold" />
+                          <Check size={13} strokeWidth={2} />
                         </span>
                       )}
                       {status === false && (
                         <span className="scratchpad-status bad" title="Equivalence breaks here — check signs or arithmetic">
-                          <X size={13} weight="bold" />
+                          <X size={13} strokeWidth={2} />
                         </span>
                       )}
                       {workLines.length > 2 && (
@@ -807,7 +807,7 @@ export function PracticePanel({
                           aria-label={`Remove step ${idx + 1}`}
                           onClick={() => removeWorkLine(idx)}
                         >
-                          <X size={11} weight="bold" />
+                          <X size={11} strokeWidth={2} />
                         </button>
                       )}
                     </div>
@@ -823,7 +823,7 @@ export function PracticePanel({
                   disabled={workLines.length >= 8}
                   onClick={addWorkLine}
                 >
-                  <Plus size={13} weight="bold" /> Add step
+                  <Plus size={13} strokeWidth={2} /> Add step
                 </button>
 
                 {onAskTutor && scratchpadAnalysis.nonEmptyCount > 0 && (
@@ -840,7 +840,7 @@ export function PracticePanel({
                       onAskTutor(`${focus}\n\n${stepsText}`);
                     }}
                   >
-                    <Sparkle size={13} weight="duotone" />
+                    <Sparkles size={13} strokeWidth={1.7} />
                     {scratchpadAnalysis.firstBad
                       ? `Ask Lumina about Step ${scratchpadAnalysis.firstBad.lineNum}`
                       : 'Ask Lumina to check my work'}
@@ -863,7 +863,7 @@ export function PracticePanel({
                   gap: '6px',
                 }}
               >
-                <Lightbulb size={15} weight="duotone" /> Intuition nudge
+                <Lightbulb size={15} strokeWidth={1.65} /> Intuition nudge
               </div>
               <div style={{ fontSize: '15px', lineHeight: 1.55 }}>
                 <MathText text={question.visualHint} />
@@ -883,11 +883,11 @@ export function PracticePanel({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
-                  <CheckCircle size={18} weight="fill" color="var(--accent-green)" className="check-pop" />
+                  <CheckCircle2 size={18} strokeWidth={1.75} color="var(--accent-green)" className="check-pop" />
                   <span>{praise}</span>
                 </div>
                 <button type="button" className="btn-primary" onClick={nextQuestion}>
-                  Next problem <ArrowRight size={15} weight="bold" />
+                  Next problem <ArrowRight size={15} strokeWidth={1.85} />
                 </button>
               </div>
               <ol className="walkthrough-list">
@@ -941,7 +941,7 @@ export function PracticePanel({
                     </button>
                   )}
                   <button type="button" className="btn-primary" onClick={nextQuestion}>
-                    Try another <ArrowRight size={15} weight="bold" />
+                    Try another <ArrowRight size={15} strokeWidth={1.85} />
                   </button>
                 </div>
               </div>

@@ -2,18 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  CaretLeft,
-  CaretRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Eye,
-  EyeSlash,
+  EyeOff,
   Lightbulb,
-  PenNib,
+  PenTool,
   SlidersHorizontal,
   Target,
-} from '@phosphor-icons/react';
-import type { Icon } from '@phosphor-icons/react';
+  type LucideIcon,
+} from 'lucide-react';
 import type { Question, SkillDefinition, SkillProgress, TierDefinition } from '../types/math';
 import type { LessonStep } from '../utils/router';
 import { ROADMAP } from '../curriculum/roadmap';
@@ -49,12 +49,12 @@ interface LessonStudioProps {
   injectedPractice?: { question: Question; seq: number } | null;
 }
 
-const STEPS: { id: LessonStep; label: string; icon: Icon }[] = [
+const STEPS: { id: LessonStep; label: string; icon: LucideIcon }[] = [
   { id: 'why', label: 'Why', icon: Compass },
   { id: 'intuition', label: 'Intuition', icon: Lightbulb },
   { id: 'explore', label: 'Explore', icon: SlidersHorizontal },
   { id: 'practice', label: 'Practice', icon: Target },
-  { id: 'reflect', label: 'Reflect', icon: PenNib },
+  { id: 'reflect', label: 'Reflect', icon: PenTool },
 ];
 
 export function LessonStudio({
@@ -178,7 +178,7 @@ export function LessonStudio({
             onClick={onBack}
             style={{ paddingLeft: 0 }}
           >
-            <CaretLeft size={15} weight="bold" /> The Path
+            <ChevronLeft size={15} strokeWidth={1.8} /> The Path
           </button>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -197,7 +197,7 @@ export function LessonStudio({
                 className="btn-ghost"
                 onClick={() => onSelectSkill(nextSkill.id)}
               >
-                Next <CaretRight size={14} weight="bold" />
+                Next <ChevronRight size={14} strokeWidth={1.8} />
               </button>
             )}
           </div>
@@ -237,7 +237,7 @@ export function LessonStudio({
                 className={`segmented-btn ${isActive ? 'active' : ''}`}
                 onClick={() => goToStep(s.id)}
               >
-                <Icon size={15} weight={isActive ? 'fill' : 'duotone'} />
+                <Icon size={15} strokeWidth={1.65} />
                 <span className="segmented-label">{s.label}</span>
               </button>
             );
@@ -314,7 +314,7 @@ export function LessonStudio({
                 className="btn-primary"
                 onClick={() => goToStep('intuition')}
               >
-                Build the intuition <ArrowRight size={15} weight="bold" />
+                Build the intuition <ArrowRight size={15} strokeWidth={1.85} />
               </button>
             </div>
           </article>
@@ -429,7 +429,7 @@ export function LessonStudio({
                       className="btn-primary"
                       onClick={() => goToBeat(beatIndex + 1)}
                     >
-                      Next thought <ArrowRight size={15} weight="bold" />
+                      Next thought <ArrowRight size={15} strokeWidth={1.85} />
                     </button>
                   ) : (
                     <button
@@ -437,7 +437,7 @@ export function LessonStudio({
                       className="btn-primary"
                       onClick={() => goToStep('explore')}
                     >
-                      Explore visually <ArrowRight size={15} weight="bold" />
+                      Explore visually <ArrowRight size={15} strokeWidth={1.85} />
                     </button>
                   )}
                 </div>
@@ -482,7 +482,7 @@ export function LessonStudio({
                   className="btn-primary"
                   onClick={() => goToStep('explore')}
                 >
-                  Explore visually <ArrowRight size={15} weight="bold" />
+                  Explore visually <ArrowRight size={15} strokeWidth={1.85} />
                 </button>
               </div>
             </div>
@@ -538,7 +538,7 @@ export function LessonStudio({
                   }
                   onClick={() => onToggleChallenge(skill.id, activeExperiment.id)}
                 >
-                  <Check size={14} weight="bold" />
+                  <Check size={14} strokeWidth={2} />
                   {experimentDone ? 'Tried it' : 'Mark tried'}
                 </button>
 
@@ -550,7 +550,7 @@ export function LessonStudio({
                       setExperimentIdx((i) => (i + 1) % skill.discoveryChallenges.length)
                     }
                   >
-                    Next prompt <CaretRight size={14} weight="bold" />
+                    Next prompt <ChevronRight size={14} strokeWidth={1.8} />
                   </button>
                 )}
               </div>
@@ -594,14 +594,14 @@ export function LessonStudio({
               className="btn-secondary"
               onClick={() => goToStep('intuition')}
             >
-              <ArrowLeft size={14} weight="bold" /> Intuition
+              <ArrowLeft size={14} strokeWidth={1.85} /> Intuition
             </button>
             <button
               type="button"
               className="btn-primary"
               onClick={() => goToStep('practice')}
             >
-              Practice <ArrowRight size={15} weight="bold" />
+              Practice <ArrowRight size={15} strokeWidth={1.85} />
             </button>
           </div>
         </div>
@@ -630,7 +630,7 @@ export function LessonStudio({
               className="btn-link"
               onClick={() => setPeekLab((v) => !v)}
             >
-              {peekLab ? <EyeSlash size={15} weight="duotone" /> : <Eye size={15} weight="duotone" />}
+              {peekLab ? <EyeOff size={15} strokeWidth={1.65} /> : <Eye size={15} strokeWidth={1.65} />}
               {peekLab ? 'Hide visual lab' : 'Peek at visual lab'}
             </button>
           </div>
@@ -668,14 +668,14 @@ export function LessonStudio({
               className="btn-secondary"
               onClick={() => goToStep('explore')}
             >
-              <ArrowLeft size={14} weight="bold" /> Explore
+              <ArrowLeft size={14} strokeWidth={1.85} /> Explore
             </button>
             <button
               type="button"
               className="btn-secondary"
               onClick={() => goToStep('reflect')}
             >
-              Reflect <ArrowRight size={14} weight="bold" />
+              Reflect <ArrowRight size={14} strokeWidth={1.85} />
             </button>
           </div>
         </div>
@@ -731,7 +731,7 @@ export function LessonStudio({
                   onClick={() => onSelectSkill(nextSkill.id)}
                 >
                   Next: <MathText text={nextSkill.title} />{' '}
-                  <ArrowRight size={15} weight="bold" />
+                  <ArrowRight size={15} strokeWidth={1.85} />
                 </button>
               )}
             </div>

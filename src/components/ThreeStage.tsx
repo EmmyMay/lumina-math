@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ArrowsClockwise, Cube, Pause, Play } from '@phosphor-icons/react';
+import { Box, Pause, Play, RotateCw } from 'lucide-react';
 
 export interface CameraPreset {
   id: string;
@@ -327,7 +327,7 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
             ))
           ) : (
             <span className="three-hint-pill">
-              <Cube size={13} weight="duotone" />
+              <Box size={13} strokeWidth={1.7} />
               {hasInteracted ? '3D Orbit Active' : 'Drag to orbit · Scroll to zoom'}
             </span>
           )}
@@ -343,7 +343,7 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
               title={playing ? 'Pause animation' : 'Play animation'}
               onClick={onTogglePlay}
             >
-              {playing ? <Pause size={13} weight="fill" /> : <Play size={13} weight="fill" />}
+              {playing ? <Pause size={13} strokeWidth={1.8} /> : <Play size={13} strokeWidth={1.8} />}
               <span>{playing ? 'Pause' : 'Play'}</span>
             </button>
           )}
@@ -354,7 +354,7 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
             title="Reset 3D camera"
             onClick={handleResetView}
           >
-            <ArrowsClockwise size={13} weight="bold" />
+            <RotateCw size={13} strokeWidth={1.8} />
             <span>Reset</span>
           </button>
         </div>

@@ -2,20 +2,20 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
-  ChalkboardTeacher,
-  CheckCircle,
+  CheckCircle2,
   Compass,
-  Fire,
-  Flask,
-  Function as FunctionIcon,
-  GearSix,
-  LockSimple,
-  MagnifyingGlass,
-  Notebook,
-  Sidebar,
-  Sparkle,
+  Flame,
+  FlaskConical,
+  Lock,
+  NotebookText,
+  PanelLeft,
+  Presentation,
+  Search,
+  Settings,
+  Sigma,
+  Sparkles,
   X,
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 import type { LabId, SkillProgress } from '../types/math';
 import { ALL_SKILLS, getTierById, ROADMAP } from '../curriculum/roadmap';
 import { LAB_GUIDES } from '../labs/labGuideData';
@@ -283,16 +283,16 @@ export function CommandPalette({
 
   const renderItemIcon = (kind: PaletteItem['icon']) => {
     switch (kind) {
-      case 'review': return <Fire size={15} weight="fill" color="var(--accent-orange)" />;
-      case 'agent': return <Sparkle size={15} weight="duotone" color="var(--accent-primary)" />;
-      case 'journal': return <Notebook size={15} weight="duotone" color="var(--accent-green)" />;
-      case 'lab': return <Flask size={15} weight="duotone" color="var(--accent-purple)" />;
-      case 'board': return <ChalkboardTeacher size={15} weight="duotone" color="var(--accent-primary)" />;
-      case 'lesson': return <BookOpen size={15} weight="duotone" color="var(--text-secondary)" />;
-      case 'settings': return <GearSix size={15} weight="duotone" color="var(--text-secondary)" />;
-      case 'sidebar': return <Sidebar size={15} weight="duotone" color="var(--text-secondary)" />;
-      case 'placement': return <Compass size={15} weight="duotone" color="var(--accent-primary)" />;
-      default: return <ArrowRight size={14} weight="bold" color="var(--text-secondary)" />;
+      case 'review': return <Flame size={15} strokeWidth={1.7} />;
+      case 'agent': return <Sparkles size={15} strokeWidth={1.7} />;
+      case 'journal': return <NotebookText size={15} strokeWidth={1.7} />;
+      case 'lab': return <FlaskConical size={15} strokeWidth={1.7} />;
+      case 'board': return <Presentation size={15} strokeWidth={1.7} />;
+      case 'lesson': return <BookOpen size={15} strokeWidth={1.7} />;
+      case 'settings': return <Settings size={15} strokeWidth={1.7} />;
+      case 'sidebar': return <PanelLeft size={15} strokeWidth={1.7} />;
+      case 'placement': return <Compass size={15} strokeWidth={1.7} />;
+      default: return <ArrowRight size={14} strokeWidth={1.8} />;
     }
   };
 
@@ -310,7 +310,7 @@ export function CommandPalette({
       onKeyDown={handleKeyDown}
     >
       <div className="cmd-search-bar">
-        <MagnifyingGlass size={17} weight="bold" color="var(--text-tertiary)" />
+        <Search size={16} strokeWidth={1.8} color="var(--text-tertiary)" />
         <input
           ref={inputRef}
           type="text"
@@ -341,12 +341,12 @@ export function CommandPalette({
             className={`cmd-tab-pill ${tab === 'formulas' ? 'active' : ''}`}
             onClick={() => setTab('formulas')}
           >
-            <FunctionIcon size={13} weight="bold" />
+            <Sigma size={13} strokeWidth={1.8} />
             Formulas
           </button>
         </div>
         <button type="button" className="dialog-close-btn" aria-label="Close search" onClick={onClose}>
-          <X size={14} weight="bold" />
+          <X size={14} strokeWidth={2} />
         </button>
       </div>
 
@@ -407,13 +407,13 @@ export function CommandPalette({
                   </div>
                   {mastered ? (
                     <span className="formula-ref-status mastered">
-                      <CheckCircle size={12} weight="fill" /> Mastered
+                      <CheckCircle2 size={12} strokeWidth={1.8} /> Mastered
                     </span>
                   ) : unlocked ? (
                     <span className="formula-ref-status unlocked">Practiced</span>
                   ) : (
                     <span className="formula-ref-status locked">
-                      <LockSimple size={11} weight="bold" /> Preview
+                      <Lock size={11} strokeWidth={1.8} /> Preview
                     </span>
                   )}
                 </div>
@@ -436,7 +436,7 @@ export function CommandPalette({
                       onSelectSkill(skill.id);
                     }}
                   >
-                    Open Lesson <ArrowRight size={12} weight="bold" />
+                    Open Lesson <ArrowRight size={12} strokeWidth={1.9} />
                   </button>
                   <button
                     type="button"
@@ -447,7 +447,7 @@ export function CommandPalette({
                       onOpenLab(skill.labId);
                     }}
                   >
-                    <Flask size={12} weight="duotone" /> Lab
+                    <FlaskConical size={12} strokeWidth={1.75} /> Lab
                   </button>
                 </div>
               </article>

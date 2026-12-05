@@ -1,13 +1,13 @@
 import {
   ArrowRight,
-  CaretRight,
-  CheckCircle,
-  ClockCountdown,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
   Compass,
   Flame,
-  Flask,
+  FlaskConical,
   Target,
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 import type { LabId, SkillProgress, TierDefinition, UserProgressState } from '../types/math';
 import { ALL_SKILLS, ROADMAP } from '../curriculum/roadmap';
 import { ChapterIcon } from './ChapterIcon';
@@ -59,8 +59,8 @@ export function RoadmapView({
       {/* Compact macOS Desktop Telemetry Strip */}
       <section className="kpi-strip" aria-label="Learning statistics">
         <div className="kpi-tile">
-          <span className="kpi-icon kpi-icon--green">
-            <CheckCircle size={15} weight="duotone" />
+          <span className="kpi-icon">
+            <CheckCircle2 size={16} strokeWidth={1.65} />
           </span>
           <div className="kpi-meta">
             <span className="kpi-value tabular">{masteredCount} / {totalSkills}</span>
@@ -69,8 +69,8 @@ export function RoadmapView({
         </div>
 
         <div className="kpi-tile">
-          <span className="kpi-icon kpi-icon--orange">
-            <Flame size={15} weight="fill" />
+          <span className="kpi-icon">
+            <Flame size={16} strokeWidth={1.65} />
           </span>
           <div className="kpi-meta">
             <span className="kpi-value tabular">{progressState.dailyStreak}d</span>
@@ -79,8 +79,8 @@ export function RoadmapView({
         </div>
 
         <div className="kpi-tile">
-          <span className="kpi-icon kpi-icon--blue">
-            <Target size={15} weight="duotone" />
+          <span className="kpi-icon">
+            <Target size={16} strokeWidth={1.65} />
           </span>
           <div className="kpi-meta">
             <span className="kpi-value tabular">{progressState.totalAnswered}</span>
@@ -93,14 +93,14 @@ export function RoadmapView({
           className="kpi-tile kpi-tile--interactive"
           onClick={onOpenJournal}
         >
-          <span className="kpi-icon kpi-icon--purple">
-            <ClockCountdown size={15} weight="duotone" />
+          <span className="kpi-icon">
+            <Clock size={16} strokeWidth={1.65} />
           </span>
           <div className="kpi-meta">
             <span className="kpi-value tabular">{dueReviewCount + unresolvedMistakes}</span>
             <span className="kpi-label">Due for Review</span>
           </div>
-          <CaretRight size={14} weight="bold" className="kpi-caret" />
+          <ChevronRight size={14} strokeWidth={1.8} className="kpi-caret" />
         </button>
       </section>
 
@@ -142,7 +142,7 @@ export function RoadmapView({
                 onClick={() => onSelectSkill(nextSkill.id)}
               >
                 {progressState.totalAnswered > 0 ? 'Continue lesson' : 'Begin lesson'}
-                <ArrowRight size={16} weight="bold" />
+                <ArrowRight size={15} strokeWidth={1.9} />
               </button>
 
               <button
@@ -150,7 +150,7 @@ export function RoadmapView({
                 className="btn-secondary"
                 onClick={() => onOpenLab(nextSkillTier.labId)}
               >
-                <Flask size={15} weight="duotone" />
+                <FlaskConical size={15} strokeWidth={1.65} />
                 Open {nextSkillTier.labTitle}
               </button>
 
@@ -159,7 +159,7 @@ export function RoadmapView({
                 className="btn-link"
                 onClick={onOpenPlacement}
               >
-                <Compass size={15} weight="duotone" />
+                <Compass size={15} strokeWidth={1.65} />
                 {progressState.placementCompleted
                   ? 'Adjust starting point'
                   : 'Find your starting point'}
@@ -225,7 +225,7 @@ export function RoadmapView({
                     className="chapter-bento-progress-fill"
                     style={{
                       width: `${Math.max(pct, 0)}%`,
-                      background: `var(--${tier.id}-color)`,
+                      background: 'var(--text-secondary)',
                     }}
                   />
                 </div>
@@ -254,7 +254,7 @@ export function RoadmapView({
                               {sp.smartScore}%
                             </span>
                           )}
-                          <CaretRight size={12} weight="bold" className="bento-skill-caret" />
+                          <ChevronRight size={12} strokeWidth={1.8} className="bento-skill-caret" />
                         </span>
                       </button>
                     );
@@ -267,9 +267,9 @@ export function RoadmapView({
                     className="bento-lab-btn"
                     onClick={() => onOpenLab(tier.labId)}
                   >
-                    <Flask size={13} weight="duotone" />
+                    <FlaskConical size={13} strokeWidth={1.65} />
                     <span>{tier.labTitle}</span>
-                    <CaretRight size={11} weight="bold" />
+                    <ChevronRight size={12} strokeWidth={1.8} />
                   </button>
                 </div>
               </article>

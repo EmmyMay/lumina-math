@@ -58,7 +58,7 @@ function createMainWindow(): void {
     show: false,
     title: 'Lumina Math',
     icon: process.platform !== 'darwin' && existsSync(ICON_PATH) ? ICON_PATH : undefined,
-    backgroundColor: '#121214',
+    backgroundColor: '#000000',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     trafficLightPosition: process.platform === 'darwin' ? { x: 16, y: 18 } : undefined,
     webPreferences: {

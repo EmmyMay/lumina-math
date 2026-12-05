@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
-  CaretLeft,
-  CaretRight,
+  ChevronLeft,
+  ChevronRight,
   Flame,
-  Flask,
-  Function as FunctionIcon,
-  GearSix,
-  MagnifyingGlass,
-  Notebook,
-  Sidebar,
-  Sparkle,
-} from '@phosphor-icons/react';
+  FlaskConical,
+  NotebookText,
+  PanelLeft,
+  Search,
+  Settings,
+  Sigma,
+  Sparkles,
+} from 'lucide-react';
 import type { LabId, Question } from './types/math';
 import { ALL_SKILLS, getSkillById, getTierById } from './curriculum/roadmap';
 import { useProgressStore } from './store/useProgressStore';
+import { useAppTexture } from './hooks/useAppTexture';
 import { loadLocalJson, savePersistedJson } from './store/desktopStorage';
 import { buildPath, parseRoute, type AppRoute, type LessonStep } from './utils/router';
 import { CommandPalette } from './components/CommandPalette';
@@ -60,6 +61,8 @@ function plainMathTitle(title: string): string {
 }
 
 export default function App() {
+  useAppTexture();
+
   const {
     state,
     getSkillProgress,
@@ -536,6 +539,7 @@ export default function App() {
 
   return (
     <div
+      data-app-texture="grain"
       className={`app-shell ${isElectronMac ? 'is-electron-mac' : ''} ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${tutorOpen ? 'tutor-docked' : ''} ${tutorOpen && tutorExpanded ? 'tutor-expanded' : ''}`}
     >
       {/* Mobile/Tablet Top Bar (hidden on desktop >= 1080px where native 3-pane shell takes over) */}
@@ -546,12 +550,12 @@ export default function App() {
           onClick={() => navigate({ view: 'roadmap' })}
         >
           <span className="brand-mark" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <line x1="3" y1="12" x2="21" y2="12" stroke="#ffffff" strokeOpacity="0.32" strokeWidth="1.5" />
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+              <line x1="3" y1="12" x2="21" y2="12" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1.4" />
               <path
                 d="M3 12c2.2-6 4.8-6 7 0s4.8 6 7 0c.7-2 1.4-3.2 2-3.8"
-                stroke="#ffffff"
-                strokeWidth="2.2"
+                stroke="currentColor"
+                strokeWidth="2.1"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -571,7 +575,7 @@ export default function App() {
             className={`nav-pill ${route.view === 'roadmap' || route.view === 'lesson' ? 'active' : ''}`}
             onClick={() => navigate({ view: 'roadmap' })}
           >
-            <BookOpen size={16} weight={route.view === 'roadmap' || route.view === 'lesson' ? 'fill' : 'duotone'} /> Learn
+            <BookOpen size={15} strokeWidth={1.65} /> Learn
           </button>
           <button
             type="button"
@@ -583,14 +587,14 @@ export default function App() {
               })
             }
           >
-            <Flask size={16} weight={route.view === 'labs' ? 'fill' : 'duotone'} /> Labs
+            <FlaskConical size={15} strokeWidth={1.65} /> Labs
           </button>
           <button
             type="button"
             className={`nav-pill ${route.view === 'journal' ? 'active' : ''}`}
             onClick={() => navigate({ view: 'journal' })}
           >
-            <Notebook size={16} weight={route.view === 'journal' ? 'fill' : 'duotone'} /> Journal
+            <NotebookText size={15} strokeWidth={1.65} /> Journal
             {journalBadgeCount > 0 && <span className="nav-badge">{journalBadgeCount}</span>}
           </button>
         </nav>
@@ -598,7 +602,7 @@ export default function App() {
         <div className="top-actions">
           {state.dailyStreak > 0 && (
             <span className="streak-readout" title="Daily learning streak">
-              <Flame size={15} weight="fill" color="var(--accent-orange)" />
+              <Flame size={14} strokeWidth={1.7} />
               {state.dailyStreak}d
             </span>
           )}
@@ -609,7 +613,7 @@ export default function App() {
             title="Toggle AI Agent (⌘K)"
             onClick={() => setTutorOpen((v) => !v)}
           >
-            <Sparkle size={18} weight={tutorOpen ? 'fill' : 'duotone'} />
+            <Sparkles size={16} strokeWidth={1.65} />
           </button>
           <button
             type="button"
@@ -617,7 +621,7 @@ export default function App() {
             aria-label="Settings"
             onClick={() => setSettingsOpen(true)}
           >
-            <GearSix size={18} weight="duotone" />
+            <Settings size={16} strokeWidth={1.65} />
           </button>
         </div>
       </header>
@@ -656,7 +660,7 @@ export default function App() {
                   title="Show Curriculum Sidebar (⌘\)"
                   aria-label="Show Curriculum Sidebar"
                 >
-                  <Sidebar size={17} weight="duotone" />
+                  <PanelLeft size={16} strokeWidth={1.65} />
                 </button>
               )}
 
@@ -670,21 +674,21 @@ export default function App() {
                 </button>
                 {route.view === 'lesson' && activeTier && (
                   <>
-                    <CaretRight size={11} weight="bold" className="crumb-sep" />
+                    <ChevronRight size={12} strokeWidth={1.8} className="crumb-sep" />
                     <span className="crumb-chapter">Ch. {activeTier.index + 1} · {activeTier.title}</span>
-                    <CaretRight size={11} weight="bold" className="crumb-sep" />
+                    <ChevronRight size={12} strokeWidth={1.8} className="crumb-sep" />
                     <span className="crumb-current">{plainMathTitle(activeSkill.title)}</span>
                   </>
                 )}
                 {route.view === 'labs' && (
                   <>
-                    <CaretRight size={11} weight="bold" className="crumb-sep" />
+                    <ChevronRight size={12} strokeWidth={1.8} className="crumb-sep" />
                     <span className="crumb-current">Interactive Labs</span>
                   </>
                 )}
                 {route.view === 'journal' && (
                   <>
-                    <CaretRight size={11} weight="bold" className="crumb-sep" />
+                    <ChevronRight size={12} strokeWidth={1.8} className="crumb-sep" />
                     <span className="crumb-current">Journal & Review</span>
                   </>
                 )}
@@ -702,7 +706,7 @@ export default function App() {
                     aria-label="Previous lesson"
                     onClick={() => prevSkill && openSkill(prevSkill.id)}
                   >
-                    <CaretLeft size={15} weight="bold" />
+                    <ChevronLeft size={15} strokeWidth={1.8} />
                   </button>
                   <button
                     type="button"
@@ -712,7 +716,7 @@ export default function App() {
                     aria-label="Next lesson"
                     onClick={() => nextSkill && openSkill(nextSkill.id)}
                   >
-                    <CaretRight size={15} weight="bold" />
+                    <ChevronRight size={15} strokeWidth={1.8} />
                   </button>
                 </div>
               )}
@@ -726,7 +730,7 @@ export default function App() {
                 }}
                 title="Quick Jump & Command Palette (⌘P)"
               >
-                <MagnifyingGlass size={13} weight="bold" />
+                <Search size={13} strokeWidth={1.8} />
                 <span>Jump</span>
                 <span className="toolbar-kbd">⌘P</span>
               </button>
@@ -741,7 +745,7 @@ export default function App() {
                   setPaletteOpen(true);
                 }}
               >
-                <FunctionIcon size={16} weight="bold" />
+                <Sigma size={15} strokeWidth={1.75} />
               </button>
 
               <button
@@ -750,7 +754,7 @@ export default function App() {
                 onClick={() => setTutorOpen((v) => !v)}
                 title="Toggle Lumina Agent Inspector (⌘K)"
               >
-                <Sparkle size={14} weight={tutorOpen ? 'fill' : 'duotone'} />
+                <Sparkles size={14} strokeWidth={1.7} />
                 <span>Lumina Agent</span>
                 <span className="toolbar-kbd">⌘K</span>
               </button>
@@ -763,7 +767,7 @@ export default function App() {
                   title="Settings"
                   onClick={() => setSettingsOpen(true)}
                 >
-                  <GearSix size={16} weight="duotone" />
+                  <Settings size={15} strokeWidth={1.65} />
                 </button>
               )}
             </div>
@@ -878,10 +882,7 @@ export default function App() {
           className={`mobile-nav-btn ${route.view === 'roadmap' || route.view === 'lesson' ? 'active' : ''}`}
           onClick={() => navigate({ view: 'roadmap' })}
         >
-          <BookOpen
-            size={20}
-            weight={route.view === 'roadmap' || route.view === 'lesson' ? 'fill' : 'duotone'}
-          />
+          <BookOpen size={19} strokeWidth={1.65} />
           <span>Learn</span>
         </button>
         <button
@@ -894,7 +895,7 @@ export default function App() {
             })
           }
         >
-          <Flask size={20} weight={route.view === 'labs' ? 'fill' : 'duotone'} />
+          <FlaskConical size={19} strokeWidth={1.65} />
           <span>Labs</span>
         </button>
         <button
@@ -902,7 +903,7 @@ export default function App() {
           className={`mobile-nav-btn ${route.view === 'journal' ? 'active' : ''}`}
           onClick={() => navigate({ view: 'journal' })}
         >
-          <Notebook size={20} weight={route.view === 'journal' ? 'fill' : 'duotone'} />
+          <NotebookText size={19} strokeWidth={1.65} />
           <span>Journal</span>
         </button>
       </nav>

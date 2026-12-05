@@ -1,0 +1,163 @@
+/*
+ * Film-grain textured surface layer — ported directly from LetAgents'
+ * `app-texture.css` architecture.
+ *
+ * Pure obsidian black in dark mode, crisp white in light mode. The grain tile
+ * (`--app-grain`, 160x160 canvas PNG at 4.5% baked alpha) is always painted as
+ * a background-image underneath content — never an overlay on top of text — so
+ * typography stays razor-sharp and scrolling remains 120fps.
+ */
+
+.app-shell[data-app-texture] {
+  --bg-canvas:            light-dark(#ffffff, #000000);
+  --bg-surface:           light-dark(#f6f6f7, #0b0b0c);
+  --bg-surface-secondary: light-dark(#ececef, #131315);
+  --chrome-bg:            light-dark(rgba(255, 255, 255, 0.84), rgba(0, 0, 0, 0.82));
+  --separator:            light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.07));
+  --border-card:          light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.075));
+  --border-control:       light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.13));
+  background: var(--bg-canvas);
+}
+
+:root[data-texture~='background'] .app-shell[data-app-texture] {
+  background:
+    radial-gradient(
+      120% 90% at 55% 42%,
+      transparent 60%,
+      light-dark(rgba(0, 0, 0, 0.045), rgba(0, 0, 0, 0.52))
+    ),
+    var(--app-grain, none),
+    var(--bg-canvas);
+}
+
+html:has(.app-shell[data-app-texture]),
+html:has(.app-shell[data-app-texture]) body {
+  background: light-dark(#ffffff, #000000);
+}
+
+/*
+ * Large structural panes become see-through so the shell's continuous film
+ * grain and soft radial vignette show seamlessly across the whole window.
+ */
+.app-shell[data-app-texture] :is(
+  .desktop-sidebar,
+  .desktop-center-col,
+  .workspace-main-scroll,
+  .tutor-pane,
+  .desktop-toolbar
+) {
+  background: transparent;
+}
+
+.app-shell[data-app-texture] .desktop-toolbar {
+  backdrop-filter: blur(16px) saturate(1.2);
+}
+
+/*
+ * Every other surface: `surface-texture.postcss.ts` adds
+ * `background-image: var(--grain-<group>, none)` to every rule that paints a
+ * surface token. Enabling a group on `<html data-texture="...">` lights up the
+ * tile automatically everywhere.
+ */
+:root[data-texture~='background'] { --grain-background: var(--app-grain); }
+:root[data-texture~='cards']      { --grain-cards: var(--app-grain); }
+:root[data-texture~='menus']      { --grain-menus: var(--app-grain); }
+:root[data-texture~='bubbles']    { --grain-bubbles: var(--app-grain); }
+
+/* Settings → Surface Texture switches */
+.texture-toggle-all-btn {
+  border: 1px solid var(--border-control);
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.texture-toggle-all-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.texture-surface-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-card);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg-surface-secondary);
+}
+
+.texture-surface-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--separator);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.texture-surface-row:last-child {
+  border-bottom: 0;
+}
+
+.texture-surface-row:hover {
+  background: var(--bg-hover);
+}
+
+.texture-surface-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.texture-surface-label {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-primary);
+}
+
+.texture-surface-note {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+.texture-switch {
+  flex-shrink: 0;
+  width: 30px;
+  height: 17px;
+  border-radius: 999px;
+  background: var(--border-control);
+  position: relative;
+  transition: background-color 160ms var(--ease-out);
+}
+
+.texture-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 160ms var(--ease-spring);
+}
+
+.texture-switch.on {
+  background: var(--accent-primary);
+}
+
+.texture-switch.on::after {
+  transform: translateX(13px);
+}
