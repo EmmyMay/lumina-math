@@ -66,13 +66,95 @@ export interface QuestionChoice {
   latex?: string;
 }
 
+export type QuestionKind =
+  | 'number'
+  | 'choice'
+  | 'fraction'
+  | 'plot-number-line'
+  | 'shade-grid'
+  | 'plot-point';
+
+export type QuestionVisual =
+  | {
+      type: 'number-line';
+      min: number;
+      max: number;
+      start?: number;
+      jump?: number;
+      highlight?: number;
+      label?: string;
+    }
+  | {
+      type: 'fraction-grid';
+      rows: number;
+      cols: number;
+      shaded?: number;
+      secondaryShaded?: number;
+      label?: string;
+    }
+  | {
+      type: 'balance-scale';
+      leftX: number;
+      leftUnits: number;
+      rightX: number;
+      rightUnits: number;
+      label?: string;
+    }
+  | {
+      type: 'coordinate-graph';
+      min: number;
+      max: number;
+      lines?: { m: number; b: number; color?: string; label?: string }[];
+      parabola?: { a: number; b: number; c: number; color?: string };
+      expCurve?: { base: number; scale?: number; color?: string };
+      points?: { x: number; y: number; label?: string; color?: string }[];
+      riseRun?: { x1: number; y1: number; x2: number; y2: number };
+      shadeArea?: { fn: 'line' | 'parabola'; m?: number; b?: number; a?: number; from: number; to: number };
+      caption?: string;
+    }
+  | {
+      type: 'right-triangle';
+      aLabel: string;
+      bLabel: string;
+      cLabel: string;
+      angleLabel?: string;
+      aRatio?: number;
+      bRatio?: number;
+    }
+  | {
+      type: 'unit-circle';
+      angleDeg: number;
+      highlight?: 'sin' | 'cos' | 'both' | 'radian';
+    }
+  | {
+      type: 'vector-grid';
+      vectors: { x: number; y: number; label: string; color: string }[];
+      showParallelogram?: boolean;
+    }
+  | {
+      type: 'bell-curve';
+      mean: number;
+      std: number;
+      shadeFromZ: number;
+      shadeToZ: number;
+      caption?: string;
+    }
+  | {
+      type: 'bayes-area';
+      baseRate: number;
+      sensitivity: number;
+      falsePositiveRate: number;
+      caption?: string;
+    };
+
 export interface Question {
   id: string;
   skillId: string;
   tier: QuestionTier;
   prompt: string;
   promptLatex?: string;
-  kind: 'number' | 'choice' | 'fraction';
+  visual?: QuestionVisual;
+  kind: QuestionKind;
   placeholder?: string;
   choices?: QuestionChoice[];
   correctAnswer: string;

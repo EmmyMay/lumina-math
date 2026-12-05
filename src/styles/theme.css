@@ -2219,6 +2219,204 @@ dialog::backdrop {
   cursor: pointer;
 }
 
+/* ============================================================================
+   Practice Visual Diagrams, Interactive Plot/Shade & Worked Example Panel
+   ============================================================================ */
+.example-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--separator);
+  background: var(--bg-surface-secondary);
+  color: var(--accent-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
+}
+
+.example-toggle-btn.active {
+  background: var(--accent-primary);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.worked-example-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--bg-surface-secondary);
+  border: 1px solid var(--separator);
+}
+
+.worked-example-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.worked-example-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.worked-example-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.worked-example-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-tertiary);
+}
+
+.worked-example-key-idea {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--separator);
+}
+
+.worked-example-answer {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 7px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-green-soft);
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.worked-example-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid var(--separator);
+}
+
+.q-visual-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: light-dark(#f2f4f8, #12141a);
+  border: 1px solid var(--separator);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.q-visual-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.q-visual-badge {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.q-visual-readout {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-primary);
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  border: 1px solid var(--separator);
+}
+
+.q-visual-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 9px;
+  background: #0b0d13;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.q-visual-svg--square {
+  max-width: 290px;
+  margin-inline: auto;
+}
+
+.q-visual-svg.clickable,
+.q-tick-hit {
+  cursor: pointer;
+}
+
+.q-fraction-grid {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin-inline: auto;
+  padding: 10px;
+  border-radius: 9px;
+  background: #0b0d13;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.q-grid-tile {
+  aspect-ratio: 1.25 / 1;
+  min-height: 36px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(148, 163, 184, 0.34);
+  background: rgba(30, 41, 59, 0.55);
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    transform var(--duration-press) ease-out;
+}
+
+.q-grid-tile.clickable {
+  cursor: pointer;
+}
+
+.q-grid-tile.clickable:active {
+  transform: scale(0.95);
+}
+
+.q-grid-tile.shaded {
+  background: rgba(56, 189, 248, 0.42);
+  border-color: #38bdf8;
+}
+
+.q-grid-tile.overlap {
+  background: rgba(52, 211, 153, 0.62);
+  border-color: #34d399;
+}
+
+.interactive-submit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 @media (hover: none), (pointer: coarse) {
   .kbd-hint {
     display: none;

@@ -75,10 +75,23 @@ function parseSimpleTerm(term: string): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
+import type { QuestionKind } from '../types/math';
+
+export function parsePointPair(raw: string): [number, number] | null {
+  const m = raw
+    .trim()
+    .replace(/−/g, '-')
+    .match(/^\(?\s*([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)\s*\)?$/);
+  if (!m) return null;
+  const x = Number(m[1]);
+  const y = Number(m[2]);
+  return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null;
+}
+
 export function checkAnswer(
   userInput: string,
   correctAnswer: string,
-  kind: 'number' | 'choice' | 'fraction',
+  kind: QuestionKind,
   tolerance = 0.015
 ): boolean {
   const normUser = userInput.trim().toLowerCase().replace(/\s+/g, '');
@@ -89,6 +102,13 @@ export function checkAnswer(
 
   if (kind === 'choice') {
     return normUser === normCorrect;
+  }
+
+  if (kind === 'plot-point') {
+    const uPt = parsePointPair(userInput);
+    const cPt = parsePointPair(correctAnswer);
+    if (!uPt || !cPt) return false;
+    return Math.abs(uPt[0] - cPt[0]) <= 0.01 && Math.abs(uPt[1] - cPt[1]) <= 0.01;
   }
 
   const parsedUser = parseMathAnswer(userInput);

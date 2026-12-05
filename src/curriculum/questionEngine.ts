@@ -1,5 +1,6 @@
 import type { Question, QuestionChoice, QuestionTier, TierId } from '../types/math';
 import { formatFraction, gcd } from '../utils/mathEval';
+import { generateRichQuestion } from './richQuestionBank';
 
 // ---------------------------------------------------------------------------
 // Helpers for clean parametric math generation
@@ -3121,6 +3122,18 @@ const GENERATORS: Record<string, SkillGenerator> = {
 };
 
 export function generateQuestion(skillId: string, tier: QuestionTier): Question {
+  // Blend 65% rich visual/interactive/word-problem variants with 35% procedural fluency
+  if (Math.random() < 0.65) {
+    const rich = generateRichQuestion(skillId, tier, true);
+    if (rich) return rich;
+  }
+  const generator = GENERATORS[skillId] ?? genT0Negatives;
+  return generator(tier);
+}
+
+export function generateWorkedExample(skillId: string, tier: QuestionTier): Question {
+  const rich = generateRichQuestion(skillId, tier, false);
+  if (rich) return rich;
   const generator = GENERATORS[skillId] ?? genT0Negatives;
   return generator(tier);
 }

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Question, QuestionTier, TierId } from '../types/math';
 import { checkAnswer, formatFraction, gcd, parseMathAnswer } from '../utils/mathEval';
 import { ALL_SKILLS, getSkillById, getTierById, ROADMAP } from './roadmap';
-import { generateQuestion, PLACEMENT_QUESTIONS } from './questionEngine';
+import { generateQuestion, generateWorkedExample, PLACEMENT_QUESTIONS } from './questionEngine';
+import { generateRichQuestion } from './richQuestionBank';
 
 function assertBalancedLatex(text: string) {
   const dollarCount = (text.match(/\$/g) ?? []).length;
@@ -190,6 +191,31 @@ describe('mathEval helpers (parseMathAnswer, checkAnswer, gcd, formatFraction)',
     expect(checkAnswer('rot90', 'rot90', 'choice')).toBe(true);
     expect(checkAnswer('ROT90', 'rot90', 'choice')).toBe(true);
     expect(checkAnswer('shearX', 'rot90', 'choice')).toBe(false);
+
+    // Interactive question types: plot-number-line, shade-grid, plot-point
+    expect(checkAnswer('-3', '-3', 'plot-number-line')).toBe(true);
+    expect(checkAnswer('6/8', '3/4', 'shade-grid')).toBe(true);
+    expect(checkAnswer('(2, -3)', '(2,-3)', 'plot-point')).toBe(true);
+    expect(checkAnswer('2, -3', '(2, -3)', 'plot-point')).toBe(true);
+    expect(checkAnswer('(2, 3)', '(2, -3)', 'plot-point')).toBe(false);
+  });
+
+  it('generates valid rich visual questions and worked examples across all 32 skills', () => {
+    const tiers: QuestionTier[] = [1, 2, 3];
+    for (const skill of ALL_SKILLS) {
+      for (const tier of tiers) {
+        const rich = generateRichQuestion(skill.id, tier, true);
+        expect(rich).not.toBeNull();
+        expect(rich!.visual).toBeDefined();
+        assertValidQuestion(rich!, skill.id);
+
+        const ex = generateWorkedExample(skill.id, tier);
+        expect(ex.kind).not.toBe('plot-number-line');
+        expect(ex.kind).not.toBe('shade-grid');
+        expect(ex.kind).not.toBe('plot-point');
+        assertValidQuestion(ex, skill.id);
+      }
+    }
   });
 
   it('computes gcd and reduces fractions cleanly', () => {
