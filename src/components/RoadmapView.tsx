@@ -1,9 +1,12 @@
-import { useState } from 'react';
 import {
   ArrowRight,
   CaretRight,
+  CheckCircle,
+  ClockCountdown,
   Compass,
+  Flame,
   Flask,
+  Target,
 } from '@phosphor-icons/react';
 import type { LabId, SkillProgress, TierDefinition, UserProgressState } from '../types/math';
 import { ALL_SKILLS, ROADMAP } from '../curriculum/roadmap';
@@ -35,6 +38,7 @@ export function RoadmapView({
   const masteredCount = ALL_SKILLS.filter(
     (s) => getSkillProgress(s.id).smartScore >= 80
   ).length;
+  const unresolvedMistakes = progressState.mistakes.filter((m) => !m.resolved).length;
 
   const recommendedTier =
     ROADMAP.find((t) => t.id === progressState.recommendedTierId) ?? ROADMAP[0];
@@ -47,36 +51,70 @@ export function RoadmapView({
   const nextSkillTier =
     ROADMAP.find((t) => t.id === nextSkill.tierId) ?? ROADMAP[0];
 
-  const [openChapterId, setOpenChapterId] = useState<string>(nextSkillTier.id);
-
   const getTierMastered = (tier: TierDefinition) =>
     tier.skills.filter((s) => getSkillProgress(s.id).smartScore >= 80).length;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-      {/* Compact Above-the-Fold Up Next Focus Card with Living Shader Preview */}
-      <section className="surface-card focus-card" aria-label="Up next">
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-            flexWrap: 'wrap',
-            marginBottom: '14px',
-          }}
+    <div className="desktop-dashboard">
+      {/* Compact macOS Desktop Telemetry Strip */}
+      <section className="kpi-strip" aria-label="Learning statistics">
+        <div className="kpi-tile">
+          <span className="kpi-icon kpi-icon--green">
+            <CheckCircle size={15} weight="duotone" />
+          </span>
+          <div className="kpi-meta">
+            <span className="kpi-value tabular">{masteredCount} / {totalSkills}</span>
+            <span className="kpi-label">Skills Mastered</span>
+          </div>
+        </div>
+
+        <div className="kpi-tile">
+          <span className="kpi-icon kpi-icon--orange">
+            <Flame size={15} weight="fill" />
+          </span>
+          <div className="kpi-meta">
+            <span className="kpi-value tabular">{progressState.dailyStreak}d</span>
+            <span className="kpi-label">Daily Streak</span>
+          </div>
+        </div>
+
+        <div className="kpi-tile">
+          <span className="kpi-icon kpi-icon--blue">
+            <Target size={15} weight="duotone" />
+          </span>
+          <div className="kpi-meta">
+            <span className="kpi-value tabular">{progressState.totalAnswered}</span>
+            <span className="kpi-label">Problems Solved</span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="kpi-tile kpi-tile--interactive"
+          onClick={onOpenJournal}
         >
+          <span className="kpi-icon kpi-icon--purple">
+            <ClockCountdown size={15} weight="duotone" />
+          </span>
+          <div className="kpi-meta">
+            <span className="kpi-value tabular">{dueReviewCount + unresolvedMistakes}</span>
+            <span className="kpi-label">Due for Review</span>
+          </div>
+          <CaretRight size={14} weight="bold" className="kpi-caret" />
+        </button>
+      </section>
+
+      {/* Up Next Focus Banner with Living Shader Preview */}
+      <section className="surface-card focus-card" aria-label="Up next">
+        <div className="focus-header-row">
           <div className="focus-eyebrow">
             <ChapterIcon tierId={nextSkillTier.id} size="sm" />
             <span>
               Chapter {nextSkillTier.index + 1} · Lesson {nextSkillNumber} of {totalSkills}
             </span>
           </div>
-          <span
-            className="type-footnote tabular"
-            style={{ color: 'var(--text-tertiary)' }}
-          >
-            {masteredCount} of {totalSkills} mastered
+          <span className="type-footnote tabular" style={{ color: 'var(--text-tertiary)' }}>
+            {Math.round((masteredCount / Math.max(1, totalSkills)) * 100)}% complete
           </span>
         </div>
 
@@ -90,22 +128,14 @@ export function RoadmapView({
               style={{
                 margin: 0,
                 fontSize: '15px',
-                lineHeight: 1.52,
+                lineHeight: 1.54,
                 color: 'var(--text-secondary)',
               }}
             >
               <MathText text={nextSkill.shortDesc} />
             </p>
 
-            <div
-              style={{
-                marginTop: '20px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '14px',
-                flexWrap: 'wrap',
-              }}
-            >
+            <div className="focus-cta-row">
               <button
                 type="button"
                 className="btn-primary"
@@ -115,15 +145,14 @@ export function RoadmapView({
                 <ArrowRight size={16} weight="bold" />
               </button>
 
-              {dueReviewCount > 0 && (
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={onOpenJournal}
-                >
-                  {dueReviewCount} due for review
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => onOpenLab(nextSkillTier.labId)}
+              >
+                <Flask size={15} weight="duotone" />
+                Open {nextSkillTier.labTitle}
+              </button>
 
               <button
                 type="button"
@@ -142,26 +171,22 @@ export function RoadmapView({
         </div>
       </section>
 
-      {/* Apple Inset Grouped Chapters */}
-      <section aria-label="The Path">
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'baseline',
-            justifyContent: 'space-between',
-            padding: '0 4px',
-            marginBottom: '12px',
-          }}
-        >
-          <h2 className="type-title-2">The Path</h2>
+      {/* Desktop Multi-Column Chapter Grid — Uses Full Desktop Width Intelligently */}
+      <section aria-label="Curriculum Chapters">
+        <div className="section-head-row">
+          <div>
+            <h2 className="type-title-2" style={{ margin: 0 }}>Curriculum</h2>
+            <p className="type-footnote" style={{ margin: '3px 0 0', color: 'var(--text-secondary)' }}>
+              Zero-to-Hero path across {ROADMAP.length} chapters and {totalSkills} interactive lessons
+            </p>
+          </div>
           <span className="type-footnote tabular" style={{ color: 'var(--text-tertiary)' }}>
-            {ROADMAP.length} chapters · {totalSkills} lessons
+            {masteredCount} of {totalSkills} mastered
           </span>
         </div>
 
-        <div className="chapter-group">
+        <div className="chapter-bento-grid">
           {ROADMAP.map((tier) => {
-            const isOpen = openChapterId === tier.id;
             const doneCount = getTierMastered(tier);
             const pct = Math.round(
               tier.skills.reduce(
@@ -169,121 +194,85 @@ export function RoadmapView({
                 0
               ) / Math.max(1, tier.skills.length)
             );
+            const isCurrent = tier.id === nextSkillTier.id;
 
             return (
-              <div
+              <article
                 key={tier.id}
-                className={`chapter-item ${isOpen ? 'open' : ''}`}
+                className={`chapter-bento-card ${isCurrent ? 'is-current' : ''}`}
               >
-                <button
-                  type="button"
-                  className="chapter-trigger"
-                  aria-expanded={isOpen}
-                  onClick={() => setOpenChapterId(isOpen ? '' : tier.id)}
-                >
+                <div className="chapter-bento-head">
                   <ChapterIcon tierId={tier.id} size="md" />
-
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <span className="chapter-title">
-                      <MathText text={tier.title} />
-                    </span>
-                    <span className="chapter-sub">
-                      <MathText text={tier.tagline} />
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                    <span
-                      className="type-footnote tabular"
-                      style={{ color: 'var(--text-tertiary)' }}
-                    >
-                      {doneCount}/{tier.skills.length}
-                    </span>
-                    <CaretRight
-                      size={15}
-                      weight="bold"
-                      className="chapter-chevron"
-                    />
-                  </div>
-                </button>
-
-                <div className="chapter-collapse" aria-hidden={!isOpen}>
-                  <div className="chapter-collapse-inner">
-                    <div className="chapter-body">
-                      {pct > 0 && (
-                        <div
-                          className="chapter-progress-hairline"
-                          style={{
-                            transform: `scaleX(${Math.max(0.02, Math.min(1, pct / 100))})`,
-                            background: `var(--${tier.id}-color)`,
-                          }}
-                        />
-                      )}
-
-                      <div className="inset-list">
-                        {tier.skills.map((skill) => {
-                          const sp = getSkillProgress(skill.id);
-                          return (
-                            <button
-                              key={skill.id}
-                              type="button"
-                              tabIndex={isOpen ? 0 : -1}
-                              className="skill-row"
-                              onClick={() => onSelectSkill(skill.id)}
-                            >
-                              <SkillStatusIcon smartScore={sp.smartScore} />
-
-                              <div style={{ minWidth: 0, flex: 1 }}>
-                                <span className="skill-row-title">
-                                  <MathText text={skill.title} />
-                                </span>
-                                <span className="skill-row-desc">
-                                  <MathText text={skill.shortDesc} />
-                                </span>
-                              </div>
-
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                                {sp.smartScore > 0 && (
-                                  <span
-                                    className="type-footnote tabular"
-                                    style={{
-                                      color:
-                                        sp.smartScore >= 80
-                                          ? 'var(--accent-green)'
-                                          : 'var(--text-secondary)',
-                                    }}
-                                  >
-                                    {sp.smartScore}%
-                                  </span>
-                                )}
-                                <CaretRight
-                                  size={14}
-                                  weight="bold"
-                                  color="var(--text-tertiary)"
-                                  className="skill-row-caret"
-                                />
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div className="chapter-lab-footer">
-                        <button
-                          type="button"
-                          tabIndex={isOpen ? 0 : -1}
-                          className="btn-link"
-                          onClick={() => onOpenLab(tier.labId)}
-                        >
-                          <Flask size={15} weight="duotone" />
-                          Open {tier.labTitle}
-                          <CaretRight size={13} weight="bold" />
-                        </button>
-                      </div>
+                    <div className="chapter-bento-title-row">
+                      <span className="chapter-bento-num">Ch. {tier.index + 1}</span>
+                      <span className="chapter-bento-count tabular">
+                        {doneCount}/{tier.skills.length}
+                      </span>
                     </div>
+                    <h3 className="chapter-bento-title">
+                      <MathText text={tier.title} />
+                    </h3>
+                    <p className="chapter-bento-tagline">
+                      <MathText text={tier.tagline} />
+                    </p>
                   </div>
                 </div>
-              </div>
+
+                {/* Subtle hairline chapter mastery bar */}
+                <div className="chapter-bento-progress">
+                  <div
+                    className="chapter-bento-progress-fill"
+                    style={{
+                      width: `${Math.max(pct, 0)}%`,
+                      background: `var(--${tier.id}-color)`,
+                    }}
+                  />
+                </div>
+
+                {/* Direct clickable lessons — no hidden accordion walls */}
+                <div className="chapter-bento-skills">
+                  {tier.skills.map((skill) => {
+                    const sp = getSkillProgress(skill.id);
+                    const isNext = skill.id === nextSkill.id;
+                    return (
+                      <button
+                        key={skill.id}
+                        type="button"
+                        className={`bento-skill-row ${isNext ? 'is-next' : ''}`}
+                        onClick={() => onSelectSkill(skill.id)}
+                      >
+                        <SkillStatusIcon smartScore={sp.smartScore} />
+                        <span className="bento-skill-title">
+                          <MathText text={skill.title} />
+                        </span>
+                        <span className="bento-skill-right">
+                          {sp.smartScore > 0 && (
+                            <span
+                              className={`bento-skill-score tabular ${sp.smartScore >= 80 ? 'mastered' : ''}`}
+                            >
+                              {sp.smartScore}%
+                            </span>
+                          )}
+                          <CaretRight size={12} weight="bold" className="bento-skill-caret" />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="chapter-bento-footer">
+                  <button
+                    type="button"
+                    className="bento-lab-btn"
+                    onClick={() => onOpenLab(tier.labId)}
+                  >
+                    <Flask size={13} weight="duotone" />
+                    <span>{tier.labTitle}</span>
+                    <CaretRight size={11} weight="bold" />
+                  </button>
+                </div>
+              </article>
             );
           })}
         </div>

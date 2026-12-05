@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  CaretLeft,
+  CaretRight,
   Flame,
   Flask,
   GearSix,
   Notebook,
-  SidebarSimple,
+  Sidebar,
+  Sparkle,
 } from '@phosphor-icons/react';
 import type { LabId } from './types/math';
 import { ALL_SKILLS, getSkillById, getTierById } from './curriculum/roadmap';
 import { useProgressStore } from './store/useProgressStore';
+import { loadLocalJson, savePersistedJson } from './store/desktopStorage';
 import { buildPath, parseRoute, type AppRoute, type LessonStep } from './utils/router';
+import { DesktopSidebar } from './components/DesktopSidebar';
 import { RoadmapView } from './components/RoadmapView';
 import { LessonStudio } from './components/LessonStudio';
 import { SandboxGalleryView } from './components/SandboxGalleryView';
@@ -26,6 +31,14 @@ import type {
   ScreenSnapshot,
   TutorHighlightSpec,
 } from './utils/tutorProtocol';
+
+const WORKSPACE_PREFS_KEY = 'lumina-workspace-prefs-v1';
+
+interface WorkspacePrefs {
+  sidebarOpen: boolean;
+  tutorOpen: boolean;
+  lastPath?: string;
+}
 
 export default function App() {
   const {
@@ -43,15 +56,31 @@ export default function App() {
     dueReviewSkillIds,
   } = useProgressStore();
 
-  const [route, setRoute] = useState<AppRoute>(() =>
-    parseRoute(window.location.pathname)
+  const initialPrefs = useMemo(
+    () =>
+      loadLocalJson<WorkspacePrefs>(WORKSPACE_PREFS_KEY, {
+        sidebarOpen: typeof window !== 'undefined' ? window.innerWidth >= 1080 : true,
+        tutorOpen:
+          typeof window !== 'undefined' && (isElectronDesktop() || window.innerWidth >= 1320),
+      }),
+    []
   );
+
+  const [route, setRoute] = useState<AppRoute>(() => {
+    const urlPath = window.location.pathname;
+    if (urlPath && urlPath !== '/' && urlPath !== '/index.html') {
+      return parseRoute(urlPath);
+    }
+    if (isElectronDesktop() && initialPrefs.lastPath) {
+      return parseRoute(initialPrefs.lastPath);
+    }
+    return parseRoute(urlPath);
+  });
   const [lessonDir, setLessonDir] = useState<'enter' | 'next' | 'prev'>('enter');
   const [placementOpen, setPlacementOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [tutorOpen, setTutorOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' && (isElectronDesktop() || window.innerWidth >= 1240)
-  );
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(initialPrefs.sidebarOpen);
+  const [tutorOpen, setTutorOpen] = useState<boolean>(initialPrefs.tutorOpen);
   const [tutorExpanded, setTutorExpanded] = useState(false);
   const [pointMode, setPointMode] = useState(false);
   const [pinnedContext, setPinnedContext] = useState<PinnedContext | null>(null);
@@ -59,6 +88,17 @@ export default function App() {
   const [practiceStatus, setPracticeStatus] = useState<'idle' | 'correct' | 'incorrect' | null>(null);
   const practiceSnapRef = useRef<ActivePracticeSnapshot | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Persist workspace pane layout + last visited path for instant desktop resume
+  useEffect(() => {
+    savePersistedJson<WorkspacePrefs>(WORKSPACE_PREFS_KEY, {
+      sidebarOpen,
+      tutorOpen,
+      lastPath: buildPath(route),
+    });
+  }, [sidebarOpen, tutorOpen, route]);
+
+  const handleToggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
 
   const handlePracticeContextChange = useCallback((snap: ActivePracticeSnapshot | null) => {
     practiceSnapRef.current = snap;
@@ -183,6 +223,31 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, [scrollMainToTop]);
 
+  // Global macOS desktop keyboard shortcuts (Cmd+\ sidebar, Cmd+1/2/3 views)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      if (e.key === '\\') {
+        e.preventDefault();
+        setSidebarOpen((v) => !v);
+      } else if (e.key === '1') {
+        e.preventDefault();
+        navigate({ view: 'roadmap' });
+      } else if (e.key === '2') {
+        e.preventDefault();
+        navigate({
+          view: 'labs',
+          labId: routeRef.current.view === 'labs' ? routeRef.current.labId : 'arithmetic-studio',
+        });
+      } else if (e.key === '3') {
+        e.preventDefault();
+        navigate({ view: 'journal' });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [navigate]);
+
   // Keep browser tab & history entry titles accurate, and canonicalize fallback URLs
   useEffect(() => {
     const canonical = buildPath(route);
@@ -254,9 +319,11 @@ export default function App() {
   const mainClass =
     route.view === 'labs'
       ? 'main-content wide'
-      : route.view === 'lesson'
-        ? 'main-content lesson-shell'
-        : 'main-content';
+      : route.view === 'roadmap'
+        ? 'main-content desktop-overview'
+        : route.view === 'lesson'
+          ? 'main-content lesson-shell'
+          : 'main-content desktop-overview';
 
   const isElectronMac =
     isElectronDesktop() && window.luminaDesktop?.platform === 'darwin';
@@ -301,8 +368,11 @@ export default function App() {
   );
 
   return (
-    <div className={`app-shell ${isElectronMac ? 'is-electron-mac' : ''}`}>
-      <header className="top-bar">
+    <div
+      className={`app-shell ${isElectronMac ? 'is-electron-mac' : ''} ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${tutorOpen ? 'tutor-docked' : ''} ${tutorOpen && tutorExpanded ? 'tutor-expanded' : ''}`}
+    >
+      {/* Mobile/Tablet Top Bar (hidden on desktop >= 1080px where native 3-pane shell takes over) */}
+      <header className="top-bar mobile-top-bar">
         <button
           type="button"
           className="brand-btn"
@@ -310,15 +380,7 @@ export default function App() {
         >
           <span className="brand-mark" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <line
-                x1="3"
-                y1="12"
-                x2="21"
-                y2="12"
-                stroke="#ffffff"
-                strokeOpacity="0.32"
-                strokeWidth="1.5"
-              />
+              <line x1="3" y1="12" x2="21" y2="12" stroke="#ffffff" strokeOpacity="0.32" strokeWidth="1.5" />
               <path
                 d="M3 12c2.2-6 4.8-6 7 0s4.8 6 7 0c.7-2 1.4-3.2 2-3.8"
                 stroke="#ffffff"
@@ -342,11 +404,7 @@ export default function App() {
             className={`nav-pill ${route.view === 'roadmap' || route.view === 'lesson' ? 'active' : ''}`}
             onClick={() => navigate({ view: 'roadmap' })}
           >
-            <BookOpen
-              size={16}
-              weight={route.view === 'roadmap' || route.view === 'lesson' ? 'fill' : 'duotone'}
-            />{' '}
-            Learn
+            <BookOpen size={16} weight={route.view === 'roadmap' || route.view === 'lesson' ? 'fill' : 'duotone'} /> Learn
           </button>
           <button
             type="button"
@@ -354,7 +412,7 @@ export default function App() {
             onClick={() =>
               navigate({
                 view: 'labs',
-                labId: route.view === 'labs' ? route.labId : 'number-sense',
+                labId: route.view === 'labs' ? route.labId : 'arithmetic-studio',
               })
             }
           >
@@ -366,9 +424,7 @@ export default function App() {
             onClick={() => navigate({ view: 'journal' })}
           >
             <Notebook size={16} weight={route.view === 'journal' ? 'fill' : 'duotone'} /> Journal
-            {journalBadgeCount > 0 && (
-              <span className="nav-badge">{journalBadgeCount}</span>
-            )}
+            {journalBadgeCount > 0 && <span className="nav-badge">{journalBadgeCount}</span>}
           </button>
         </nav>
 
@@ -386,7 +442,7 @@ export default function App() {
             title="Toggle AI Agent (⌘K)"
             onClick={() => setTutorOpen((v) => !v)}
           >
-            <SidebarSimple size={18} weight={tutorOpen ? 'fill' : 'duotone'} />
+            <Sparkle size={18} weight={tutorOpen ? 'fill' : 'duotone'} />
           </button>
           <button
             type="button"
@@ -399,68 +455,188 @@ export default function App() {
         </div>
       </header>
 
-      <div className={`workspace-shell ${tutorOpen ? 'tutor-docked' : ''} ${tutorOpen && tutorExpanded ? 'tutor-expanded' : ''}`}>
-        <div ref={mainScrollRef} className="workspace-main-scroll">
-          <main className={mainClass}>
-            <div
-              key={route.view === 'lesson' ? `lesson-${activeSkill.id}` : route.view}
-              className={
-                route.view === 'lesson'
-                  ? `view-stage view-stage--lesson-${lessonDir}`
-                  : 'view-stage'
-              }
-            >
-              {route.view === 'roadmap' && (
-                <RoadmapView
-                  progressState={state}
-                  getSkillProgress={getSkillProgress}
-                  dueReviewCount={dueReviewSkillIds.length}
-                  onSelectSkill={(sid) => openSkill(sid)}
-                  onOpenLab={openLab}
-                  onOpenPlacement={() => setPlacementOpen(true)}
-                  onOpenJournal={() => navigate({ view: 'journal' })}
-                />
+      {/* Native macOS 3-Pane Desktop Split View */}
+      <div
+        className={`workspace-shell ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${tutorOpen ? 'tutor-docked' : ''} ${tutorOpen && tutorExpanded ? 'tutor-expanded' : ''}`}
+      >
+        <DesktopSidebar
+          open={sidebarOpen}
+          isElectronMac={isElectronMac}
+          route={route}
+          activeTierId={route.view === 'lesson' ? activeTier?.id : undefined}
+          activeSkillId={route.view === 'lesson' ? activeSkill.id : undefined}
+          dailyStreak={state.dailyStreak}
+          masteredCount={masteredSkillsCount}
+          journalBadgeCount={journalBadgeCount}
+          getSkillProgress={getSkillProgress}
+          onNavigate={navigate}
+          onSelectSkill={(sid) => openSkill(sid)}
+          onOpenLab={openLab}
+          onOpenPlacement={() => setPlacementOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onToggleSidebar={handleToggleSidebar}
+        />
+
+        <div className="desktop-center-col">
+          {/* Native macOS Center Window Toolbar (flush with sidebar & agent inspector) */}
+          <header className={`desktop-toolbar ${isElectronMac && !sidebarOpen ? 'needs-traffic-lights' : ''}`}>
+            <div className="toolbar-left">
+              {!sidebarOpen && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={handleToggleSidebar}
+                  title="Show Curriculum Sidebar (⌘\)"
+                  aria-label="Show Curriculum Sidebar"
+                >
+                  <Sidebar size={17} weight="duotone" />
+                </button>
               )}
 
-              {route.view === 'lesson' && activeTier && (
-                <LessonStudio
-                  tier={activeTier}
-                  skill={activeSkill}
-                  step={route.step}
-                  onChangeStep={changeLessonStep}
-                  progress={getSkillProgress(activeSkill.id)}
-                  prevSkill={prevSkill}
-                  nextSkill={nextSkill}
-                  onBack={() => navigate({ view: 'roadmap' })}
-                  onSelectSkill={(sid) => openSkill(sid)}
-                  onRecordAnswer={recordAnswer}
-                  onToggleChallenge={toggleChallenge}
-                  onSaveAhaNote={setAhaNote}
-                  onPracticeContextChange={handlePracticeContextChange}
-                  onAskTutor={askTutorWithPrompt}
-                />
+              <nav className="desktop-breadcrumb" aria-label="Breadcrumb">
+                <button
+                  type="button"
+                  className={`crumb-btn ${route.view === 'roadmap' ? 'current' : ''}`}
+                  onClick={() => navigate({ view: 'roadmap' })}
+                >
+                  Overview
+                </button>
+                {route.view === 'lesson' && activeTier && (
+                  <>
+                    <CaretRight size={11} weight="bold" className="crumb-sep" />
+                    <span className="crumb-chapter">Ch. {activeTier.index + 1} · {activeTier.title}</span>
+                    <CaretRight size={11} weight="bold" className="crumb-sep" />
+                    <span className="crumb-current">{activeSkill.title.replace(/\$/g, '')}</span>
+                  </>
+                )}
+                {route.view === 'labs' && (
+                  <>
+                    <CaretRight size={11} weight="bold" className="crumb-sep" />
+                    <span className="crumb-current">Interactive Labs</span>
+                  </>
+                )}
+                {route.view === 'journal' && (
+                  <>
+                    <CaretRight size={11} weight="bold" className="crumb-sep" />
+                    <span className="crumb-current">Journal & Review</span>
+                  </>
+                )}
+              </nav>
+            </div>
+
+            <div className="toolbar-right">
+              {route.view === 'lesson' && (
+                <div className="toolbar-stepper">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    disabled={!prevSkill}
+                    title={prevSkill ? `Previous: ${prevSkill.title.replace(/\$/g, '')}` : 'First lesson'}
+                    aria-label="Previous lesson"
+                    onClick={() => prevSkill && openSkill(prevSkill.id)}
+                  >
+                    <CaretLeft size={15} weight="bold" />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    disabled={!nextSkill}
+                    title={nextSkill ? `Next: ${nextSkill.title.replace(/\$/g, '')}` : 'Last lesson'}
+                    aria-label="Next lesson"
+                    onClick={() => nextSkill && openSkill(nextSkill.id)}
+                  >
+                    <CaretRight size={15} weight="bold" />
+                  </button>
+                </div>
               )}
 
-              {route.view === 'labs' && (
-                <SandboxGalleryView
-                  activeLabId={route.labId}
-                  onSelectLab={(labId) => navigate({ view: 'labs', labId }, { scrollTop: false })}
-                  onJumpToTierSkill={(sid) => openSkill(sid)}
-                />
-              )}
+              <button
+                type="button"
+                className={`toolbar-agent-btn ${tutorOpen ? 'active' : ''}`}
+                onClick={() => setTutorOpen((v) => !v)}
+                title="Toggle Lumina Agent Inspector (⌘K)"
+              >
+                <Sparkle size={14} weight={tutorOpen ? 'fill' : 'duotone'} />
+                <span>Lumina Agent</span>
+                <span className="toolbar-kbd">⌘K</span>
+              </button>
 
-              {route.view === 'journal' && (
-                <JournalView
-                  skillsProgress={state.skills}
-                  mistakes={state.mistakes}
-                  dueReviewSkillIds={dueReviewSkillIds}
-                  onOpenSkill={(sid) => openSkill(sid)}
-                  onResolveMistake={resolveMistake}
-                  onDeleteMistake={deleteMistake}
-                />
+              {!sidebarOpen && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Settings"
+                  title="Settings"
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  <GearSix size={16} weight="duotone" />
+                </button>
               )}
             </div>
-          </main>
+          </header>
+
+          <div ref={mainScrollRef} className="workspace-main-scroll">
+            <main className={mainClass}>
+              <div
+                key={route.view === 'lesson' ? `lesson-${activeSkill.id}` : route.view}
+                className={
+                  route.view === 'lesson'
+                    ? `view-stage view-stage--lesson-${lessonDir}`
+                    : 'view-stage'
+                }
+              >
+                {route.view === 'roadmap' && (
+                  <RoadmapView
+                    progressState={state}
+                    getSkillProgress={getSkillProgress}
+                    dueReviewCount={dueReviewSkillIds.length}
+                    onSelectSkill={(sid) => openSkill(sid)}
+                    onOpenLab={openLab}
+                    onOpenPlacement={() => setPlacementOpen(true)}
+                    onOpenJournal={() => navigate({ view: 'journal' })}
+                  />
+                )}
+
+                {route.view === 'lesson' && activeTier && (
+                  <LessonStudio
+                    tier={activeTier}
+                    skill={activeSkill}
+                    step={route.step}
+                    onChangeStep={changeLessonStep}
+                    progress={getSkillProgress(activeSkill.id)}
+                    prevSkill={prevSkill}
+                    nextSkill={nextSkill}
+                    onBack={() => navigate({ view: 'roadmap' })}
+                    onSelectSkill={(sid) => openSkill(sid)}
+                    onRecordAnswer={recordAnswer}
+                    onToggleChallenge={toggleChallenge}
+                    onSaveAhaNote={setAhaNote}
+                    onPracticeContextChange={handlePracticeContextChange}
+                    onAskTutor={askTutorWithPrompt}
+                  />
+                )}
+
+                {route.view === 'labs' && (
+                  <SandboxGalleryView
+                    activeLabId={route.labId}
+                    onSelectLab={(labId) => navigate({ view: 'labs', labId }, { scrollTop: false })}
+                    onJumpToTierSkill={(sid) => openSkill(sid)}
+                  />
+                )}
+
+                {route.view === 'journal' && (
+                  <JournalView
+                    skillsProgress={state.skills}
+                    mistakes={state.mistakes}
+                    dueReviewSkillIds={dueReviewSkillIds}
+                    onOpenSkill={(sid) => openSkill(sid)}
+                    onResolveMistake={resolveMistake}
+                    onDeleteMistake={deleteMistake}
+                  />
+                )}
+              </div>
+            </main>
+          </div>
         </div>
 
         <TutorAgent

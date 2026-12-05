@@ -8,6 +8,8 @@ export interface LuminaDesktopBridge {
   askTutor: (payload: TutorAskPayload) => Promise<void>;
   cancelTutor: (requestId: string) => Promise<boolean>;
   onTutorEvent: (listener: (event: TutorStreamEvent) => void) => () => void;
+  readStateKey: (key: string) => Promise<string | null>;
+  writeStateKey: (key: string, value: string) => Promise<void>;
 }
 
 const bridge: LuminaDesktopBridge = {
@@ -25,6 +27,8 @@ const bridge: LuminaDesktopBridge = {
       ipcRenderer.removeListener('tutor:event', wrapped);
     };
   },
+  readStateKey: (key) => ipcRenderer.invoke('state:readKey', key),
+  writeStateKey: (key, value) => ipcRenderer.invoke('state:writeKey', key, value),
 };
 
 contextBridge.exposeInMainWorld('luminaDesktop', bridge);

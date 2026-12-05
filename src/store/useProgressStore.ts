@@ -6,6 +6,7 @@ import type {
   TierId,
   UserProgressState,
 } from '../types/math';
+import { hydrateFromDesktopFile, savePersistedJson } from './desktopStorage';
 
 const STORAGE_KEY = 'lumina-math-progress-v1';
 const SRS_INTERVAL_DAYS = [1, 3, 7, 14, 30, 60];
@@ -100,12 +101,20 @@ export function useProgressStore() {
   const [state, setState] = useState<UserProgressState>(loadState);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // ignore storage quota errors
-    }
+    savePersistedJson(STORAGE_KEY, state);
   }, [state]);
+
+  useEffect(() => {
+    hydrateFromDesktopFile<Partial<UserProgressState>>(STORAGE_KEY, (parsed) => {
+      if (!parsed || typeof parsed !== 'object') return;
+      setState({
+        ...DEFAULT_STATE,
+        ...parsed,
+        skills: parsed.skills ?? {},
+        mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
+      });
+    });
+  }, []);
 
   // Gently accumulate study minutes while tab is active
   useEffect(() => {

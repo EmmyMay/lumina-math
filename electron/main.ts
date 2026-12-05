@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, protocol, net } from 'electron';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   cancelTutorRequest,
@@ -77,6 +77,30 @@ function registerStaticProtocol(): void {
   });
 }
 
+function getStateFilePath(): string {
+  return join(app.getPath('userData'), 'lumina-state.json');
+}
+
+function readStateMap(): Record<string, string> {
+  const filePath = getStateFilePath();
+  if (!existsSync(filePath)) return {};
+  try {
+    const raw = readFileSync(filePath, 'utf8');
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeStateMap(map: Record<string, string>): void {
+  const filePath = getStateFilePath();
+  mkdirSync(dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.tmp`;
+  writeFileSync(tmpPath, JSON.stringify(map, null, 2), 'utf8');
+  renameSync(tmpPath, filePath);
+}
+
 function registerIpcHandlers(): void {
   ipcMain.handle('tutor:detectSouls', () => {
     return detectSouls();
@@ -92,6 +116,17 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('tutor:cancel', (_event, requestId: string) => {
     return cancelTutorRequest(requestId);
+  });
+
+  ipcMain.handle('state:readKey', (_event, key: string) => {
+    const map = readStateMap();
+    return typeof map[key] === 'string' ? map[key] : null;
+  });
+
+  ipcMain.handle('state:writeKey', (_event, key: string, value: string) => {
+    const map = readStateMap();
+    map[key] = value;
+    writeStateMap(map);
   });
 }
 

@@ -40,6 +40,7 @@ import { AgentCanvas } from './AgentCanvas';
 import { MathFormula, MathText } from './MathText';
 import { ProviderIcon } from './ProviderIcon';
 import { QuestionVisual } from './QuestionVisual';
+import { hydrateFromDesktopFile, loadLocalJson, savePersistedJson } from '../store/desktopStorage';
 
 interface ChatMessage {
   id: string;
@@ -72,6 +73,13 @@ interface TutorAgentProps {
 }
 
 const SOUL_STORAGE_KEY = 'lumina_tutor_soul_v1';
+const TUTOR_SESSION_KEY = 'lumina_tutor_session_v1';
+
+interface PersistedTutorSession {
+  mode: TutorMode;
+  messages: ChatMessage[];
+  activeCanvas: AgentCanvasSpec | null;
+}
 
 const MODE_OPTIONS: { id: TutorMode; label: string }[] = [
   { id: 'socratic', label: 'Socratic' },
@@ -244,9 +252,21 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
 }) => {
   const [souls, setSouls] = useState<SoulInfo[]>([]);
   const [transport, setTransport] = useState<'electron' | 'dev-bridge' | 'offline'>('offline');
-  const [mode, setMode] = useState<TutorMode>('socratic');
   const [splitBoardOpen, setSplitBoardOpen] = useState(false);
-  const [activeCanvas, setActiveCanvas] = useState<AgentCanvasSpec | null>(null);
+
+  const initialSession = useMemo(
+    () =>
+      loadLocalJson<PersistedTutorSession>(TUTOR_SESSION_KEY, {
+        mode: 'socratic',
+        messages: [],
+        activeCanvas: null,
+      }),
+    []
+  );
+  const [mode, setMode] = useState<TutorMode>(initialSession.mode);
+  const [activeCanvas, setActiveCanvas] = useState<AgentCanvasSpec | null>(
+    initialSession.activeCanvas
+  );
   const [activeSoul, setActiveSoul] = useState<AgentSoulId>(() => {
     try {
       const saved = localStorage.getItem(SOUL_STORAGE_KEY);
@@ -259,11 +279,30 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
     return 'antigravity';
   });
 
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(initialSession.messages);
   const [draft, setDraft] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [statusText, setStatusText] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Hydrate persisted tutor session from Electron disk store on startup if localStorage was empty
+  useEffect(() => {
+    hydrateFromDesktopFile<PersistedTutorSession>(TUTOR_SESSION_KEY, (saved) => {
+      if (saved.mode) setMode(saved.mode);
+      if (Array.isArray(saved.messages)) setMessages(saved.messages);
+      if (saved.activeCanvas) setActiveCanvas(saved.activeCanvas);
+    });
+  }, []);
+
+  // Persist tutor session whenever streaming settles or mode/canvas changes
+  useEffect(() => {
+    if (streaming) return;
+    savePersistedJson<PersistedTutorSession>(TUTOR_SESSION_KEY, {
+      mode,
+      messages: messages.slice(-40),
+      activeCanvas,
+    });
+  }, [mode, messages, activeCanvas, streaming]);
 
   const cancelRef = useRef<(() => void) | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);

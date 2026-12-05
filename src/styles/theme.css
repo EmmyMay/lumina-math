@@ -420,7 +420,7 @@ dialog::backdrop {
   color: var(--accent-primary);
 }
 
-/* Split-Pane Desktop Workspace + Main Content */
+/* Split-Pane macOS NavigationSplitView Workspace + Main Content */
 .workspace-shell {
   width: 100%;
   flex: 1;
@@ -429,24 +429,37 @@ dialog::backdrop {
   align-items: start;
 }
 
+.desktop-sidebar,
+.desktop-toolbar {
+  display: none;
+}
+
+.desktop-center-col {
+  width: 100%;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .workspace-main-scroll {
   width: 100%;
   min-inline-size: 0;
 }
 
 @media (min-width: 1080px) {
+  .mobile-top-bar {
+    display: none;
+  }
+
+  .tutor-fab {
+    display: none;
+  }
+
   .app-shell {
     height: 100dvh;
     min-height: 0;
     overflow: hidden;
-    grid-template-rows: 52px minmax(0, 1fr);
-  }
-
-  .top-bar {
-    position: relative;
-    top: auto;
-    background: var(--bg-surface);
-    backdrop-filter: none;
+    display: block;
   }
 
   .workspace-shell {
@@ -454,15 +467,86 @@ dialog::backdrop {
     min-height: 0;
     overflow: hidden;
     align-items: stretch;
-    transition: grid-template-columns 240ms var(--ease-spring);
+    grid-template-columns: 256px minmax(0, 1fr);
+    transition: grid-template-columns 220ms var(--ease-spring);
   }
 
-  .workspace-shell.tutor-docked {
-    grid-template-columns: minmax(0, 1fr) 448px;
+  .workspace-shell.sidebar-closed {
+    grid-template-columns: 0px minmax(0, 1fr);
   }
 
-  .workspace-shell.tutor-docked.tutor-expanded {
-    grid-template-columns: minmax(0, 1fr) min(820px, 66vw);
+  .workspace-shell.sidebar-open.tutor-docked {
+    grid-template-columns: 256px minmax(0, 1fr) 444px;
+  }
+
+  .workspace-shell.sidebar-closed.tutor-docked {
+    grid-template-columns: 0px minmax(0, 1fr) 444px;
+  }
+
+  .workspace-shell.sidebar-open.tutor-docked.tutor-expanded {
+    grid-template-columns: 220px minmax(0, 1fr) min(780px, 58vw);
+  }
+
+  .workspace-shell.sidebar-closed.tutor-docked.tutor-expanded {
+    grid-template-columns: 0px minmax(0, 1fr) min(820px, 64vw);
+  }
+
+  .desktop-sidebar {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: light-dark(#ececef, #161618);
+    border-right: 1px solid var(--separator);
+    transition: opacity 160ms ease;
+  }
+
+  .desktop-sidebar.collapsed {
+    border-right: none;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .desktop-center-col {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    display: grid;
+    grid-template-rows: 52px minmax(0, 1fr);
+    background: var(--bg-canvas);
+  }
+
+  .desktop-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: 52px;
+    padding: 0 18px;
+    background: var(--bg-canvas);
+    border-bottom: 1px solid var(--separator);
+    flex-shrink: 0;
+  }
+
+  .app-shell.is-electron-mac .desktop-toolbar,
+  .app-shell.is-electron-mac .sidebar-header,
+  .app-shell.is-electron-mac .tutor-drawer-head {
+    -webkit-app-region: drag;
+  }
+
+  .app-shell.is-electron-mac .desktop-toolbar button,
+  .app-shell.is-electron-mac .desktop-toolbar button *,
+  .app-shell.is-electron-mac .desktop-toolbar nav,
+  .app-shell.is-electron-mac .sidebar-header button,
+  .app-shell.is-electron-mac .sidebar-header button *,
+  .app-shell.is-electron-mac .tutor-drawer-head button,
+  .app-shell.is-electron-mac .tutor-drawer-head button * {
+    -webkit-app-region: no-drag;
+  }
+
+  .desktop-toolbar.needs-traffic-lights {
+    padding-left: 84px;
   }
 
   .workspace-main-scroll {
@@ -474,21 +558,759 @@ dialog::backdrop {
   }
 }
 
+/* ============================================================================
+   Native macOS Left Curriculum Sidebar & Center Toolbar
+   ============================================================================ */
+.sidebar-header {
+  height: 52px;
+  padding: 0 10px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--separator);
+  flex-shrink: 0;
+}
+
+.desktop-sidebar.is-electron-mac .sidebar-header {
+  padding-left: 80px;
+}
+
+.sidebar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  padding: 4px 6px 4px 0;
+  border-radius: 7px;
+  min-inline-size: 0;
+}
+
+.brand-mark--sm {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.sidebar-brand-title {
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 8px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sidebar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 4px;
+}
+
+.sidebar-section-label {
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+  padding: 0 8px 4px;
+}
+
+.sidebar-section-head .sidebar-section-label {
+  padding: 0;
+}
+
+.sidebar-section-meta {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.sidebar-nav-item {
+  width: 100%;
+  height: 31px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    transform var(--duration-press) ease-out;
+}
+
+.sidebar-nav-item:active {
+  transform: scale(0.98);
+}
+
+.sidebar-nav-item.active {
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.sidebar-nav-text {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  opacity: 0.72;
+}
+
+.sidebar-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-primary);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 650;
+  display: inline-grid;
+  place-items: center;
+}
+
+.sidebar-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-chapter-btn {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 550;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
+}
+
+.sidebar-chapter-btn.in-path {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.sidebar-caret {
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  transition: transform 180ms var(--ease-spring);
+}
+
+.sidebar-caret.open {
+  transform: rotate(90deg);
+}
+
+.sidebar-chapter-title {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-chapter-count {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.sidebar-skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 0 4px 18px;
+}
+
+.sidebar-skill-btn {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
+}
+
+.sidebar-skill-btn.active {
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.sidebar-skill-title {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-skill-score {
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.sidebar-skill-score.mastered {
+  color: var(--accent-green);
+  font-weight: 600;
+}
+
+.sidebar-footer {
+  padding: 10px 12px;
+  border-top: 1px solid var(--separator);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.sidebar-mastery {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sidebar-mastery-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+}
+
+.sidebar-mastery-label {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.sidebar-mastery-pct {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.sidebar-mastery-track {
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-fill-tertiary);
+  overflow: hidden;
+}
+
+.sidebar-mastery-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent-primary);
+  transition: width 300ms var(--ease-out);
+}
+
+.sidebar-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sidebar-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* Native macOS Center Toolbar Controls */
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.desktop-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  overflow: hidden;
+  font-size: 13px;
+}
+
+.crumb-btn {
+  border: none;
+  background: transparent;
+  padding: 3px 6px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
+}
+
+.crumb-btn.current {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.crumb-sep {
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.crumb-chapter {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+
+.crumb-current {
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.toolbar-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--separator);
+}
+
+.toolbar-stepper .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+
+.toolbar-stepper .icon-btn:disabled {
+  opacity: 0.35;
+}
+
+.toolbar-agent-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--separator);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    transform var(--duration-press) ease-out;
+}
+
+.toolbar-agent-btn:active {
+  transform: scale(0.96);
+}
+
+.toolbar-agent-btn.active {
+  background: var(--accent-primary-soft);
+  border-color: rgba(10, 132, 255, 0.3);
+  color: var(--accent-primary);
+}
+
+.toolbar-kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-fill-tertiary);
+  color: var(--text-secondary);
+}
+
+.toolbar-agent-btn.active .toolbar-kbd {
+  background: rgba(10, 132, 255, 0.18);
+  color: var(--accent-primary);
+}
+
+/* ============================================================================
+   Desktop Dashboard Overview (Full-Width KPI Strip + Multi-Column Bento Grid)
+   ============================================================================ */
 .main-content {
   width: 100%;
-  max-width: 860px;
+  max-width: 920px;
   margin: 0 auto;
-  padding: 26px 28px 88px;
+  padding: 24px 28px 72px;
   container-type: inline-size;
   min-inline-size: 0;
 }
 
+.main-content.desktop-overview {
+  max-width: 1180px;
+}
+
 .main-content.wide {
-  max-width: 1380px;
+  max-width: 1440px;
 }
 
 .main-content.lesson-shell {
-  max-width: 960px;
+  max-width: 1020px;
+}
+
+.desktop-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@container (max-width: 680px) {
+  .kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.kpi-tile {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-card);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  min-inline-size: 0;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    transform var(--duration-press) ease-out;
+}
+
+.kpi-tile--interactive:active {
+  transform: scale(0.98);
+}
+
+.kpi-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.kpi-icon--green {
+  background: var(--accent-green-soft);
+  color: var(--accent-green);
+}
+
+.kpi-icon--orange {
+  background: var(--accent-orange-soft);
+  color: var(--accent-orange);
+}
+
+.kpi-icon--blue {
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
+}
+
+.kpi-icon--purple {
+  background: rgba(191, 90, 242, 0.16);
+  color: #bf5af2;
+}
+
+.kpi-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.kpi-value {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.kpi-label {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-caret {
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  transition: transform 160ms var(--ease-spring);
+}
+
+.focus-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.focus-cta-row {
+  margin-top: 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.section-head-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.chapter-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.chapter-bento-card {
+  border-radius: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-card);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: border-color var(--duration-fast) ease;
+}
+
+.chapter-bento-card.is-current {
+  border-color: rgba(10, 132, 255, 0.36);
+}
+
+.chapter-bento-head {
+  padding: 14px 14px 11px;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.chapter-bento-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chapter-bento-num {
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+}
+
+.chapter-bento-count {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.chapter-bento-title {
+  margin: 2px 0 2px;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.chapter-bento-tagline {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.chapter-bento-progress {
+  height: 2px;
+  background: var(--separator);
+  overflow: hidden;
+}
+
+.chapter-bento-progress-fill {
+  height: 100%;
+  transition: width 320ms var(--ease-out);
+}
+
+.chapter-bento-skills {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.bento-skill-row {
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    transform var(--duration-press) ease-out;
+}
+
+.bento-skill-row:active {
+  transform: scale(0.985);
+}
+
+.bento-skill-row.is-next {
+  background: var(--accent-primary-soft);
+}
+
+.bento-skill-title {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bento-skill-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.bento-skill-score {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.bento-skill-score.mastered {
+  color: var(--accent-green);
+  font-weight: 600;
+}
+
+.bento-skill-caret {
+  color: var(--text-tertiary);
+  transition: transform 160ms var(--ease-spring), color var(--duration-fast) ease;
+}
+
+.chapter-bento-footer {
+  padding: 8px 12px;
+  border-top: 1px solid var(--separator);
+  background: var(--bg-surface-secondary);
+}
+
+.bento-lab-btn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  color: var(--accent-primary);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  transition: opacity var(--duration-fast) ease;
+}
+
+.bento-lab-btn span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lesson-rail {
@@ -1808,6 +2630,51 @@ dialog::backdrop {
     background: var(--bg-active);
     color: var(--text-primary);
   }
+
+  /* Native macOS Sidebar, Toolbar & Bento Dashboard Hover Microinteractions */
+  .sidebar-nav-item:hover:not(.active),
+  .sidebar-chapter-btn:hover,
+  .sidebar-skill-btn:hover:not(.active),
+  .crumb-btn:hover:not(.current) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .toolbar-agent-btn:hover:not(.active) {
+    background: var(--bg-hover);
+    border-color: var(--border-control);
+  }
+
+  .kpi-tile--interactive:hover {
+    border-color: var(--border-control);
+    background: var(--bg-hover);
+  }
+
+  .kpi-tile--interactive:hover .kpi-caret {
+    transform: translateX(2px);
+    color: var(--text-primary);
+  }
+
+  .chapter-bento-card:hover {
+    border-color: var(--border-control);
+  }
+
+  .bento-skill-row:hover {
+    background: var(--bg-hover);
+  }
+
+  .bento-skill-row.is-next:hover {
+    background: var(--accent-primary-soft);
+  }
+
+  .bento-skill-row:hover .bento-skill-caret {
+    transform: translateX(3px);
+    color: var(--text-primary);
+  }
+
+  .bento-lab-btn:hover {
+    opacity: 0.8;
+  }
 }
 
 /* ============================================================================
@@ -2852,7 +3719,8 @@ dialog::backdrop {
 }
 
 .tutor-drawer-head {
-  padding: 11px 12px 10px 14px;
+  height: 52px;
+  padding: 0 12px 0 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;

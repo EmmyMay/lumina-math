@@ -35,6 +35,8 @@ interface LuminaDesktopBridge {
   askTutor: (payload: TutorAskPayload) => Promise<void>;
   cancelTutor: (requestId: string) => Promise<boolean>;
   onTutorEvent: (listener: (event: TutorStreamEvent) => void) => () => void;
+  readStateKey?: (key: string) => Promise<string | null>;
+  writeStateKey?: (key: string, value: string) => Promise<void>;
 }
 
 declare global {
