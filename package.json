@@ -53,7 +53,7 @@
     "dmg": {
       "title": "Lumina Math",
       "icon": "build/icon.icns",
-      "iconSize": 100,
+      "iconSize": 80,
       "contents": [
         {
           "x": 140,

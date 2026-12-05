@@ -57,7 +57,7 @@ function createMainWindow(): void {
     minHeight: 640,
     show: false,
     title: 'Lumina Math',
-    icon: existsSync(ICON_PATH) ? ICON_PATH : undefined,
+    icon: process.platform !== 'darwin' && existsSync(ICON_PATH) ? ICON_PATH : undefined,
     backgroundColor: '#121214',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     trafficLightPosition: process.platform === 'darwin' ? { x: 16, y: 18 } : undefined,
@@ -220,7 +220,9 @@ app.whenReady().then(() => {
   // Initialize SQLite & auto-migrate legacy JSON on startup
   getDb();
 
-  if (process.platform === 'darwin' && app.dock && existsSync(ICON_PATH)) {
+  // Only set the Dock icon dynamically in unpackaged dev mode (`npm run desktop`).
+  // Packaged `.app` bundles use macOS's native `icon.icns` so the Dock icon never renders oversized.
+  if (process.platform === 'darwin' && !app.isPackaged && app.dock && existsSync(ICON_PATH)) {
     const dockImg = nativeImage.createFromPath(ICON_PATH);
     if (!dockImg.isEmpty()) {
       app.dock.setIcon(dockImg);
