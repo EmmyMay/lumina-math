@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSoulStreamLine } from '../../electron/souls';
-import { parseTutorSegments, serializeScreenContext } from './tutorProtocol';
+import { evaluateMathExpr, parseTutorSegments, serializeScreenContext } from './tutorProtocol';
 import { ROADMAP } from '../curriculum/roadmap';
 
 describe('Multi-Soul CLI Stream Parser', () => {
@@ -72,5 +72,26 @@ describe('Tutor Protocol Segments & Screen Context', () => {
     expect(ctx).toContain('Arithmetic Foundations');
     expect(ctx).toContain('Place Value & Rounding Estimation');
     expect(ctx).toContain('4/36 skills mastered');
+  });
+
+  it('parses multi-step <<<CANVAS>>> blocks and hides partial streams', () => {
+    const reply = `Watch the parabola unfold:\n\n<<<CANVAS\n{"title":"Quadratic Vertex","xRange":[-4,6],"yRange":[-5,5],"steps":[{"caption":"Plot parabola","elements":[{"kind":"function","expr":"x^2 - 2x - 3","color":"#0a84ff"}]},{"caption":"Mark vertex","elements":[{"kind":"point","x":1,"y":-4,"label":"Vertex (1,-4)","pulse":true}]}]}\n>>>`;
+    const segs = parseTutorSegments(reply);
+    expect(segs).toHaveLength(2);
+    expect(segs[1].type).toBe('canvas');
+    if (segs[1].type === 'canvas') {
+      expect(segs[1].canvas.title).toBe('Quadratic Vertex');
+      expect(segs[1].canvas.steps).toHaveLength(2);
+    }
+
+    const partial = 'Drawing...\n<<<CANVAS\n{"title":"Halfway"';
+    expect(parseTutorSegments(partial)).toEqual([{ type: 'text', content: 'Drawing...' }]);
+  });
+
+  it('safely evaluates mathematical expressions for canvas plotting', () => {
+    expect(evaluateMathExpr('x^2 - 2x - 3', 1)).toBeCloseTo(-4, 6);
+    expect(evaluateMathExpr('2sin(pi/2) + 3', 0)).toBeCloseTo(5, 6);
+    expect(evaluateMathExpr('sqrt(x) + abs(-4)', 9)).toBeCloseTo(7, 6);
+    expect(evaluateMathExpr('1/x', 0)).toBeNaN();
   });
 });

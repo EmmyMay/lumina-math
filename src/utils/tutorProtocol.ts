@@ -47,8 +47,126 @@ export interface TutorMiniQuizSpec {
   explanation: string;
 }
 
+export type CanvasPrimitive =
+  | {
+      kind: 'function';
+      expr: string;
+      color?: string;
+      label?: string;
+      domain?: [number, number];
+      dashed?: boolean;
+      width?: number;
+    }
+  | {
+      kind: 'area';
+      expr: string;
+      from: number;
+      to: number;
+      color?: string;
+      label?: string;
+    }
+  | {
+      kind: 'point';
+      x: number;
+      y: number;
+      label?: string;
+      color?: string;
+      pulse?: boolean;
+    }
+  | {
+      kind: 'line';
+      from: [number, number];
+      to: [number, number];
+      color?: string;
+      dashed?: boolean;
+      label?: string;
+      width?: number;
+    }
+  | {
+      kind: 'vector';
+      from: [number, number];
+      to: [number, number];
+      color?: string;
+      label?: string;
+    }
+  | {
+      kind: 'circle';
+      cx: number;
+      cy: number;
+      r: number;
+      color?: string;
+      fill?: boolean;
+      label?: string;
+    }
+  | {
+      kind: 'rect';
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      color?: string;
+      fill?: boolean;
+      label?: string;
+    }
+  | {
+      kind: 'polygon';
+      points: [number, number][];
+      color?: string;
+      fill?: boolean;
+      label?: string;
+    }
+  | {
+      kind: 'arc';
+      cx: number;
+      cy: number;
+      r: number;
+      startDeg: number;
+      endDeg: number;
+      color?: string;
+      label?: string;
+    }
+  | {
+      kind: 'number-line';
+      min: number;
+      max: number;
+      y?: number;
+      marks?: { value: number; label?: string; color?: string }[];
+      jumps?: { from: number; to: number; label?: string; color?: string }[];
+    }
+  | {
+      kind: 'text';
+      x: number;
+      y: number;
+      text: string;
+      color?: string;
+      size?: 'sm' | 'md' | 'lg';
+    }
+  | {
+      kind: 'callout';
+      x: number;
+      y: number;
+      text: string;
+      color?: string;
+    };
+
+export interface AgentCanvasStep {
+  caption?: string;
+  elements: CanvasPrimitive[];
+}
+
+export interface AgentCanvasSpec {
+  title: string;
+  subtitle?: string;
+  xRange?: [number, number];
+  yRange?: [number, number];
+  showAxes?: boolean;
+  showGrid?: boolean;
+  steps: AgentCanvasStep[];
+}
+
 export type TutorSegment =
   | { type: 'text'; content: string }
+  | { type: 'canvas'; canvas: AgentCanvasSpec }
   | { type: 'visual'; visual: QuestionVisual }
   | { type: 'action'; action: TutorActionSpec }
   | { type: 'highlight'; highlight: TutorHighlightSpec }
@@ -68,12 +186,24 @@ export function buildTutorSystemPrompt(mode: TutorMode = 'socratic'): string {
     modeGuidance,
     'Math formatting: wrap inline math in single dollars like $2x + 3 = 11$ and display equations in $$...$$. Never use raw unescaped currency $ signs inside math; write "dollars" instead.',
     '',
-    'AGENT TOOLS — You can actively control the app and render interactive components using these exact blocks (do NOT wrap them in markdown code fences):',
-    '1. Draw a live interactive diagram inside your reply:',
-    '<<<VISUAL',
-    '{"type":"number-line","min":-6,"max":6,"start":-2,"jump":5,"label":"Jump +5 right"}',
+    'AGENT TOOLS — You have an interactive Math Whiteboard Canvas and live app tools. Emit these exact blocks (NEVER wrap them in markdown code fences):',
+    '1. PRIMARY VISUAL TOOL — Draw a step-by-step animated illustration on your Live Whiteboard Canvas! Use this whenever a picture, graph, geometric diagram, vector, shaded area, number line, or visual intuition will make the concept click:',
+    '<<<CANVAS',
+    '{"title":"Rounding 67 to Nearest Ten","xRange":[-1,11],"yRange":[-2,3],"showAxes":false,"showGrid":false,"steps":[{"caption":"Place 60, 65 (midpoint), and 70 on the number line","elements":[{"kind":"number-line","min":60,"max":70,"y":0,"marks":[{"value":60,"label":"60","color":"#8e8e93"},{"value":65,"label":"65","color":"#ff9f0a"},{"value":70,"label":"70","color":"#30d158"}]}]},{"caption":"67 sits past the 65 midpoint — only 3 steps from 70!","elements":[{"kind":"number-line","min":60,"max":70,"y":0,"marks":[{"value":67,"label":"67","color":"#0a84ff"}],"jumps":[{"from":67,"to":70,"label":"+3","color":"#30d158"}]}]}]}',
     '>>>',
-    'Supported visual types: number-line, fraction-grid, balance-scale, coordinate-graph, right-triangle, unit-circle, vector-grid, bell-curve, bayes-area, letter-grid.',
+    'Canvas element kinds you can combine across 1-4 steps:',
+    '  - {"kind":"function","expr":"x^2 - 2*x - 3","color":"#0a84ff","label":"f(x)","domain":[-3,5]} (supports sin, cos, tan, sqrt, abs, exp, ln, log, pi, e, ^)',
+    '  - {"kind":"area","expr":"x^2","from":0,"to":2,"color":"#30d158","label":"Area"}',
+    '  - {"kind":"point","x":1,"y":-4,"label":"Vertex (1,-4)","color":"#ff9f0a","pulse":true}',
+    '  - {"kind":"line","from":[-2,1],"to":[4,1],"color":"#bf5af2","dashed":true,"label":"Tangent"}',
+    '  - {"kind":"vector","from":[0,0],"to":[3,2],"color":"#32ade6","label":"v = (3,2)"}',
+    '  - {"kind":"circle","cx":0,"cy":0,"r":2,"color":"#ff375f","fill":false,"label":"r = 2"}',
+    '  - {"kind":"rect","x":0,"y":0,"w":4,"h":3,"color":"#2dd4bf","fill":true,"label":"4 x 3 = 12"}',
+    '  - {"kind":"polygon","points":[[0,0],[4,0],[4,3]],"color":"#30d158","fill":true,"label":"Right triangle"}',
+    '  - {"kind":"arc","cx":0,"cy":0,"r":0.8,"startDeg":0,"endDeg":53,"color":"#ff9f0a","label":"θ"}',
+    '  - {"kind":"number-line","min":0,"max":10,"y":0,"marks":[...],"jumps":[{"from":2,"to":7,"label":"+5","color":"#0a84ff"}]}',
+    '  - {"kind":"text","x":1,"y":2,"text":"Rise = 3","color":"#f5f5f7"} or {"kind":"callout","x":2,"y":3,"text":"Key turning point","color":"#ff9f0a"}',
+    'Colors: #0a84ff (blue), #30d158 (green), #ff9f0a (orange), #ff375f (pink), #bf5af2 (purple), #32ade6 (cyan), #2dd4bf (teal).',
     '',
     '2. Spotlight & pulse an element currently on the learner’s screen while explaining it:',
     '<<<HIGHLIGHT',
@@ -161,17 +291,243 @@ const VALID_HIGHLIGHTS = new Set([
   'intuition',
 ]);
 
+const VALID_CANVAS_KINDS = new Set([
+  'function',
+  'area',
+  'point',
+  'line',
+  'vector',
+  'circle',
+  'rect',
+  'polygon',
+  'arc',
+  'number-line',
+  'text',
+  'callout',
+]);
+
+function normalizeRange(val: unknown, fallback: [number, number]): [number, number] {
+  if (
+    Array.isArray(val) &&
+    val.length === 2 &&
+    typeof val[0] === 'number' &&
+    typeof val[1] === 'number' &&
+    Number.isFinite(val[0]) &&
+    Number.isFinite(val[1]) &&
+    val[1] > val[0]
+  ) {
+    return [val[0], val[1]];
+  }
+  return fallback;
+}
+
+function normalizeCanvasSpec(parsed: Record<string, unknown>): AgentCanvasSpec | null {
+  const rawSteps: unknown[] = Array.isArray(parsed.steps)
+    ? parsed.steps
+    : Array.isArray(parsed.elements)
+      ? [{ caption: typeof parsed.subtitle === 'string' ? parsed.subtitle : undefined, elements: parsed.elements }]
+      : [];
+
+  const steps: AgentCanvasStep[] = [];
+  for (const s of rawSteps) {
+    if (!s || typeof s !== 'object') continue;
+    const stepObj = s as Record<string, unknown>;
+    const rawEls = Array.isArray(stepObj.elements) ? stepObj.elements : [];
+    const elements = rawEls.filter(
+      (el): el is CanvasPrimitive =>
+        Boolean(el) &&
+        typeof el === 'object' &&
+        typeof (el as Record<string, unknown>).kind === 'string' &&
+        VALID_CANVAS_KINDS.has((el as Record<string, unknown>).kind as string)
+    );
+    if (elements.length > 0) {
+      steps.push({
+        caption: typeof stepObj.caption === 'string' ? stepObj.caption : undefined,
+        elements,
+      });
+    }
+  }
+
+  if (steps.length === 0) return null;
+
+  return {
+    title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : 'Math Whiteboard',
+    subtitle: typeof parsed.subtitle === 'string' ? parsed.subtitle : undefined,
+    xRange: normalizeRange(parsed.xRange, [-6, 6]),
+    yRange: normalizeRange(parsed.yRange, [-4, 4]),
+    showAxes: typeof parsed.showAxes === 'boolean' ? parsed.showAxes : true,
+    showGrid: typeof parsed.showGrid === 'boolean' ? parsed.showGrid : true,
+    steps,
+  };
+}
+
 /**
- * Parses tutor response text into prose segments, live QuestionVisual blocks,
- * screen highlight tool calls, interactive mini-quizzes, and navigation actions.
- * Safely hides incomplete trailing <<<... blocks while streaming.
+ * Safe recursive-descent math expression evaluator for f(x) plotting on AgentCanvas.
+ * Zero eval() / Function() — CSP-safe in Electron and browsers.
+ */
+export function evaluateMathExpr(rawExpr: string, xVal: number): number {
+  const src = rawExpr
+    .replace(/\*\*/g, '^')
+    .replace(/−/g, '-')
+    .replace(/×/g, '*')
+    .replace(/÷/g, '/')
+    .replace(/π/g, 'pi')
+    .replace(/\s+/g, '');
+
+  if (!src) return Number.NaN;
+
+  let pos = 0;
+
+  const peek = () => src[pos] ?? '';
+  const consume = () => src[pos++] ?? '';
+
+  const parseExpression = (): number => {
+    let left = parseTerm();
+    while (pos < src.length) {
+      const ch = peek();
+      if (ch === '+') {
+        consume();
+        left += parseTerm();
+      } else if (ch === '-') {
+        consume();
+        left -= parseTerm();
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+
+  const isImplicitMulStart = (ch: string) =>
+    ch === '(' || ch === 'x' || ch === 'X' || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+
+  const parseTerm = (): number => {
+    let left = parseUnary();
+    while (pos < src.length) {
+      const ch = peek();
+      if (ch === '*') {
+        consume();
+        left *= parseUnary();
+      } else if (ch === '/') {
+        consume();
+        const right = parseUnary();
+        left = Math.abs(right) < 1e-12 ? Number.NaN : left / right;
+      } else if (isImplicitMulStart(ch)) {
+        left *= parseUnary();
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+
+  const parseUnary = (): number => {
+    if (peek() === '+') {
+      consume();
+      return parseUnary();
+    }
+    if (peek() === '-') {
+      consume();
+      return -parseUnary();
+    }
+    return parsePower();
+  };
+
+  const parsePower = (): number => {
+    const base = parsePrimary();
+    if (peek() === '^') {
+      consume();
+      const exp = parseUnary();
+      return Math.pow(base, exp);
+    }
+    return base;
+  };
+
+  const parsePrimary = (): number => {
+    const ch = peek();
+
+    if (ch === '(') {
+      consume();
+      const val = parseExpression();
+      if (peek() === ')') consume();
+      return val;
+    }
+
+    if ((ch >= '0' && ch <= '9') || ch === '.') {
+      const start = pos;
+      while ((peek() >= '0' && peek() <= '9') || peek() === '.') consume();
+      return Number(src.slice(start, pos));
+    }
+
+    if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
+      const start = pos;
+      while (
+        (peek() >= 'a' && peek() <= 'z') ||
+        (peek() >= 'A' && peek() <= 'Z') ||
+        (peek() >= '0' && peek() <= '9')
+      ) {
+        consume();
+      }
+      const ident = src.slice(start, pos).toLowerCase();
+      if (ident === 'x' || ident === 't') return xVal;
+      if (ident === 'pi') return Math.PI;
+      if (ident === 'e') return Math.E;
+
+      // Function call
+      if (peek() === '(') {
+        consume();
+        const args: number[] = [parseExpression()];
+        while (peek() === ',') {
+          consume();
+          args.push(parseExpression());
+        }
+        if (peek() === ')') consume();
+        const a = args[0] ?? Number.NaN;
+        const b = args[1] ?? Number.NaN;
+        switch (ident) {
+          case 'sin': return Math.sin(a);
+          case 'cos': return Math.cos(a);
+          case 'tan': return Math.tan(a);
+          case 'asin': return Math.asin(a);
+          case 'acos': return Math.acos(a);
+          case 'atan': return Math.atan(a);
+          case 'sqrt': return a < 0 ? Number.NaN : Math.sqrt(a);
+          case 'abs': return Math.abs(a);
+          case 'ln': return a <= 0 ? Number.NaN : Math.log(a);
+          case 'log': return a <= 0 ? Number.NaN : Math.log10(a);
+          case 'exp': return Math.exp(a);
+          case 'floor': return Math.floor(a);
+          case 'ceil': return Math.ceil(a);
+          case 'min': return Math.min(a, b);
+          case 'max': return Math.max(a, b);
+          default: return Number.NaN;
+        }
+      }
+      return Number.NaN;
+    }
+
+    return Number.NaN;
+  };
+
+  try {
+    const out = parseExpression();
+    return Number.isFinite(out) ? out : Number.NaN;
+  } catch {
+    return Number.NaN;
+  }
+}
+
+/**
+ * Parses tutor response text into prose segments, animated Whiteboard CANVAS blocks,
+ * live QuestionVisual blocks, screen highlight tool calls, interactive mini-quizzes,
+ * and navigation actions. Safely hides incomplete trailing <<<... blocks while streaming.
  */
 export function parseTutorSegments(raw: string): TutorSegment[] {
-  const clean = raw.replace(/<<<(?:VISUAL|ACTION|HIGHLIGHT|QUIZ)[\s\S]*$/, (match) =>
+  const clean = raw.replace(/<<<(?:CANVAS|VISUAL|ACTION|HIGHLIGHT|QUIZ)[\s\S]*$/, (match) =>
     match.includes('>>>') ? match : ''
   );
 
-  const regex = /<<<(VISUAL|ACTION|HIGHLIGHT|QUIZ)\s*([\s\S]*?)>>>/g;
+  const regex = /<<<(CANVAS|VISUAL|ACTION|HIGHLIGHT|QUIZ)\s*([\s\S]*?)>>>/g;
   const segments: TutorSegment[] = [];
   let lastIdx = 0;
   let match: RegExpExecArray | null;
@@ -186,7 +542,12 @@ export function parseTutorSegments(raw: string): TutorSegment[] {
     const jsonBody = match[2].trim();
     try {
       const parsed = JSON.parse(jsonBody) as Record<string, unknown>;
-      if (kind === 'VISUAL' && typeof parsed.type === 'string' && VALID_VISUAL_TYPES.has(parsed.type)) {
+      if (kind === 'CANVAS') {
+        const canvas = normalizeCanvasSpec(parsed);
+        if (canvas) {
+          segments.push({ type: 'canvas', canvas });
+        }
+      } else if (kind === 'VISUAL' && typeof parsed.type === 'string' && VALID_VISUAL_TYPES.has(parsed.type)) {
         segments.push({ type: 'visual', visual: parsed as unknown as QuestionVisual });
       } else if (
         kind === 'ACTION' &&

@@ -115,7 +115,7 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
           : sel.anchorNode?.parentElement ?? null;
       // Don't trigger inside text inputs/textareas or tutor composer
       if (
-        anchorEl?.closest('input, textarea, .tutor-composer, .selection-popover')
+        anchorEl?.closest('input, textarea, .tutor-composer-dock, .agent-canvas-dock, .selection-popover')
       ) {
         clearSelectionPop();
         return;

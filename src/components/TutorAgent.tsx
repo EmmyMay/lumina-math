@@ -2,11 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   ArrowUp,
+  ChalkboardTeacher,
   Check,
   CheckCircle,
   Copy,
   Crosshair,
   Eye,
+  Lightbulb,
+  PencilSimple,
+  Play,
   Sparkle,
   Stop,
   Target,
@@ -25,12 +29,14 @@ import {
   parseTutorSegments,
   serializeScreenContext,
   type ActivePracticeSnapshot,
+  type AgentCanvasSpec,
   type PinnedContext,
   type ScreenSnapshot,
   type TutorHighlightSpec,
   type TutorMiniQuizSpec,
   type TutorMode,
 } from '../utils/tutorProtocol';
+import { AgentCanvas } from './AgentCanvas';
 import { MathFormula, MathText } from './MathText';
 import { ProviderIcon } from './ProviderIcon';
 import { QuestionVisual } from './QuestionVisual';
@@ -50,9 +56,12 @@ interface TutorAgentProps {
   practiceStatus?: 'idle' | 'correct' | 'incorrect' | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  expanded: boolean;
+  onToggleExpand: () => void;
   pointMode: boolean;
   onTogglePointMode: () => void;
   pinned: PinnedContext | null;
+  onPinTarget: (target: PinnedContext, autoAskPrompt?: string) => void;
   onClearPinned: () => void;
   pendingPrompt?: string | null;
   onConsumePendingPrompt?: () => void;
@@ -152,9 +161,12 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   practiceStatus,
   open,
   onOpenChange,
+  expanded,
+  onToggleExpand,
   pointMode,
   onTogglePointMode,
   pinned,
+  onPinTarget,
   onClearPinned,
   pendingPrompt,
   onConsumePendingPrompt,
@@ -164,6 +176,8 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   const [souls, setSouls] = useState<SoulInfo[]>([]);
   const [transport, setTransport] = useState<'electron' | 'dev-bridge' | 'offline'>('offline');
   const [mode, setMode] = useState<TutorMode>('socratic');
+  const [canvasOpen, setCanvasOpen] = useState(false);
+  const [activeCanvas, setActiveCanvas] = useState<AgentCanvasSpec | null>(null);
   const [activeSoul, setActiveSoul] = useState<AgentSoulId>(() => {
     try {
       const saved = localStorage.getItem(SOUL_STORAGE_KEY);
@@ -186,6 +200,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const firedHighlightsRef = useRef<Set<string>>(new Set());
+  const firedCanvasRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     let active = true;
@@ -238,7 +253,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
     }
   }, [messages, statusText]);
 
-  // Auto-execute agentic HIGHLIGHT tool calls once per assistant message
+  // Auto-execute agentic HIGHLIGHT and CANVAS tool calls once per assistant message
   useEffect(() => {
     const last = messages[messages.length - 1];
     if (!last || last.role !== 'assistant' || !last.content) return;
@@ -249,6 +264,13 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
         if (!firedHighlightsRef.current.has(key)) {
           firedHighlightsRef.current.add(key);
           onHighlightOnScreen(seg.highlight);
+        }
+      } else if (seg.type === 'canvas') {
+        const key = `${last.id}-${idx}-${seg.canvas.title}`;
+        if (!firedCanvasRef.current.has(key)) {
+          firedCanvasRef.current.add(key);
+          setActiveCanvas(seg.canvas);
+          setCanvasOpen(true);
         }
       }
     });
@@ -360,7 +382,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   };
 
   const copyMessage = async (id: string, rawContent: string) => {
-    const clean = rawContent.replace(/<<<(?:VISUAL|ACTION|HIGHLIGHT|QUIZ)[\s\S]*?>>>/g, '').trim();
+    const clean = rawContent.replace(/<<<(?:CANVAS|VISUAL|ACTION|HIGHLIGHT|QUIZ)[\s\S]*?>>>/g, '').trim();
     try {
       await navigator.clipboard.writeText(clean);
       setCopiedId(id);
@@ -417,6 +439,17 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
     ];
   }, [practiceStatus, snapshot.practice, snapshot.route.view]);
 
+  const SOUL_IDS: AgentSoulId[] = ['antigravity', 'claude', 'codex'];
+  const soulIdx = Math.max(0, SOUL_IDS.indexOf(activeSoul));
+  const modeIdx = Math.max(0, MODE_OPTIONS.findIndex((m) => m.id === mode));
+  const activeSoulInfo = souls.find((s) => s.id === activeSoul);
+  const bridgeLabel =
+    transport === 'electron'
+      ? 'Desktop CLI'
+      : transport === 'dev-bridge'
+        ? 'Local CLI'
+        : 'Offline';
+
   return (
     <>
       {/* Floating reopen pill only when docked pane is collapsed */}
@@ -425,51 +458,75 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
           type="button"
           className="tutor-fab"
           onClick={() => onOpenChange(true)}
-          aria-label="Open Lumina AI Agent (Command K)"
+          aria-label="Open Lumina AI Studio (Command K)"
         >
           <ProviderIcon soul={activeSoul} size={16} />
-          <span>Ask Agent</span>
+          <span>Lumina Studio</span>
           <span className="tutor-kbd">⌘K</span>
         </button>
       )}
 
-      {/* Docked Desktop Split-Pane (Slide-over on mobile/tablet) */}
+      {/* Docked Desktop Split-Pane Studio (Slide-over on mobile/tablet) */}
       <aside
-        className={`tutor-pane ${open ? 'open' : ''}`}
-        aria-label="Lumina AI Tutor Agent"
+        className={`tutor-pane ${open ? 'open' : ''} ${streaming ? 'is-streaming' : ''}`}
+        aria-label="Lumina AI Tutor Studio"
         aria-hidden={!open}
       >
         <div className="tutor-drawer-head">
           <div className="tutor-title-row">
-            <ProviderIcon soul={activeSoul} size={22} />
-            <div style={{ minWidth: 0 }}>
-              <h2 className="tutor-title">Lumina Agent</h2>
+            <div className={`tutor-avatar-ring ${streaming ? 'active' : ''}`}>
+              <ProviderIcon soul={activeSoul} size={22} />
+            </div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div className="tutor-title-line">
+                <h2 className="tutor-title">Lumina Agent</h2>
+                <span
+                  className={`tutor-bridge-dot-badge ${transport !== 'offline' ? 'live' : ''}`}
+                  title={
+                    activeSoulInfo?.resolvedPath
+                      ? `${bridgeLabel} ready (${activeSoulInfo.resolvedPath})`
+                      : 'Launch via npm run desktop to connect local CLIs'
+                  }
+                />
+              </div>
               <div className="tutor-context-pill">
-                <Eye size={12} weight="duotone" />
+                <Eye size={12} weight="duotone" style={{ flexShrink: 0 }} />
                 <span className="tutor-context-text">{screenLabel}</span>
               </div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <div className="tutor-head-actions">
             <button
               type="button"
-              className={`tutor-point-btn ${pointMode ? 'active' : ''}`}
+              className={`tutor-chip-btn ${canvasOpen ? 'active' : ''}`}
+              title="Toggle Live Math Whiteboard Canvas"
+              onClick={() => setCanvasOpen((v) => !v)}
+            >
+              <ChalkboardTeacher size={14} weight={canvasOpen ? 'fill' : 'duotone'} />
+              <span>Canvas</span>
+              {activeCanvas && !canvasOpen && <span className="tutor-dot-ping" aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              className={`tutor-chip-btn ${pointMode ? 'active' : ''}`}
               title="Point at anything on screen to ask about it"
               onClick={onTogglePointMode}
             >
               <Crosshair size={14} weight="bold" />
-              <span>{pointMode ? 'Pointing…' : 'Point'}</span>
+              <span>{pointMode ? 'Pointing' : 'Point'}</span>
             </button>
             {messages.length > 0 && (
               <button
                 type="button"
                 className="icon-btn"
-                title="New conversation"
-                aria-label="New conversation"
+                title="New session"
+                aria-label="New session"
                 onClick={() => {
                   handleStop();
                   setMessages([]);
+                  setActiveCanvas(null);
+                  setCanvasOpen(false);
                 }}
               >
                 <Trash size={15} weight="duotone" />
@@ -478,8 +535,8 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
             <button
               type="button"
               className="icon-btn"
-              title="Collapse Agent (⌘K)"
-              aria-label="Collapse Agent"
+              title="Collapse Studio (⌘K)"
+              aria-label="Collapse Studio"
               onClick={() => onOpenChange(false)}
             >
               <X size={15} weight="bold" />
@@ -487,10 +544,15 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
           </div>
         </div>
 
-        {/* Provider Soul Selector with real brand icons */}
-        <div className="tutor-soul-bar" role="radiogroup" aria-label="Choose AI provider soul">
-          <div className="tutor-soul-pills">
-            {(['antigravity', 'claude', 'codex'] as AgentSoulId[]).map((id) => {
+        {/* Unified Spring-Animated Soul + Mode Control Bar */}
+        <div className="tutor-controls-deck">
+          <div className="tutor-segmented tutor-segmented--souls" role="radiogroup" aria-label="Choose AI provider soul">
+            <span
+              className="tutor-seg-thumb"
+              aria-hidden="true"
+              style={{ transform: `translateX(${soulIdx * 100}%)` }}
+            />
+            {SOUL_IDS.map((id) => {
               const info = souls.find((s) => s.id === id);
               const avail = info?.available ?? false;
               const isSelected = activeSoul === id;
@@ -500,7 +562,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
-                  className={`tutor-soul-chip ${isSelected ? 'active' : ''} ${!avail ? 'unavailable' : ''}`}
+                  className={`tutor-seg-btn ${isSelected ? 'active' : ''} ${!avail ? 'unavailable' : ''}`}
                   title={
                     avail
                       ? `${info?.name} ready (${info?.resolvedPath})`
@@ -518,54 +580,139 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
               );
             })}
           </div>
+
+          <div className="tutor-segmented tutor-segmented--modes" role="tablist" aria-label="Agent tutoring mode">
+            <span
+              className="tutor-seg-thumb tutor-seg-thumb--accent"
+              aria-hidden="true"
+              style={{ transform: `translateX(${modeIdx * 100}%)` }}
+            />
+            {MODE_OPTIONS.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="tab"
+                aria-selected={mode === m.id}
+                className={`tutor-seg-btn tutor-seg-btn--mode ${mode === m.id ? 'active' : ''}`}
+                onClick={() => setMode(m.id)}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Agent Behavior Mode Bar */}
-        <div className="tutor-mode-bar" role="tablist" aria-label="Agent tutoring mode">
-          {MODE_OPTIONS.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="tab"
-              aria-selected={mode === m.id}
-              className={`tutor-mode-btn ${mode === m.id ? 'active' : ''}`}
-              onClick={() => setMode(m.id)}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+        {/* Live Interactive Math Whiteboard Stage */}
+        {canvasOpen && (
+          <AgentCanvas
+            spec={activeCanvas}
+            expanded={expanded}
+            onToggleExpand={onToggleExpand}
+            onClose={() => setCanvasOpen(false)}
+            onRequestIllustration={() =>
+              sendMessage(
+                'Illustrate this concept step-by-step on the whiteboard canvas using <<<CANVAS>>> so I can watch it visually!'
+              )
+            }
+            onAskAboutSketch={(pin, autoPrompt) => onPinTarget(pin, autoPrompt)}
+          />
+        )}
 
         {/* Conversation Feed */}
         <div ref={scrollRef} className="tutor-feed">
           {messages.length === 0 ? (
-            <div className="tutor-empty">
-              <div className="tutor-empty-hero">
-                <Sparkle size={16} weight="duotone" color="var(--accent-primary)" />
-                <span>Highlight any text, click <strong>Point</strong> to target a formula or diagram, or ask directly.</span>
+            <div className="tutor-studio-empty">
+              <div className="tutor-studio-hero">
+                <div className="tutor-studio-hero-icon">
+                  <ProviderIcon soul={activeSoul} size={28} />
+                </div>
+                <h3 className="tutor-studio-hero-title">
+                  {snapshot.skill
+                    ? `Let’s explore ${snapshot.skill.title.replace(/\$/g, '')}`
+                    : 'Your visual math studio'}
+                </h3>
+                <p className="tutor-studio-hero-sub">
+                  I can draw step-by-step graphs & diagrams on the whiteboard, spotlight formulas on your screen, or quiz you live.
+                </p>
               </div>
 
-              <div className="tutor-quick-list">
-                {quickPrompts.map((qp) => (
-                  <button
-                    key={qp}
-                    type="button"
-                    className="tutor-quick-chip"
-                    onClick={() => sendMessage(qp)}
-                  >
-                    <span>{qp}</span>
-                    <ArrowRight size={13} weight="bold" />
-                  </button>
-                ))}
+              <div className="tutor-studio-grid">
+                <button
+                  type="button"
+                  className="tutor-studio-card"
+                  onClick={() => {
+                    setCanvasOpen(true);
+                    sendMessage(
+                      'Illustrate what is on my screen step-by-step on the whiteboard canvas using <<<CANVAS>>> with clear visual steps!'
+                    );
+                  }}
+                >
+                  <span className="tutor-studio-card-icon tutor-studio-card-icon--blue">
+                    <ChalkboardTeacher size={16} weight="duotone" />
+                  </span>
+                  <span className="tutor-studio-card-title">Illustrate on Canvas</span>
+                  <span className="tutor-studio-card-desc">Animated step-by-step board</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="tutor-studio-card"
+                  onClick={() =>
+                    sendMessage(
+                      'Quiz me right now on this topic with an interactive <<<QUIZ>>> check and a brief visual hint.'
+                    )
+                  }
+                >
+                  <span className="tutor-studio-card-icon tutor-studio-card-icon--green">
+                    <Target size={16} weight="duotone" />
+                  </span>
+                  <span className="tutor-studio-card-title">Quick Check</span>
+                  <span className="tutor-studio-card-desc">Interactive 1-question pulse</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="tutor-studio-card"
+                  onClick={onTogglePointMode}
+                >
+                  <span className="tutor-studio-card-icon tutor-studio-card-icon--orange">
+                    <Crosshair size={16} weight="bold" />
+                  </span>
+                  <span className="tutor-studio-card-title">Point at Screen</span>
+                  <span className="tutor-studio-card-desc">Click any equation or lab</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="tutor-studio-card"
+                  onClick={() => setCanvasOpen(true)}
+                >
+                  <span className="tutor-studio-card-icon tutor-studio-card-icon--purple">
+                    <PencilSimple size={16} weight="duotone" />
+                  </span>
+                  <span className="tutor-studio-card-title">Sketch Together</span>
+                  <span className="tutor-studio-card-desc">Open blank math board</span>
+                </button>
               </div>
 
-              <p className="type-footnote" style={{ margin: '4px 0 0', color: 'var(--text-tertiary)' }}>
-                {transport === 'electron'
-                  ? 'Native Electron desktop bridge active.'
-                  : transport === 'dev-bridge'
-                    ? 'Local multi-soul CLI bridge active.'
-                    : 'Launch via `npm run desktop` to connect local CLI souls.'}
-              </p>
+              <div className="tutor-quick-section">
+                <span className="tutor-quick-heading">
+                  <Lightbulb size={12} weight="duotone" /> Suggested prompts
+                </span>
+                <div className="tutor-quick-list">
+                  {quickPrompts.map((qp) => (
+                    <button
+                      key={qp}
+                      type="button"
+                      className="tutor-quick-chip"
+                      onClick={() => sendMessage(qp)}
+                    >
+                      <span>{qp}</span>
+                      <ArrowRight size={13} weight="bold" className="tutor-quick-arrow" />
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           ) : (
             messages.map((msg) => {
@@ -637,6 +784,33 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                         if (seg.type === 'text') {
                           return <div key={i}>{renderTutorProse(seg.content)}</div>;
                         }
+                        if (seg.type === 'canvas') {
+                          const isLoaded = activeCanvas === seg.canvas && canvasOpen;
+                          return (
+                            <button
+                              key={i}
+                              type="button"
+                              className={`tutor-canvas-card ${isLoaded ? 'active' : ''}`}
+                              onClick={() => {
+                                setActiveCanvas({ ...seg.canvas });
+                                setCanvasOpen(true);
+                              }}
+                            >
+                              <span className="tutor-canvas-card-icon">
+                                <ChalkboardTeacher size={16} weight="duotone" />
+                              </span>
+                              <span className="tutor-canvas-card-meta">
+                                <strong>{seg.canvas.title}</strong>
+                                <span>
+                                  {seg.canvas.steps.length} animated step{seg.canvas.steps.length === 1 ? '' : 's'} · Click to replay on whiteboard
+                                </span>
+                              </span>
+                              <span className="tutor-canvas-card-play">
+                                <Play size={12} weight="fill" />
+                              </span>
+                            </button>
+                          );
+                        }
                         if (seg.type === 'visual') {
                           return (
                             <div key={i} className="tutor-inline-visual">
@@ -705,57 +879,97 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
           </div>
         )}
 
-        {/* Composer */}
-        <form
-          className="tutor-composer"
-          onSubmit={(e) => {
-            e.preventDefault();
-            sendMessage(draft);
-          }}
-        >
-          <textarea
-            ref={inputRef}
-            rows={2}
-            value={draft}
-            disabled={streaming}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                sendMessage(draft);
-              }
+        {/* Elevated Floating Composer Dock */}
+        <div className="tutor-composer-dock">
+          <form
+            className="tutor-composer-box"
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendMessage(draft);
             }}
-            placeholder={
-              pinned
-                ? `Ask about this ${pinned.label.toLowerCase()}...`
-                : 'Ask anything, or click Point to target on screen...'
-            }
-            aria-label="Ask Lumina Agent"
-            className="tutor-input"
-          />
+          >
+            <textarea
+              ref={inputRef}
+              rows={2}
+              value={draft}
+              disabled={streaming}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  sendMessage(draft);
+                }
+              }}
+              placeholder={
+                pinned
+                  ? `Ask about this ${pinned.label.toLowerCase()}...`
+                  : 'Ask anything — or say "draw this on the canvas"...'
+              }
+              aria-label="Ask Lumina Agent"
+              className="tutor-input"
+            />
 
-          {streaming ? (
-            <button
-              type="button"
-              className="tutor-send-btn tutor-send-btn--stop"
-              onClick={handleStop}
-              aria-label="Stop response"
-              title="Stop response"
-            >
-              <Stop size={15} weight="fill" />
-            </button>
-          ) : (
-            <button
-              type="submit"
-              className="tutor-send-btn"
-              disabled={!draft.trim()}
-              aria-label="Send message"
-              title="Send (Enter)"
-            >
-              <ArrowUp size={15} weight="bold" />
-            </button>
-          )}
-        </form>
+            <div className="tutor-composer-bar">
+              <div className="tutor-composer-tools">
+                <button
+                  type="button"
+                  className={`tutor-mini-tool ${pointMode ? 'active' : ''}`}
+                  onClick={onTogglePointMode}
+                  title="Point at an element on screen"
+                >
+                  <Crosshair size={13} weight="bold" />
+                  <span>Point</span>
+                </button>
+                <button
+                  type="button"
+                  className={`tutor-mini-tool ${canvasOpen ? 'active' : ''}`}
+                  onClick={() => setCanvasOpen((v) => !v)}
+                  title="Open math whiteboard canvas"
+                >
+                  <ChalkboardTeacher size={13} weight="duotone" />
+                  <span>Board</span>
+                </button>
+                <button
+                  type="button"
+                  className="tutor-mini-tool"
+                  disabled={streaming}
+                  onClick={() => {
+                    setCanvasOpen(true);
+                    sendMessage(
+                      'Draw a step-by-step visual illustration on the whiteboard canvas (<<<CANVAS>>>) for what I am looking at.'
+                    );
+                  }}
+                  title="Ask agent to draw an illustration right now"
+                >
+                  <Sparkle size={13} weight="fill" color="var(--accent-primary)" />
+                  <span>Illustrate</span>
+                </button>
+              </div>
+
+              {streaming ? (
+                <button
+                  type="button"
+                  className="tutor-send-btn tutor-send-btn--stop"
+                  onClick={handleStop}
+                  aria-label="Stop response"
+                  title="Stop response"
+                >
+                  <Stop size={14} weight="fill" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className="tutor-send-btn"
+                  disabled={!draft.trim()}
+                  aria-label="Send message"
+                  title="Send (Enter)"
+                >
+                  <ArrowUp size={15} weight="bold" />
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
       </aside>
     </>
   );

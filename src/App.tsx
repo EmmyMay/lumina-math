@@ -52,6 +52,7 @@ export default function App() {
   const [tutorOpen, setTutorOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' && (isElectronDesktop() || window.innerWidth >= 1240)
   );
+  const [tutorExpanded, setTutorExpanded] = useState(false);
   const [pointMode, setPointMode] = useState(false);
   const [pinnedContext, setPinnedContext] = useState<PinnedContext | null>(null);
   const [tutorPendingPrompt, setTutorPendingPrompt] = useState<string | null>(null);
@@ -66,6 +67,7 @@ export default function App() {
   }, []);
 
   const getLivePractice = useCallback(() => practiceSnapRef.current, []);
+  const handleToggleTutorExpand = useCallback(() => setTutorExpanded((v) => !v), []);
   const handleTogglePointMode = useCallback(() => setPointMode((v) => !v), []);
   const handleExitPointMode = useCallback(() => setPointMode(false), []);
   const handleClearPinned = useCallback(() => setPinnedContext(null), []);
@@ -397,7 +399,7 @@ export default function App() {
         </div>
       </header>
 
-      <div className={`workspace-shell ${tutorOpen ? 'tutor-docked' : ''}`}>
+      <div className={`workspace-shell ${tutorOpen ? 'tutor-docked' : ''} ${tutorOpen && tutorExpanded ? 'tutor-expanded' : ''}`}>
         <div ref={mainScrollRef} className="workspace-main-scroll">
           <main className={mainClass}>
             <div
@@ -467,9 +469,12 @@ export default function App() {
           practiceStatus={practiceStatus}
           open={tutorOpen}
           onOpenChange={setTutorOpen}
+          expanded={tutorExpanded}
+          onToggleExpand={handleToggleTutorExpand}
           pointMode={pointMode}
           onTogglePointMode={handleTogglePointMode}
           pinned={pinnedContext}
+          onPinTarget={handlePinTarget}
           onClearPinned={handleClearPinned}
           pendingPrompt={tutorPendingPrompt}
           onConsumePendingPrompt={handleConsumePendingPrompt}
