@@ -458,11 +458,11 @@ dialog::backdrop {
   }
 
   .workspace-shell.tutor-docked {
-    grid-template-columns: minmax(0, 1fr) 432px;
+    grid-template-columns: minmax(0, 1fr) 448px;
   }
 
   .workspace-shell.tutor-docked.tutor-expanded {
-    grid-template-columns: minmax(0, 1fr) 620px;
+    grid-template-columns: minmax(0, 1fr) min(820px, 66vw);
   }
 
   .workspace-main-scroll {
@@ -2981,11 +2981,11 @@ dialog::backdrop {
   background: var(--accent-primary);
 }
 
-/* Unified Spring-Physics Segmented Soul + Mode Deck */
-.tutor-controls-deck {
-  padding: 8px 12px;
-  display: flex;
-  flex-direction: column;
+/* Compact Single-Row Soul + Mode Toolbar (reclaims 48px of reading space) */
+.tutor-controls-bar {
+  padding: 6px 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 6px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--separator);
@@ -2997,26 +2997,23 @@ dialog::backdrop {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: center;
-  padding: 3px;
-  border-radius: 10px;
+  padding: 2.5px;
+  border-radius: 9px;
   background: var(--bg-fill-tertiary);
 }
 
-.tutor-segmented--souls {
-  height: 36px;
-}
-
+.tutor-segmented--souls,
 .tutor-segmented--modes {
   height: 30px;
 }
 
 .tutor-seg-thumb {
   position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  width: calc((100% - 6px) / 3);
-  border-radius: 7.5px;
+  top: 2.5px;
+  bottom: 2.5px;
+  left: 2.5px;
+  width: calc((100% - 5px) / 3);
+  border-radius: 6.5px;
   background: light-dark(#ffffff, #3a3a3c);
   box-shadow: var(--shadow-segment);
   transition: transform 240ms var(--ease-spring);
@@ -3034,20 +3031,27 @@ dialog::backdrop {
   position: relative;
   z-index: 1;
   height: 100%;
-  padding: 0 6px;
-  border-radius: 7.5px;
+  padding: 0 4px;
+  border-radius: 6.5px;
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
+  white-space: nowrap;
+  overflow: hidden;
   transition:
     color var(--duration-fast) ease,
     transform var(--duration-press) ease-out;
+}
+
+.tutor-soul-short {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tutor-seg-btn:active {
@@ -3067,35 +3071,75 @@ dialog::backdrop {
   opacity: 0.45;
 }
 
-.tutor-ready-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--text-tertiary);
-  opacity: 0.35;
+/* Spacious Studio Body: Single Full-Height Reading Column, OR Side-by-Side Split Board + Reading */
+.tutor-studio-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
-.tutor-ready-dot.ready {
-  background: var(--accent-green);
-  opacity: 1;
+.tutor-studio-body.is-split {
+  display: grid;
+  grid-template-columns: minmax(340px, 1.05fr) minmax(360px, 1fr);
+}
+
+.tutor-split-canvas-col {
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--separator);
+  background: #0b0c10;
+}
+
+.tutor-reading-col {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 /* ============================================================================
-   Live Agent Math Whiteboard Canvas Dock
+   Live Agent Math Whiteboard Canvas (Inline Reading Flow + Full-Height Split)
    ============================================================================ */
+.tutor-inline-canvas-wrap {
+  margin: 4px 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--separator);
+}
+
 .agent-canvas-dock {
-  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   background: #0b0c10;
-  border-bottom: 1px solid var(--separator);
   animation: canvas-dock-in 220ms var(--ease-spring) both;
+}
+
+.agent-canvas-dock--split {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.agent-canvas-dock--split .agent-canvas-stage {
+  flex: 1;
+  height: auto;
+  min-height: 280px;
+}
+
+.agent-canvas-dock--inline .agent-canvas-stage {
+  height: 255px;
 }
 
 @keyframes canvas-dock-in {
   from {
     opacity: 0;
-    transform: translateY(-6px);
+    transform: translateY(-4px);
   }
   to {
     opacity: 1;
@@ -3411,10 +3455,24 @@ dialog::backdrop {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding: 14px 12px;
+  padding: 16px 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+}
+
+@media (max-width: 1079px) {
+  .tutor-studio-body.is-split {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tutor-split-canvas-col {
+    border-right: none;
+    border-bottom: 1px solid var(--separator);
+    height: auto;
+    max-height: 44%;
+  }
 }
 
 .tutor-studio-empty {
@@ -3675,13 +3733,14 @@ dialog::backdrop {
 
 .tutor-msg--user {
   align-self: flex-end;
-  max-width: 90%;
+  max-width: 88%;
   padding: 9px 13px;
-  border-radius: 14px 14px 4px 14px;
+  border-radius: 16px 16px 4px 16px;
   background: var(--accent-primary);
   color: #ffffff;
   font-size: 13.5px;
   line-height: 1.48;
+  margin-top: 4px;
 }
 
 .tutor-user-pin {
@@ -3693,18 +3752,27 @@ dialog::backdrop {
   background: rgba(255, 255, 255, 0.16);
   font-size: 11px;
   font-weight: 500;
-  margin-bottom: 3px;
+  margin-bottom: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.tutor-msg--assistant {
+/* Editorial Assistant Reading Surface — Open, Airy, Zero Cramped Box-in-Box */
+.tutor-msg--editorial {
   align-self: stretch;
-  padding: 12px 13px;
-  border-radius: 14px 14px 14px 4px;
-  background: var(--bg-surface-secondary);
-  border: 1px solid var(--separator);
-  font-size: 13.5px;
-  line-height: 1.56;
+  padding: 6px 4px 16px;
+  border-bottom: 1px solid var(--separator);
+  font-size: 14.5px;
+  line-height: 1.66;
   color: var(--text-primary);
+  letter-spacing: -0.006em;
+}
+
+.tutor-msg--editorial:last-child {
+  border-bottom: none;
+  padding-bottom: 8px;
 }
 
 .tutor-msg-top {
@@ -3712,13 +3780,14 @@ dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin-bottom: 4px;
 }
 
 .tutor-msg-meta {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
+  gap: 7px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -3728,47 +3797,116 @@ dialog::backdrop {
   padding: 0 8px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--separator);
-  background: var(--bg-surface);
+  background: var(--bg-surface-secondary);
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
 }
 
 .tutor-msg-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .tutor-text-block {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+}
+
+.tutor-para-gap {
+  height: 4px;
+}
+
+.tutor-heading {
+  margin: 6px 0 2px;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.tutor-strong {
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.tutor-inline-code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-fill-tertiary);
+  color: var(--text-primary);
+}
+
+.tutor-blockquote {
+  margin: 4px 0;
+  padding: 6px 11px;
+  border-left: 2.5px solid var(--accent-primary);
+  background: var(--bg-surface-secondary);
+  border-radius: 0 8px 8px 0;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 
 .tutor-line,
-.tutor-bullet-line {
+.tutor-bullet-line,
+.tutor-numbered-line {
   margin: 0;
 }
 
 .tutor-bullet-line {
   display: flex;
-  gap: 7px;
-  align-items: baseline;
+  gap: 9px;
+  align-items: flex-start;
+  padding-left: 2px;
 }
 
 .tutor-bullet-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  margin-top: 9px;
+  flex-shrink: 0;
+}
+
+.tutor-numbered-line {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+
+.tutor-num-badge {
+  min-width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--accent-primary-soft);
   color: var(--accent-primary);
+  font-size: 11px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
 }
 
 .tutor-display-math {
-  padding: 10px 12px;
-  border-radius: 9px;
-  background: var(--bg-surface);
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-surface-secondary);
   border: 1px solid var(--separator);
   overflow-x: auto;
   text-align: center;
@@ -3947,7 +4085,7 @@ dialog::backdrop {
 }
 
 .tutor-composer-dock {
-  padding: 10px 12px 12px;
+  padding: 8px 12px 10px;
   border-top: 1px solid var(--separator);
   background: var(--bg-surface);
   flex-shrink: 0;
@@ -3956,7 +4094,7 @@ dialog::backdrop {
 .tutor-composer-box {
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
+  border-radius: 13px;
   border: 1px solid var(--separator);
   background: var(--bg-surface-secondary);
   transition:
@@ -3971,8 +4109,10 @@ dialog::backdrop {
 
 .tutor-input {
   width: 100%;
+  min-height: 34px;
+  max-height: 120px;
   resize: none;
-  padding: 10px 12px 4px;
+  padding: 8px 12px 2px;
   border: none;
   background: transparent;
   color: var(--text-primary);
@@ -3990,7 +4130,7 @@ dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 8px 7px;
+  padding: 3px 7px 6px;
 }
 
 .tutor-composer-tools {

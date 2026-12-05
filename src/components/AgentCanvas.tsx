@@ -27,11 +27,19 @@ interface UserStroke {
 
 interface AgentCanvasProps {
   spec: AgentCanvasSpec | null;
-  expanded: boolean;
-  onToggleExpand: () => void;
-  onClose: () => void;
+  variant?: 'inline' | 'split';
+  expanded?: boolean;
+  onToggleExpand?: () => void;
+  onClose?: () => void;
   onRequestIllustration?: () => void;
   onAskAboutSketch?: (pin: PinnedContext, autoPrompt: string) => void;
+}
+
+interface LabelBox {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
 }
 
 const PEN_COLORS = ['#38bdf8', '#ff9f0a', '#ff375f', '#30d158', '#f5f5f7'];
@@ -69,6 +77,67 @@ function formatTick(v: number): string {
   return Number(v.toFixed(2)).toString();
 }
 
+function findNonOverlappingPos(
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  canvasW: number,
+  canvasH: number,
+  placed: LabelBox[]
+): [number, number] {
+  const clamp = (x: number, y: number): [number, number] => [
+    Math.min(Math.max(x, w / 2 + 6), Math.max(w / 2 + 6, canvasW - w / 2 - 6)),
+    Math.min(Math.max(y, h / 2 + 4), Math.max(h / 2 + 4, canvasH - h / 2 - 4)),
+  ];
+
+  const overlaps = (x: number, y: number) => {
+    const pad = 3;
+    const x1 = x - w / 2 - pad;
+    const y1 = y - h / 2 - pad;
+    const x2 = x + w / 2 + pad;
+    const y2 = y + h / 2 + pad;
+    for (const b of placed) {
+      if (x1 < b.x2 && x2 > b.x1 && y1 < b.y2 && y2 > b.y1) return true;
+    }
+    return false;
+  };
+
+  // Try original position first, then spiral vertical/horizontal nudges
+  const offsets: [number, number][] = [
+    [0, 0],
+    [0, -22],
+    [0, 22],
+    [0, -44],
+    [0, 44],
+    [-34, -22],
+    [34, -22],
+    [-34, 22],
+    [34, 22],
+    [0, -66],
+    [0, 66],
+    [-60, 0],
+    [60, 0],
+  ];
+
+  let best = clamp(cx, cy);
+  for (const [dx, dy] of offsets) {
+    const [tx, ty] = clamp(cx + dx, cy + dy);
+    if (!overlaps(tx, ty)) {
+      best = [tx, ty];
+      break;
+    }
+  }
+
+  placed.push({
+    x1: best[0] - w / 2,
+    y1: best[1] - h / 2,
+    x2: best[0] + w / 2,
+    y2: best[1] + h / 2,
+  });
+  return best;
+}
+
 function drawPillLabel(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -77,23 +146,28 @@ function drawPillLabel(
   color: string,
   alpha = 1,
   canvasW = 9999,
-  canvasH = 9999
+  canvasH = 9999,
+  placed?: LabelBox[]
 ) {
   if (!text) return;
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+  ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
   const metrics = ctx.measureText(text);
-  const padX = 7;
-  const h = 19;
+  const padX = 6;
+  const h = 18;
   const w = metrics.width + padX * 2;
-  const clampedX = Math.min(Math.max(x, w / 2 + 6), Math.max(w / 2 + 6, canvasW - w / 2 - 6));
-  const clampedY = Math.min(Math.max(y, h / 2 + 4), Math.max(h / 2 + 4, canvasH - h / 2 - 4));
+  const [clampedX, clampedY] = placed
+    ? findNonOverlappingPos(x, y, w, h, canvasW, canvasH, placed)
+    : [
+        Math.min(Math.max(x, w / 2 + 6), Math.max(w / 2 + 6, canvasW - w / 2 - 6)),
+        Math.min(Math.max(y, h / 2 + 4), Math.max(h / 2 + 4, canvasH - h / 2 - 4)),
+      ];
   const rx = clampedX - w / 2;
   const ry = clampedY - h / 2;
 
-  ctx.fillStyle = 'rgba(14, 16, 22, 0.92)';
-  ctx.strokeStyle = hexToRgba(color, 0.55);
+  ctx.fillStyle = 'rgba(14, 16, 22, 0.94)';
+  ctx.strokeStyle = hexToRgba(color, 0.58);
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.roundRect(rx, ry, w, h, 6);
@@ -109,7 +183,8 @@ function drawPillLabel(
 
 export const AgentCanvas: React.FC<AgentCanvasProps> = ({
   spec,
-  expanded,
+  variant = 'split',
+  expanded = false,
   onToggleExpand,
   onClose,
   onRequestIllustration,
@@ -235,7 +310,8 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
       w: number,
       h: number,
       t: number,
-      nowMs: number
+      nowMs: number,
+      placed: LabelBox[]
     ) => {
       const ease = 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
       const pad = getPad();
@@ -276,7 +352,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
 
           if (el.label && ease > 0.7 && count > 0) {
             const [lx, ly] = toCanvasXY((a + b) / 2, (midY / count) * 0.45, w, h);
-            drawPillLabel(ctx, lx, ly, el.label, col, (ease - 0.7) / 0.3);
+            drawPillLabel(ctx, lx, ly, el.label, col, (ease - 0.7) / 0.3, w, h, placed);
           }
           break;
         }
@@ -341,7 +417,10 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
                 Math.min(Math.max(ly - 16, 22), h - 22),
                 el.label,
                 col,
-                (ease - 0.75) / 0.25
+                (ease - 0.75) / 0.25,
+                w,
+                h,
+                placed
               );
             }
           }
@@ -365,7 +444,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
           ctx.restore();
 
           if (el.label && ease > 0.7) {
-            drawPillLabel(ctx, (x1 + x2) / 2, (y1 + y2) / 2 - 14, el.label, col, (ease - 0.7) / 0.3);
+            drawPillLabel(ctx, (x1 + x2) / 2, (y1 + y2) / 2 - 14, el.label, col, (ease - 0.7) / 0.3, w, h, placed);
           }
           break;
         }
@@ -399,7 +478,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
           ctx.restore();
 
           if (el.label && ease > 0.7) {
-            drawPillLabel(ctx, (x1 + x2) / 2 + 10, (y1 + y2) / 2 - 14, el.label, col, (ease - 0.7) / 0.3);
+            drawPillLabel(ctx, (x1 + x2) / 2 + 10, (y1 + y2) / 2 - 14, el.label, col, (ease - 0.7) / 0.3, w, h, placed);
           }
           break;
         }
@@ -422,7 +501,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
           ctx.restore();
 
           if (el.label && ease > 0.7) {
-            drawPillLabel(ctx, cx, cy - Math.abs(ry) - 14, el.label, col, (ease - 0.7) / 0.3);
+            drawPillLabel(ctx, cx, cy - Math.abs(ry) - 14, el.label, col, (ease - 0.7) / 0.3, w, h, placed);
           }
           break;
         }
@@ -451,7 +530,10 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
               cy + Math.sin(mid) * (Math.abs(ry) + 18),
               el.label,
               col,
-              (ease - 0.7) / 0.3
+              (ease - 0.7) / 0.3,
+              w,
+              h,
+              placed
             );
           }
           break;
@@ -475,7 +557,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
           ctx.restore();
 
           if (el.label && ease > 0.7) {
-            drawPillLabel(ctx, x1 + rw / 2, y1 + rh / 2, el.label, col, (ease - 0.7) / 0.3);
+            drawPillLabel(ctx, x1 + rw / 2, y1 + rh / 2, el.label, col, (ease - 0.7) / 0.3, w, h, placed);
           }
           break;
         }
@@ -513,7 +595,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
           if (el.label && ease > 0.75) {
             const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
             const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-            drawPillLabel(ctx, cx, cy, el.label, col, (ease - 0.75) / 0.25);
+            drawPillLabel(ctx, cx, cy, el.label, col, (ease - 0.75) / 0.25, w, h, placed);
           }
           break;
         }
@@ -547,7 +629,10 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
               Math.max(cy - 18, 22),
               el.label,
               col,
-              (ease - 0.6) / 0.4
+              (ease - 0.6) / 0.4,
+              w,
+              h,
+              placed
             );
           }
           break;
@@ -609,7 +694,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
               ctx.stroke();
 
               if (j.label && ease > 0.65) {
-                drawPillLabel(ctx, mx, lineY - arcH * 0.9 - 10, j.label, col, (ease - 0.65) / 0.35, w, h);
+                drawPillLabel(ctx, mx, lineY - arcH * 0.85 - 12, j.label, col, (ease - 0.65) / 0.35, w, h, placed);
               }
             }
           }
@@ -627,7 +712,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
               ctx.lineWidth = 1.6;
               ctx.stroke();
               if (m.label && ease > 0.5) {
-                drawPillLabel(ctx, mx, lineY - 20, m.label, col, (ease - 0.5) / 0.5, w, h);
+                drawPillLabel(ctx, mx, lineY - 20, m.label, col, (ease - 0.5) / 0.5, w, h, placed);
               }
             }
           }
@@ -639,11 +724,10 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
           const [cx, cy] = toCanvasXY(el.x, el.y, w, h);
           ctx.save();
           ctx.globalAlpha = ease;
-          const sz = el.size === 'lg' ? 13 : el.size === 'sm' ? 10.5 : 11.5;
+          const sz = el.size === 'lg' ? 12.5 : el.size === 'sm' ? 10.5 : 11.5;
           ctx.font = `600 ${sz}px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif`;
           const tw = ctx.measureText(el.text).width;
-          const tx = Math.min(Math.max(cx, tw / 2 + 8), Math.max(tw / 2 + 8, w - tw / 2 - 8));
-          const ty = Math.min(Math.max(cy, 14), h - 14);
+          const [tx, ty] = findNonOverlappingPos(cx, cy, tw + 8, sz + 6, w, h, placed);
           ctx.fillStyle = el.color || '#f5f5f7';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -654,7 +738,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
 
         case 'callout': {
           const [cx, cy] = toCanvasXY(el.x, el.y, w, h);
-          drawPillLabel(ctx, cx, cy, el.text, el.color || '#ff9f0a', ease, w, h);
+          drawPillLabel(ctx, cx, cy, el.text, el.color || '#ff9f0a', ease, w, h, placed);
           break;
         }
       }
@@ -735,11 +819,12 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
         }
       }
 
-      // Draw progressive agent steps
+      // Draw progressive agent steps with per-frame label collision avoidance
       const state = animStateRef.current;
       const stepDur = 680;
       const stepHold = 950;
       let needsContinuousRaf = false;
+      const placedBoxes: LabelBox[] = [];
 
       if (spec && spec.steps.length > 0) {
         const curIdx = Math.min(state.stepIdx, spec.steps.length - 1);
@@ -749,7 +834,7 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
         for (let s = 0; s <= curIdx; s++) {
           const p = s < curIdx ? 1 : curProgress;
           for (const el of spec.steps[s].elements) {
-            drawPrimitive(el, w, h, p, now);
+            drawPrimitive(el, w, h, p, now, placedBoxes);
             if (el.kind === 'point' && el.pulse) needsContinuousRaf = true;
           }
         }
@@ -891,7 +976,10 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
   const currentCaption = spec?.steps[Math.min(activeStep, Math.max(0, totalSteps - 1))]?.caption;
 
   return (
-    <section className="agent-canvas-dock" aria-label="Interactive Agent Math Whiteboard">
+    <section
+      className={`agent-canvas-dock agent-canvas-dock--${variant}`}
+      aria-label="Interactive Agent Math Whiteboard"
+    >
       <div className="agent-canvas-head">
         <div className="agent-canvas-title-wrap">
           <span className="agent-canvas-live-dot" aria-hidden="true" />
@@ -920,24 +1008,28 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
           >
             <DownloadSimple size={14} weight="duotone" />
           </button>
-          <button
-            type="button"
-            className="canvas-icon-btn"
-            onClick={onToggleExpand}
-            title={expanded ? 'Compact pane width' : 'Expand whiteboard studio'}
-            aria-label={expanded ? 'Compact pane width' : 'Expand whiteboard studio'}
-          >
-            {expanded ? <ArrowsInSimple size={14} weight="bold" /> : <ArrowsOutSimple size={14} weight="bold" />}
-          </button>
-          <button
-            type="button"
-            className="canvas-icon-btn"
-            onClick={onClose}
-            title="Collapse whiteboard"
-            aria-label="Collapse whiteboard"
-          >
-            <X size={14} weight="bold" />
-          </button>
+          {onToggleExpand && (
+            <button
+              type="button"
+              className="canvas-icon-btn"
+              onClick={onToggleExpand}
+              title={expanded ? 'Return to inline flow' : 'Pop out side-by-side whiteboard'}
+              aria-label={expanded ? 'Return to inline flow' : 'Pop out side-by-side whiteboard'}
+            >
+              {expanded ? <ArrowsInSimple size={14} weight="bold" /> : <ArrowsOutSimple size={14} weight="bold" />}
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              className="canvas-icon-btn"
+              onClick={onClose}
+              title="Close split whiteboard"
+              aria-label="Close split whiteboard"
+            >
+              <X size={14} weight="bold" />
+            </button>
+          )}
         </div>
       </div>
 

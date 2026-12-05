@@ -41,6 +41,15 @@ const INSPECT_RULES: { selector: string; kind: string; label: string }[] = [
   { selector: '.choice-btn', kind: 'choice', label: 'Answer Choice' },
 ];
 
+function extractCleanText(el: HTMLElement): string {
+  // Clone and strip hidden KaTeX MathML nodes so numbers aren't duplicated like "49 49"
+  const clone = el.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll('.katex-mathml, .sr-only').forEach((n) => n.remove());
+  return (clone.textContent || el.getAttribute('aria-label') || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function classifyElement(node: HTMLElement | null): HoverTarget | null {
   if (!node) return null;
   // Never target the tutor pane itself or the overlay controls
@@ -57,11 +66,7 @@ function classifyElement(node: HTMLElement | null): HoverTarget | null {
     if (match) {
       const rect = match.getBoundingClientRect();
       if (rect.width < 24 || rect.height < 16) continue;
-      const aria = match.getAttribute('aria-label') || '';
-      const rawText = (match.innerText || aria || rule.label)
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 260);
+      const rawText = extractCleanText(match).slice(0, 260);
       return {
         rect,
         kind: rule.kind,
