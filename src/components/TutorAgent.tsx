@@ -9,17 +9,22 @@ import {
   Copy,
   Crosshair,
   Eye,
+  Flask,
   Lightbulb,
+  NotePencil,
   PencilSimple,
   Play,
   Plus,
+  SlidersHorizontal,
   Sparkle,
   Stop,
   Target,
   Trash,
+  WarningCircle,
   X,
 } from '@phosphor-icons/react';
 import type { AppRoute } from '../utils/router';
+import { getSkillById } from '../curriculum/roadmap';
 import {
   detectAvailableSouls,
   streamTutorAsk,
@@ -32,14 +37,21 @@ import {
   buildTutorSystemPrompt,
   parseTutorSegments,
   serializeScreenContext,
+  TUTOR_TOOL_BLOCK_STRIP_REGEX,
   type ActivePracticeSnapshot,
   type AgentCanvasSpec,
   type PinnedContext,
   type ScreenSnapshot,
   type TutorHighlightSpec,
+  type TutorLabControlSpec,
   type TutorMiniQuizSpec,
   type TutorMode,
+  type TutorPracticeProblemSpec,
+  type TutorSaveNoteSpec,
+  type TutorWorkspaceAction,
+  type TutorWorkspaceSpec,
 } from '../utils/tutorProtocol';
+import { runMathVerification, type MathVerifySpec } from '../utils/mathVerifier';
 import { AgentCanvas } from './AgentCanvas';
 import { MathFormula, MathText } from './MathText';
 import { ProviderIcon } from './ProviderIcon';
@@ -74,6 +86,11 @@ interface TutorAgentProps {
   onConsumePendingPrompt?: () => void;
   onNavigate: (route: AppRoute) => void;
   onHighlightOnScreen: (spec: TutorHighlightSpec) => void;
+  onLabControl?: (spec: TutorLabControlSpec) => void;
+  onSaveNote?: (spec: TutorSaveNoteSpec) => void;
+  onResolveMistake?: (mistakeId: string) => void;
+  onInjectPractice?: (spec: TutorPracticeProblemSpec) => void;
+  onWorkspaceAction?: (action: TutorWorkspaceAction) => void;
 }
 
 const SOUL_STORAGE_KEY = 'lumina_tutor_soul_v1';
@@ -100,6 +117,49 @@ const MODE_OPTIONS: { id: TutorMode; label: string }[] = [
   { id: 'explain', label: 'Explain' },
   { id: 'quiz', label: 'Quiz Me' },
 ];
+
+const MathVerifyCard: React.FC<{ spec: MathVerifySpec }> = ({ spec }) => {
+  const result = useMemo(() => runMathVerification(spec), [spec]);
+
+  return (
+    <div className={`tutor-verify-card ${result.passed ? 'passed' : 'failed'}`}>
+      <div className="tutor-verify-head">
+        {result.passed ? (
+          <CheckCircle size={14} weight="fill" color="var(--accent-green)" />
+        ) : (
+          <WarningCircle size={14} weight="fill" color="var(--accent-orange)" />
+        )}
+        <span className="tutor-verify-badge">
+          {result.passed ? 'Verified Locally' : 'Check Mismatch'}
+        </span>
+        {result.computed !== undefined && (
+          <span className="tutor-verify-val tabular">= {result.computed}</span>
+        )}
+      </div>
+
+      <div className="tutor-verify-headline">{result.headline}</div>
+
+      {result.stepChecks && result.stepChecks.length > 0 && (
+        <div className="tutor-verify-steps">
+          {result.stepChecks.map((sc, idx) => (
+            <div key={idx} className={`tutor-verify-step ${sc.valid ? 'ok' : 'bad'}`}>
+              {sc.valid ? (
+                <Check size={12} weight="bold" color="var(--accent-green)" />
+              ) : (
+                <X size={12} weight="bold" color="var(--accent-red)" />
+              )}
+              <code className="tutor-verify-code">
+                {sc.from} → {sc.to}
+              </code>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {result.details && <div className="tutor-verify-details">{result.details}</div>}
+    </div>
+  );
+};
 
 const InlineMiniQuiz: React.FC<{ quiz: TutorMiniQuizSpec }> = ({ quiz }) => {
   const [picked, setPicked] = useState<number | null>(null);
@@ -263,6 +323,11 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   onConsumePendingPrompt,
   onNavigate,
   onHighlightOnScreen,
+  onLabControl,
+  onSaveNote,
+  onResolveMistake,
+  onInjectPractice,
+  onWorkspaceAction,
 }) => {
   const initialSession = useMemo(
     () =>
@@ -313,6 +378,8 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   const firedHighlightsRef = useRef<Set<string>>(new Set());
   const firedCanvasRef = useRef<Set<string>>(new Set());
   const firedNavigationsRef = useRef<Set<string>>(new Set());
+  const firedToolsRef = useRef<Set<string>>(new Set());
+  const recentAttemptsSummaryRef = useRef<string>('');
   const hydratedRef = useRef<boolean>(!window.luminaDesktop);
   const skipPersistRef = useRef<boolean>(false);
   const loadSeqRef = useRef<number>(0);
@@ -330,6 +397,14 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
           firedCanvasRef.current.add(`${msg.id}-${idx}-${seg.canvas.title}`);
         } else if (seg.type === 'navigate') {
           firedNavigationsRef.current.add(`${msg.id}-${idx}-${JSON.stringify(seg.navigate.route)}`);
+        } else if (
+          seg.type === 'lab_control' ||
+          seg.type === 'save_note' ||
+          seg.type === 'resolve_mistake' ||
+          seg.type === 'practice_set' ||
+          seg.type === 'workspace'
+        ) {
+          firedToolsRef.current.add(`${msg.id}-${idx}-${seg.type}`);
         }
       });
     }
@@ -348,13 +423,40 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
     const db = window.luminaDesktop?.db;
     if (!db) return;
     try {
-      const [ts, bs] = await Promise.all([db.listThreads(40), db.listWhiteboards(50)]);
+      const [ts, bs, attempts] = await Promise.all([
+        db.listThreads(40),
+        db.listWhiteboards(50),
+        db.listAttempts(undefined, 15),
+      ]);
       setThreads(ts);
       setSavedBoards(bs);
+      if (attempts.length > 0) {
+        const right = attempts.filter((a) => a.isCorrect).length;
+        const pct = Math.round((right / attempts.length) * 100);
+        const bySkill = new Map<string, { ok: number; total: number }>();
+        for (const a of attempts) {
+          const cur = bySkill.get(a.skillId) ?? { ok: 0, total: 0 };
+          cur.total += 1;
+          if (a.isCorrect) cur.ok += 1;
+          bySkill.set(a.skillId, cur);
+        }
+        const breakdown = Array.from(bySkill.entries())
+          .slice(0, 4)
+          .map(([sid, s]) => `${sid} (${s.ok}/${s.total})`)
+          .join(', ');
+        recentAttemptsSummaryRef.current = `Last ${attempts.length} attempts: ${right}/${attempts.length} (${pct}%) — ${breakdown}`;
+      } else {
+        recentAttemptsSummaryRef.current = '';
+      }
     } catch {
       // ignore sqlite refresh errors
     }
   }, []);
+
+  // Keep SQLite recent attempts summary fresh whenever learner answers a question
+  useEffect(() => {
+    void refreshLibrary();
+  }, [snapshot.studyMemory?.totalAnswered, refreshLibrary]);
 
   // Hydrate persisted threads & whiteboards from SQLite on Electron startup (gated before writes!)
   useEffect(() => {
@@ -548,7 +650,46 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
     }
   }, [messages, statusText]);
 
-  // Auto-execute agentic HIGHLIGHT, NAVIGATE, and track latest CANVAS spec for split board
+  const executeWorkspaceSpec = useCallback(
+    (spec: TutorWorkspaceSpec) => {
+      if (spec.action === 'open_split_board') {
+        openSplitBoard();
+      } else if (spec.action === 'close_split_board') {
+        closeSplitBoard();
+      } else if (spec.action === 'open_whiteboard') {
+        let target = spec.whiteboardId
+          ? savedBoards.find((b) => b.id === spec.whiteboardId)
+          : undefined;
+        if (!target && spec.whiteboardQuery) {
+          const q = spec.whiteboardQuery.toLowerCase();
+          target = savedBoards.find(
+            (b) =>
+              b.title.toLowerCase().includes(q) ||
+              (b.subtitle ?? '').toLowerCase().includes(q)
+          );
+        }
+        if (!target && savedBoards.length > 0) {
+          target = savedBoards[0];
+        }
+        if (target) {
+          try {
+            const parsed = JSON.parse(target.specJson) as AgentCanvasSpec;
+            setActiveCanvasKey(`saved-${target.id}`);
+            openSplitBoard(parsed);
+          } catch {
+            openSplitBoard();
+          }
+        } else {
+          openSplitBoard();
+        }
+      } else {
+        onWorkspaceAction?.(spec.action);
+      }
+    },
+    [closeSplitBoard, onWorkspaceAction, openSplitBoard, savedBoards]
+  );
+
+  // Auto-execute agentic tools (HIGHLIGHT, NAVIGATE, LAB_CONTROL, SAVE_NOTE, RESOLVE_MISTAKE, PRACTICE_SET, WORKSPACE, CANVAS)
   useEffect(() => {
     const last = messages[messages.length - 1];
     if (!last || last.role !== 'assistant' || !last.content) return;
@@ -565,6 +706,36 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
         if (!firedNavigationsRef.current.has(key)) {
           firedNavigationsRef.current.add(key);
           onNavigate(seg.navigate.route);
+        }
+      } else if (seg.type === 'lab_control') {
+        const key = `${last.id}-${idx}-lab_control`;
+        if (!firedToolsRef.current.has(key)) {
+          firedToolsRef.current.add(key);
+          onLabControl?.(seg.labControl);
+        }
+      } else if (seg.type === 'save_note') {
+        const key = `${last.id}-${idx}-save_note`;
+        if (!firedToolsRef.current.has(key)) {
+          firedToolsRef.current.add(key);
+          onSaveNote?.(seg.saveNote);
+        }
+      } else if (seg.type === 'resolve_mistake') {
+        const key = `${last.id}-${idx}-resolve_mistake`;
+        if (!firedToolsRef.current.has(key)) {
+          firedToolsRef.current.add(key);
+          onResolveMistake?.(seg.resolveMistake.mistakeId);
+        }
+      } else if (seg.type === 'practice_set') {
+        const key = `${last.id}-${idx}-practice_set`;
+        if (!firedToolsRef.current.has(key)) {
+          firedToolsRef.current.add(key);
+          onInjectPractice?.(seg.practice);
+        }
+      } else if (seg.type === 'workspace') {
+        const key = `${last.id}-${idx}-workspace`;
+        if (!firedToolsRef.current.has(key)) {
+          firedToolsRef.current.add(key);
+          executeWorkspaceSpec(seg.workspace);
         }
       } else if (seg.type === 'canvas') {
         const key = `${last.id}-${idx}-${seg.canvas.title}`;
@@ -593,7 +764,18 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
         }
       }
     });
-  }, [messages, onHighlightOnScreen, onNavigate, activeThreadId, refreshLibrary]);
+  }, [
+    messages,
+    onHighlightOnScreen,
+    onNavigate,
+    onLabControl,
+    onSaveNote,
+    onResolveMistake,
+    onInjectPractice,
+    executeWorkspaceSpec,
+    activeThreadId,
+    refreshLibrary,
+  ]);
 
   const startNewThread = useCallback(() => {
     cancelRef.current?.();
@@ -747,6 +929,17 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
             ...snapshot,
             practice: livePractice,
             pinned: attachedPin,
+            studyMemory: snapshot.studyMemory
+              ? {
+                  ...snapshot.studyMemory,
+                  recentAttemptsSummary: recentAttemptsSummaryRef.current || undefined,
+                  savedWhiteboards: savedBoards.slice(0, 8).map((w) => ({
+                    id: w.id,
+                    title: w.title,
+                    subtitle: w.subtitle,
+                  })),
+                }
+              : undefined,
           }),
           messages: nextHistory.map((m) => ({
             role: m.role,
@@ -789,7 +982,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
 
       cancelRef.current = stop;
     },
-    [activeSoul, getLivePractice, messages, mode, onClearPinned, pinned, snapshot, streaming]
+    [activeSoul, getLivePractice, messages, mode, onClearPinned, pinned, savedBoards, snapshot, streaming]
   );
 
   useEffect(() => {
@@ -816,9 +1009,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   };
 
   const copyMessage = async (id: string, rawContent: string) => {
-    const clean = rawContent
-      .replace(/<<<(?:CANVAS|VISUAL|ACTION|NAVIGATE|HIGHLIGHT|QUIZ)[\s\S]*?>>>/g, '')
-      .trim();
+    const clean = rawContent.replace(TUTOR_TOOL_BLOCK_STRIP_REGEX, '').trim();
     try {
       await navigator.clipboard.writeText(clean);
       setCopiedId(id);
@@ -1428,6 +1619,125 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                                     Navigated to <strong>{seg.navigate.label}</strong>
                                   </span>
                                   <ArrowRight size={12} weight="bold" style={{ marginLeft: 'auto', opacity: 0.7 }} />
+                                </button>
+                              );
+                            }
+                            if (seg.type === 'lab_control') {
+                              const lc = seg.labControl;
+                              const summary =
+                                lc.label ||
+                                [lc.labId, lc.dimension?.toUpperCase(), lc.preset3D, lc.cameraPreset]
+                                  .filter(Boolean)
+                                  .join(' · ') ||
+                                'Lab settings';
+                              return (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  className="tutor-tool-pill"
+                                  onClick={() => onLabControl?.(lc)}
+                                  title="Click to re-apply this lab view"
+                                >
+                                  <Flask size={13} weight="duotone" color="var(--accent-primary)" />
+                                  <span>
+                                    Lab updated: <strong>{summary}</strong>
+                                  </span>
+                                </button>
+                              );
+                            }
+                            if (seg.type === 'save_note') {
+                              const targetId = seg.saveNote.skillId || activeSkillIdRef.current || '';
+                              const targetSkill = targetId ? getSkillById(targetId) : undefined;
+                              const skillTitle = targetSkill
+                                ? cleanPlainMathTitle(targetSkill.title)
+                                : 'lesson notes';
+                              return (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  className="tutor-tool-pill"
+                                  onClick={() => {
+                                    if (targetSkill) {
+                                      onNavigate({ view: 'lesson', skillId: targetSkill.id, step: 'reflect' });
+                                    }
+                                  }}
+                                  title="Click to open this skill's Aha Note"
+                                >
+                                  <NotePencil size={13} weight="duotone" color="var(--accent-green)" />
+                                  <span>
+                                    Saved note to <strong>{skillTitle}</strong>
+                                  </span>
+                                </button>
+                              );
+                            }
+                            if (seg.type === 'resolve_mistake') {
+                              return (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  className="tutor-tool-pill"
+                                  onClick={() => onNavigate({ view: 'journal' })}
+                                  title="Open Mistake Notebook"
+                                >
+                                  <CheckCircle size={13} weight="fill" color="var(--accent-green)" />
+                                  <span>
+                                    Marked mistake <strong>resolved</strong>
+                                    {seg.resolveMistake.summary ? ` · ${seg.resolveMistake.summary}` : ''}
+                                  </span>
+                                </button>
+                              );
+                            }
+                            if (seg.type === 'practice_set') {
+                              const pSkill = seg.practice.skillId
+                                ? getSkillById(seg.practice.skillId)
+                                : undefined;
+                              const label = pSkill
+                                ? cleanPlainMathTitle(pSkill.title)
+                                : 'Active Skill';
+                              return (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  className="tutor-tool-pill"
+                                  onClick={() => onInjectPractice?.(seg.practice)}
+                                  title="Click to load this custom practice drill again"
+                                >
+                                  <Target size={13} weight="duotone" color="var(--accent-primary)" />
+                                  <span>
+                                    Loaded custom drill · <strong>{label}</strong>
+                                  </span>
+                                  <ArrowRight size={12} weight="bold" style={{ marginLeft: 'auto', opacity: 0.7 }} />
+                                </button>
+                              );
+                            }
+                            if (seg.type === 'verify_math') {
+                              return <MathVerifyCard key={i} spec={seg.verify} />;
+                            }
+                            if (seg.type === 'workspace') {
+                              const ws = seg.workspace;
+                              const wsLabel =
+                                ws.label ||
+                                ({
+                                  open_placement: 'Opened Placement Diagnostic',
+                                  open_split_board: 'Opened Split Whiteboard',
+                                  close_split_board: 'Closed Split Whiteboard',
+                                  toggle_sidebar: 'Toggled Curriculum Sidebar',
+                                  hide_sidebar: 'Enabled Focus Mode (Sidebar Hidden)',
+                                  show_sidebar: 'Opened Curriculum Sidebar',
+                                  open_whiteboard: `Opened Whiteboard${ws.whiteboardQuery ? ` · ${ws.whiteboardQuery}` : ''}`,
+                                  open_settings: 'Opened Settings',
+                                }[ws.action]);
+                              return (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  className="tutor-tool-pill"
+                                  onClick={() => executeWorkspaceSpec(ws)}
+                                >
+                                  <SlidersHorizontal size={13} weight="duotone" color="var(--accent-primary)" />
+                                  <span>
+                                    <strong>{wsLabel}</strong>
+                                  </span>
                                 </button>
                               );
                             }

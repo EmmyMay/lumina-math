@@ -63,28 +63,27 @@ export interface DesktopSavedWhiteboard {
   updatedAt: number;
 }
 
+export interface DesktopPracticeAttempt {
+  id: string;
+  skillId: string;
+  tier: number;
+  kind: string;
+  prompt: string;
+  promptLatex?: string;
+  userAnswer: string;
+  correctAnswer: string;
+  isCorrect: boolean;
+  createdAt: number;
+}
+
 export interface DesktopDbApi {
   loadProgress: () => Promise<Record<string, unknown> | null>;
   saveProgress: (snap: unknown) => Promise<void>;
   deleteMistake: (mistakeId: string) => Promise<void>;
   resetProgress: () => Promise<void>;
-  recordAttempt: (
-    attempt: {
-      id: string;
-      skillId: string;
-      tier: number;
-      kind: string;
-      prompt: string;
-      promptLatex?: string;
-      userAnswer: string;
-      correctAnswer: string;
-      isCorrect: boolean;
-      createdAt: number;
-    },
-    dateKey: string
-  ) => Promise<void>;
+  recordAttempt: (attempt: DesktopPracticeAttempt, dateKey: string) => Promise<void>;
   recordStudyMinute: (dateKey: string) => Promise<void>;
-  listAttempts: (skillId?: string, limit?: number) => Promise<unknown[]>;
+  listAttempts: (skillId?: string, limit?: number) => Promise<DesktopPracticeAttempt[]>;
   listThreads: (limit?: number) => Promise<DesktopTutorThread[]>;
   upsertThread: (thread: DesktopTutorThread) => Promise<void>;
   deleteThread: (threadId: string) => Promise<void>;

@@ -4946,6 +4946,87 @@ dialog::backdrop {
   color: var(--text-primary);
 }
 
+.tutor-verify-card {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--bg-surface);
+  border: 1px solid var(--separator);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tutor-verify-card.passed {
+  border-color: rgba(48, 209, 88, 0.32);
+}
+
+.tutor-verify-card.failed {
+  border-color: rgba(255, 159, 10, 0.42);
+}
+
+.tutor-verify-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.tutor-verify-badge {
+  color: var(--text-secondary);
+}
+
+.tutor-verify-val {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--accent-green);
+}
+
+.tutor-verify-card.failed .tutor-verify-val {
+  color: var(--accent-orange);
+}
+
+.tutor-verify-headline {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+
+.tutor-verify-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.tutor-verify-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--bg-grouped);
+}
+
+.tutor-verify-step.bad {
+  background: var(--accent-red-soft);
+}
+
+.tutor-verify-code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-primary);
+}
+
+.tutor-verify-details {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
 .tutor-quiz-card {
   padding: 12px;
   border-radius: 11px;

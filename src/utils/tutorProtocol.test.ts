@@ -7,6 +7,7 @@ import {
   resolveTutorRoute,
   serializeScreenContext,
 } from './tutorProtocol';
+import { runMathVerification } from './mathVerifier';
 import { ALL_SKILLS, ROADMAP } from '../curriculum/roadmap';
 
 describe('Multi-Soul CLI Stream Parser', () => {
@@ -161,6 +162,126 @@ describe('Tutor Protocol Segments & Screen Context', () => {
     for (const tier of ROADMAP) {
       expect(prompt).toContain(tier.labId);
     }
+  });
+
+  it('parses LAB_CONTROL, SAVE_NOTE, RESOLVE_MISTAKE, PRACTICE_SET, VERIFY_MATH, and WORKSPACE tools', () => {
+    const reply = [
+      '<<<LAB_CONTROL\n{"labId":"calculus","dimension":"3d","preset3D":"saddle","cameraPreset":"top","label":"Saddle Top View"}\n>>>',
+      '<<<SAVE_NOTE\n{"skill":"Pythagoras","note":"Always check whether you are solving for a leg or the hypotenuse.","mode":"append"}\n>>>',
+      '<<<RESOLVE_MISTAKE\n{"mistakeId":"m-42","summary":"Mastered sign flip"}\n>>>',
+      '<<<PRACTICE_SET\n{"skillId":"t6-chain-rules","tier":3,"prompt":"Find f\'(2) for f(x)=(3x-1)^2","kind":"number","correctAnswer":"30","visualHint":"Use chain rule","walkthroughSteps":["Outer 2(3x-1)","Times 3 = 6(3x-1)","At x=2 -> 30"]}\n>>>',
+      '<<<VERIFY_MATH\n{"mode":"steps","steps":["2*x + 4 = 12","2*x = 8","x = 4"]}\n>>>',
+      '<<<WORKSPACE\n{"action":"open_placement","label":"Start Placement"}\n>>>',
+    ].join('\n');
+
+    const segs = parseTutorSegments(reply);
+    expect(segs.map((s) => s.type)).toEqual([
+      'lab_control',
+      'save_note',
+      'resolve_mistake',
+      'practice_set',
+      'verify_math',
+      'workspace',
+    ]);
+    if (segs[0].type === 'lab_control') {
+      expect(segs[0].labControl.labId).toBe('calculus-zoom');
+      expect(segs[0].labControl.cameraPreset).toBe('top');
+    }
+    if (segs[1].type === 'save_note') {
+      expect(segs[1].saveNote.skillId).toBe('t3-pythagoras');
+    }
+
+    // Rejects ungradable numeric PRACTICE_SET and invalid WORKSPACE action
+    const invalid =
+      '<<<PRACTICE_SET\n{"prompt":"Bad","kind":"number","correctAnswer":"not-a-number"}\n>>>\n<<<WORKSPACE\n{"action":"delete_everything"}\n>>>';
+    expect(parseTutorSegments(invalid)).toEqual([]);
+
+    // Hides incomplete streaming LAB_CONTROL block
+    expect(parseTutorSegments('Updating...\n<<<LAB_CONTROL\n{"labId":"trig')).toEqual([
+      { type: 'text', content: 'Updating...' },
+    ]);
+  });
+
+  it('deterministically verifies arithmetic, algebraic equivalence, multi-step derivations, and calculus', () => {
+    const evalOk = runMathVerification({ mode: 'eval', expr: '(3^4 - 17) / 8', expected: '8' });
+    expect(evalOk.passed).toBe(true);
+    expect(evalOk.computed).toBe('8');
+
+    const evalBad = runMathVerification({ mode: 'eval', expr: '7 * 8', expected: '54' });
+    expect(evalBad.passed).toBe(false);
+    expect(evalBad.computed).toBe('56');
+
+    expect(
+      runMathVerification({ mode: 'equiv', lhs: '(x + 3)^2', rhs: 'x^2 + 6*x + 9' }).passed
+    ).toBe(true);
+    expect(
+      runMathVerification({ mode: 'equiv', lhs: '(x + 3)^2', rhs: 'x^2 + 9' }).passed
+    ).toBe(false);
+
+    const goodSteps = runMathVerification({
+      mode: 'steps',
+      steps: ['2*x + 4 = 12', '2*x = 8', 'x = 4'],
+    });
+    expect(goodSteps.passed).toBe(true);
+    expect(goodSteps.stepChecks?.every((s) => s.valid)).toBe(true);
+
+    const badSteps = runMathVerification({
+      mode: 'steps',
+      steps: ['2*x + 4 = 12', '2*x = 16', 'x = 8'],
+    });
+    expect(badSteps.passed).toBe(false);
+    expect(badSteps.stepChecks?.[0].valid).toBe(false);
+    expect(badSteps.stepChecks?.[1].valid).toBe(true);
+
+    const deriv = runMathVerification({
+      mode: 'calculus',
+      op: 'derivative',
+      expr: '(3*x - 1)^2',
+      at: 2,
+      expected: '30',
+    });
+    expect(deriv.passed).toBe(true);
+
+    const integ = runMathVerification({
+      mode: 'calculus',
+      op: 'integral',
+      expr: 'x^2',
+      from: 0,
+      to: 3,
+      expected: '9',
+    });
+    expect(integ.passed).toBe(true);
+  });
+
+  it('serializes learner SQLite telemetry & study memory cleanly', () => {
+    const ctx = serializeScreenContext({
+      route: { view: 'roadmap' },
+      unresolvedMistakesCount: 1,
+      masteredSkillsCount: 5,
+      totalSkillsCount: 36,
+      studyMemory: {
+        dailyStreak: 4,
+        totalMinutes: 42,
+        totalAnswered: 28,
+        dueReviewSkills: [{ id: 't3-pythagoras', title: 'Pythagorean Theorem', smartScore: 82 }],
+        weakestSkills: [{ id: 't6-chain-rules', title: 'Chain Rule', smartScore: 45, attempts: 6 }],
+        unresolvedMistakes: [
+          {
+            id: 'm-99',
+            skillId: 't0-negatives',
+            prompt: '-3 - (-5)',
+            userAnswer: '-8',
+            correctAnswer: '2',
+          },
+        ],
+        recentAttemptsSummary: 'Last 10 attempts: 8/10 (80%)',
+        savedWhiteboards: [{ id: 'wb-1', title: 'Parabola Vertex' }],
+      },
+    });
+    expect(ctx).toContain('LEARNER MEMORY & SQLITE TELEMETRY');
+    expect(ctx).toContain('id="m-99"');
+    expect(ctx).toContain('t6-chain-rules');
+    expect(ctx).toContain('Parabola Vertex');
   });
 
   it('safely evaluates mathematical expressions for canvas plotting', () => {

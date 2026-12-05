@@ -30,6 +30,7 @@ interface PracticePanelProps {
   ) => void;
   onPracticeContextChange?: (snap: ActivePracticeSnapshot | null) => void;
   onAskTutor?: (prompt: string) => void;
+  injectedQuestion?: { question: Question; seq: number } | null;
 }
 
 const KEYPAD_KEYS = [
@@ -73,10 +74,16 @@ export function PracticePanel({
   onRecordAnswer,
   onPracticeContextChange,
   onAskTutor,
+  injectedQuestion,
 }: PracticePanelProps) {
   const currentTier = getQuestionTierForScore(progress.smartScore);
   const [question, setQuestion] = useState<Question>(() =>
-    generateQuestion(skill.id, currentTier)
+    injectedQuestion && injectedQuestion.question.skillId === skill.id
+      ? injectedQuestion.question
+      : generateQuestion(skill.id, currentTier)
+  );
+  const [isAgentDrill, setIsAgentDrill] = useState<boolean>(
+    Boolean(injectedQuestion && injectedQuestion.question.skillId === skill.id)
   );
   const [inputValue, setInputValue] = useState('');
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
@@ -92,6 +99,9 @@ export function PracticePanel({
   const [shaking, setShaking] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const prevSkillIdRef = useRef<string>(skill.id);
+  const lastInjectedSeqRef = useRef<number>(
+    injectedQuestion && injectedQuestion.question.skillId === skill.id ? injectedQuestion.seq : 0
+  );
   const focusTimerRef = useRef<number>(0);
 
   const isInteractiveKind =
@@ -152,7 +162,14 @@ export function PracticePanel({
     if (prevSkillIdRef.current === skill.id) return;
     prevSkillIdRef.current = skill.id;
     const tier = getQuestionTierForScore(progress.smartScore);
-    setQuestion(generateQuestion(skill.id, tier));
+    if (injectedQuestion && injectedQuestion.question.skillId === skill.id && injectedQuestion.seq !== lastInjectedSeqRef.current) {
+      lastInjectedSeqRef.current = injectedQuestion.seq;
+      setQuestion(injectedQuestion.question);
+      setIsAgentDrill(true);
+    } else {
+      setQuestion(generateQuestion(skill.id, tier));
+      setIsAgentDrill(false);
+    }
     setExampleQuestion(generateWorkedExample(skill.id, tier));
     setDisplayedScore(progress.smartScore);
     setInputValue('');
@@ -162,7 +179,25 @@ export function PracticePanel({
     setShowExample(false);
     setShaking(false);
     setResult('idle');
-  }, [skill.id, progress.smartScore]);
+  }, [skill.id, progress.smartScore, injectedQuestion]);
+
+  // Apply live custom practice problem injected by the AI Agent
+  useEffect(() => {
+    if (!injectedQuestion) return;
+    if (injectedQuestion.question.skillId !== skill.id) return;
+    if (injectedQuestion.seq === lastInjectedSeqRef.current) return;
+    lastInjectedSeqRef.current = injectedQuestion.seq;
+    setQuestion(injectedQuestion.question);
+    setIsAgentDrill(true);
+    setInputValue('');
+    setSelectedChoice(null);
+    setShowHint(false);
+    setShowExample(false);
+    setShaking(false);
+    setResult('idle');
+    window.clearTimeout(focusTimerRef.current);
+    focusTimerRef.current = window.setTimeout(() => inputRef.current?.focus(), 40);
+  }, [injectedQuestion, skill.id]);
 
   useEffect(() => {
     return () => window.clearTimeout(focusTimerRef.current);
@@ -171,6 +206,7 @@ export function PracticePanel({
   const nextQuestion = useCallback(() => {
     const tier = getQuestionTierForScore(progress.smartScore);
     setQuestion(generateQuestion(skill.id, tier));
+    setIsAgentDrill(false);
     setInputValue('');
     setSelectedChoice(null);
     setShowHint(false);
@@ -393,6 +429,19 @@ export function PracticePanel({
         <>
           {/* ACTIVE PRACTICE QUESTION */}
           <div className="question-area">
+            {isAgentDrill && (
+              <span
+                className="tier-pill"
+                style={{
+                  alignSelf: 'flex-start',
+                  background: 'var(--accent-primary-soft)',
+                  color: 'var(--accent-primary)',
+                  marginBottom: '6px',
+                }}
+              >
+                Custom Agent Drill
+              </span>
+            )}
             <p className="question-prompt">
               <MathText text={question.prompt} />
             </p>

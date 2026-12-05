@@ -88,9 +88,12 @@ function buildLatticeSegments(range: number): Float32Array {
   return new Float32Array(pts);
 }
 
-export const LinearWarp3D: React.FC<LabProps & { externalPresetId?: string; externalPresetSeq?: number }> = ({
+export const LinearWarp3D: React.FC<
+  LabProps & { externalPresetId?: string; externalCameraPreset?: string; externalPresetSeq?: number }
+> = ({
   onMilestone,
   externalPresetId,
+  externalCameraPreset,
   externalPresetSeq,
 }) => {
   const [targetMat, setTargetMat] = useState<Mat3>(PRESETS_3D[1].mat);
@@ -116,6 +119,12 @@ export const LinearWarp3D: React.FC<LabProps & { externalPresetId?: string; exte
       setBlend(1);
     }
   }, [externalPresetId, externalPresetSeq]);
+
+  useEffect(() => {
+    if (externalCameraPreset && CAMERA_PRESETS.some((p) => p.id === externalCameraPreset)) {
+      setCamPreset(externalCameraPreset);
+    }
+  }, [externalCameraPreset, externalPresetSeq]);
 
   const effectiveMat = useMemo<Mat3>(() => {
     const t = blend;

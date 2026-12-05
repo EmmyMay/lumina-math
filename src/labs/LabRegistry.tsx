@@ -28,8 +28,10 @@ export interface MathLabRendererProps extends LabProps {
   defaultDimension?: LabDimension;
   /** Show an inline 2D / 3D switcher bar when uncontrolled. */
   showDimensionToggle?: boolean;
-  /** Optional preset id pushed from the Labs Guided Walkthrough inspector. */
+  /** Optional preset id pushed from the Labs Guided Walkthrough inspector or AI Agent. */
   externalPresetId?: string;
+  /** Optional 3D camera preset id pushed from the AI Agent. */
+  externalCameraPreset?: string;
   /** Monotonic trigger allowing re-applying the same external preset id. */
   externalPresetSeq?: number;
 }
@@ -44,6 +46,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
   defaultDimension,
   showDimensionToggle = true,
   externalPresetId,
+  externalCameraPreset,
   externalPresetSeq,
 }) => {
   const guide = LAB_GUIDES[labId];
@@ -79,6 +82,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
               skillId={skillId}
               onMilestone={onMilestone}
               externalPresetId={externalPresetId}
+              externalCameraPreset={externalCameraPreset}
               externalPresetSeq={externalPresetSeq}
             />
           );
@@ -89,6 +93,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
               skillId={skillId}
               onMilestone={onMilestone}
               externalPresetId={externalPresetId}
+              externalCameraPreset={externalCameraPreset}
               externalPresetSeq={externalPresetSeq}
             />
           );
@@ -99,6 +104,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
               skillId={skillId}
               onMilestone={onMilestone}
               externalPresetId={externalPresetId}
+              externalCameraPreset={externalCameraPreset}
               externalPresetSeq={externalPresetSeq}
             />
           );
@@ -109,6 +115,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
               skillId={skillId}
               onMilestone={onMilestone}
               externalPresetId={externalPresetId}
+              externalCameraPreset={externalCameraPreset}
               externalPresetSeq={externalPresetSeq}
             />
           );
@@ -119,6 +126,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
               skillId={skillId}
               onMilestone={onMilestone}
               externalPresetId={externalPresetId}
+              externalCameraPreset={externalCameraPreset}
               externalPresetSeq={externalPresetSeq}
             />
           );

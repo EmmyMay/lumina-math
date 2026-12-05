@@ -17,13 +17,13 @@ import type { Icon } from '@phosphor-icons/react';
 import type { Question, SkillDefinition, SkillProgress, TierDefinition } from '../types/math';
 import type { LessonStep } from '../utils/router';
 import { ROADMAP } from '../curriculum/roadmap';
-import { MathLabRenderer } from '../labs/LabRegistry';
+import { MathLabRenderer, type LabDimension } from '../labs/LabRegistry';
 import { ChapterIcon } from './ChapterIcon';
 import { ConceptShaderIllustration } from './ConceptShaderIllustration';
 import { InteractiveExplainer } from './InteractiveExplainer';
 import { MathFormula, MathText } from './MathText';
 import { PracticePanel } from './PracticePanel';
-import type { ActivePracticeSnapshot } from '../utils/tutorProtocol';
+import type { ActivePracticeSnapshot, TutorLabControlSpec } from '../utils/tutorProtocol';
 
 interface LessonStudioProps {
   tier: TierDefinition;
@@ -45,6 +45,8 @@ interface LessonStudioProps {
   onSaveAhaNote: (skillId: string, note: string) => void;
   onPracticeContextChange?: (snap: ActivePracticeSnapshot | null) => void;
   onAskTutor?: (prompt: string) => void;
+  labCommand?: { spec: TutorLabControlSpec; seq: number } | null;
+  injectedPractice?: { question: Question; seq: number } | null;
 }
 
 const STEPS: { id: LessonStep; label: string; icon: Icon }[] = [
@@ -70,6 +72,8 @@ export function LessonStudio({
   onSaveAhaNote,
   onPracticeContextChange,
   onAskTutor,
+  labCommand,
+  injectedPractice,
 }: LessonStudioProps) {
   const [stepDir, setStepDir] = useState<'next' | 'prev'>('next');
   const [beatIndex, setBeatIndex] = useState(0);
@@ -77,7 +81,25 @@ export function LessonStudio({
   const [showAllBeats, setShowAllBeats] = useState(false);
   const [experimentIdx, setExperimentIdx] = useState(0);
   const [peekLab, setPeekLab] = useState(false);
+  const [agentLabDim, setAgentLabDim] = useState<LabDimension | undefined>(undefined);
   const prevStepIdxRef = useRef(STEPS.findIndex((s) => s.id === step));
+
+  const matchingLabCmd =
+    labCommand && (!labCommand.spec.labId || labCommand.spec.labId === skill.labId)
+      ? labCommand
+      : null;
+
+  useEffect(() => {
+    if (!matchingLabCmd) return;
+    const { spec } = matchingLabCmd;
+    if (spec.dimension) {
+      setAgentLabDim(spec.dimension);
+    } else if (spec.preset3D || spec.cameraPreset) {
+      setAgentLabDim('3d');
+    } else if (spec.preset2D) {
+      setAgentLabDim('2d');
+    }
+  }, [matchingLabCmd]);
 
   useEffect(() => {
     const nextIdx = STEPS.findIndex((s) => s.id === step);
@@ -105,6 +127,7 @@ export function LessonStudio({
     setShowAllBeats(false);
     setExperimentIdx(0);
     setPeekLab(false);
+    setAgentLabDim(undefined);
   }, [skill.id]);
 
   const stepIndex = STEPS.findIndex((s) => s.id === step);
@@ -537,7 +560,16 @@ export function LessonStudio({
           <section className="surface-card shader-wrapper" aria-label="Interactive math lab">
             <MathLabRenderer
               labId={skill.labId}
-              preset={skill.labPreset}
+              dimension={agentLabDim}
+              onDimensionChange={setAgentLabDim}
+              preset={
+                matchingLabCmd?.spec.preset2D
+                  ? { ...(skill.labPreset ?? {}), ...matchingLabCmd.spec.preset2D }
+                  : skill.labPreset
+              }
+              externalPresetId={matchingLabCmd?.spec.preset3D}
+              externalCameraPreset={matchingLabCmd?.spec.cameraPreset}
+              externalPresetSeq={matchingLabCmd?.seq}
               skillId={skill.id}
               onMilestone={(idx) => {
                 const challenge = skill.discoveryChallenges[idx];
@@ -619,6 +651,7 @@ export function LessonStudio({
             onRecordAnswer={onRecordAnswer}
             onPracticeContextChange={onPracticeContextChange}
             onAskTutor={onAskTutor}
+            injectedQuestion={injectedPractice}
           />
 
           <div

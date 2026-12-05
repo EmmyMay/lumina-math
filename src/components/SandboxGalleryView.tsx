@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CaretRight,
@@ -12,11 +12,13 @@ import { MathLabRenderer, type LabDimension } from '../labs/LabRegistry';
 import { LAB_GUIDES, type LabWalkthroughStep } from '../labs/labGuideData';
 import { ChapterIcon } from './ChapterIcon';
 import { MathFormula, MathText } from './MathText';
+import type { TutorLabControlSpec } from '../utils/tutorProtocol';
 
 interface SandboxGalleryViewProps {
   activeLabId: LabId;
   onSelectLab: (labId: LabId) => void;
   onJumpToTierSkill: (skillId: string) => void;
+  labCommand?: { spec: TutorLabControlSpec; seq: number } | null;
 }
 
 export function SandboxGalleryView(props: SandboxGalleryViewProps) {
@@ -27,6 +29,7 @@ function SandboxGalleryInner({
   activeLabId,
   onSelectLab,
   onJumpToTierSkill,
+  labCommand,
 }: SandboxGalleryViewProps) {
   const activeTier =
     ROADMAP.find((t) => t.labId === activeLabId) ?? ROADMAP[0];
@@ -39,16 +42,42 @@ function SandboxGalleryInner({
   const [preset3D, setPreset3D] = useState<string | undefined>(
     guide.walkthrough[0]?.preset3D
   );
+  const [cameraPreset, setCameraPreset] = useState<string | undefined>(undefined);
   const [preset3DSeq, setPreset3DSeq] = useState(0);
   const [preset2D, setPreset2D] = useState<Record<string, number> | undefined>(
     guide.walkthrough[0]?.preset2D
   );
+
+  // Apply live AI Agent lab control commands
+  useEffect(() => {
+    if (!labCommand) return;
+    const { spec } = labCommand;
+    if (spec.labId && spec.labId !== activeLabId) return;
+    if (spec.dimension) {
+      setDimension(spec.dimension === '3d' && !guide.has3D ? '2d' : spec.dimension);
+    } else if ((spec.preset3D || spec.cameraPreset) && guide.has3D) {
+      setDimension('3d');
+    } else if (spec.preset2D && !spec.preset3D) {
+      setDimension('2d');
+    }
+    if (spec.preset3D) {
+      setPreset3D(spec.preset3D);
+    }
+    if (spec.cameraPreset) {
+      setCameraPreset(spec.cameraPreset);
+    }
+    if (spec.preset2D) {
+      setPreset2D({ ...spec.preset2D });
+    }
+    setPreset3DSeq((n) => n + 1);
+  }, [labCommand, activeLabId, guide.has3D]);
 
   const handleSelectStep = (step: LabWalkthroughStep, idx: number) => {
     setActiveStepIdx(idx);
     if (step.preset3D && guide.has3D) {
       setDimension('3d');
       setPreset3D(step.preset3D);
+      setCameraPreset(undefined);
       setPreset3DSeq((n) => n + 1);
     } else if (step.preset2D) {
       setDimension('2d');
@@ -154,6 +183,7 @@ function SandboxGalleryInner({
             onDimensionChange={setDimension}
             preset={preset2D}
             externalPresetId={preset3D}
+            externalCameraPreset={cameraPreset}
             externalPresetSeq={preset3DSeq}
             showDimensionToggle={false}
           />

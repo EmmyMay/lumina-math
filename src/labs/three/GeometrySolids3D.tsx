@@ -44,9 +44,12 @@ function setCylinderBetween(
   mesh.setMatrixAt(idx, _mat);
 }
 
-export const GeometrySolids3D: React.FC<LabProps & { externalPresetId?: string; externalPresetSeq?: number }> = ({
+export const GeometrySolids3D: React.FC<
+  LabProps & { externalPresetId?: string; externalCameraPreset?: string; externalPresetSeq?: number }
+> = ({
   onMilestone,
   externalPresetId,
+  externalCameraPreset,
   externalPresetSeq,
 }) => {
   const [mode, setMode] = useState<Geom3DMode>('conics');
@@ -77,6 +80,12 @@ export const GeometrySolids3D: React.FC<LabProps & { externalPresetId?: string; 
       setMode('conics'); setTiltDeg(70); setPlaneY(0.45);
     }
   }, [externalPresetId, externalPresetSeq]);
+
+  useEffect(() => {
+    if (externalCameraPreset && CAMERA_PRESETS.some((p) => p.id === externalCameraPreset)) {
+      setCamPreset(externalCameraPreset);
+    }
+  }, [externalCameraPreset, externalPresetSeq]);
 
   const floorDiag = Math.hypot(a, b);
   const spaceDiag = Math.hypot(floorDiag, c);

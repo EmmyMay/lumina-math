@@ -10,7 +10,7 @@ import {
   Sidebar,
   Sparkle,
 } from '@phosphor-icons/react';
-import type { LabId } from './types/math';
+import type { LabId, Question } from './types/math';
 import { ALL_SKILLS, getSkillById, getTierById } from './curriculum/roadmap';
 import { useProgressStore } from './store/useProgressStore';
 import { loadLocalJson, savePersistedJson } from './store/desktopStorage';
@@ -29,7 +29,12 @@ import type {
   ActivePracticeSnapshot,
   PinnedContext,
   ScreenSnapshot,
+  StudyMemorySnapshot,
   TutorHighlightSpec,
+  TutorLabControlSpec,
+  TutorPracticeProblemSpec,
+  TutorSaveNoteSpec,
+  TutorWorkspaceAction,
 } from './utils/tutorProtocol';
 
 const WORKSPACE_PREFS_KEY = 'lumina-workspace-prefs-v1';
@@ -96,8 +101,11 @@ export default function App() {
   const [pinnedContext, setPinnedContext] = useState<PinnedContext | null>(null);
   const [tutorPendingPrompt, setTutorPendingPrompt] = useState<string | null>(null);
   const [practiceStatus, setPracticeStatus] = useState<'idle' | 'correct' | 'incorrect' | null>(null);
+  const [labCommand, setLabCommand] = useState<{ spec: TutorLabControlSpec; seq: number } | null>(null);
+  const [injectedPractice, setInjectedPractice] = useState<{ question: Question; seq: number } | null>(null);
   const practiceSnapRef = useRef<ActivePracticeSnapshot | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
+  const toolSeqRef = useRef(0);
 
   // Persist workspace pane layout + last visited path for instant desktop resume
   useEffect(() => {
@@ -349,6 +357,137 @@ export default function App() {
     [state.mistakes]
   );
 
+  const studyMemory = useMemo<StudyMemorySnapshot>(() => {
+    const dueReviewSkills = dueReviewSkillIds
+      .map((id) => {
+        const s = getSkillById(id);
+        if (!s) return null;
+        return { id, title: s.title, smartScore: getSkillProgress(id).smartScore };
+      })
+      .filter((x): x is { id: string; title: string; smartScore: number } => x !== null);
+
+    const weakestSkills = ALL_SKILLS.map((s) => {
+      const p = getSkillProgress(s.id);
+      return { id: s.id, title: s.title, smartScore: p.smartScore, attempts: p.attempts };
+    })
+      .filter((s) => s.attempts > 0 && s.smartScore < 85)
+      .sort((a, b) => a.smartScore - b.smartScore || b.attempts - a.attempts)
+      .slice(0, 6);
+
+    const unresolvedMistakes = state.mistakes
+      .filter((m) => !m.resolved)
+      .slice(0, 8)
+      .map((m) => ({
+        id: m.id,
+        skillId: m.skillId,
+        prompt: m.prompt,
+        userAnswer: m.userAnswer,
+        correctAnswer: m.correctAnswer,
+      }));
+
+    const currentAhaNote =
+      route.view === 'lesson' ? getSkillProgress(activeSkill.id).ahaNote || undefined : undefined;
+
+    return {
+      dailyStreak: state.dailyStreak,
+      totalMinutes: state.totalMinutes,
+      totalAnswered: state.totalAnswered,
+      dueReviewSkills,
+      weakestSkills,
+      unresolvedMistakes,
+      currentAhaNote,
+    };
+  }, [
+    dueReviewSkillIds,
+    getSkillProgress,
+    state.mistakes,
+    state.dailyStreak,
+    state.totalMinutes,
+    state.totalAnswered,
+    route.view,
+    activeSkill.id,
+  ]);
+
+  const handleAgentLabControl = useCallback(
+    (spec: TutorLabControlSpec) => {
+      const seq = ++toolSeqRef.current;
+      setLabCommand({ spec, seq });
+      const cur = routeRef.current;
+      if (spec.labId) {
+        const alreadyOnMatchingLessonLab =
+          cur.view === 'lesson' &&
+          cur.step === 'explore' &&
+          getSkillById(cur.skillId)?.labId === spec.labId;
+        const alreadyOnMatchingStandaloneLab =
+          cur.view === 'labs' && cur.labId === spec.labId;
+        if (!alreadyOnMatchingLessonLab && !alreadyOnMatchingStandaloneLab) {
+          navigate({ view: 'labs', labId: spec.labId }, { scrollTop: false });
+        }
+      } else if (cur.view === 'lesson' && cur.step !== 'explore') {
+        navigate({ view: 'lesson', skillId: cur.skillId, step: 'explore' }, { scrollTop: false });
+      }
+    },
+    [navigate]
+  );
+
+  const handleAgentSaveNote = useCallback(
+    (spec: TutorSaveNoteSpec) => {
+      const cur = routeRef.current;
+      const targetSkillId =
+        spec.skillId || (cur.view === 'lesson' ? cur.skillId : activeSkill.id);
+      const existing = getSkillProgress(targetSkillId).ahaNote.trim();
+      const nextNote =
+        spec.mode === 'replace' || !existing
+          ? spec.note
+          : `${existing}\n\n${spec.note}`;
+      setAhaNote(targetSkillId, nextNote);
+    },
+    [activeSkill.id, getSkillProgress, setAhaNote]
+  );
+
+  const handleAgentInjectPractice = useCallback(
+    (spec: TutorPracticeProblemSpec) => {
+      const cur = routeRef.current;
+      const targetSkillId =
+        spec.skillId || (cur.view === 'lesson' ? cur.skillId : activeSkill.id);
+      const seq = ++toolSeqRef.current;
+      const customQ: Question = {
+        id: `agent-custom-${Date.now()}-${seq}`,
+        skillId: targetSkillId,
+        tier: spec.tier ?? 2,
+        prompt: spec.prompt,
+        promptLatex: spec.promptLatex,
+        visual: spec.visual,
+        kind: spec.kind,
+        choices: spec.choices,
+        correctAnswer: spec.correctAnswer,
+        displayAnswerLatex: spec.displayAnswerLatex ?? spec.correctAnswer,
+        numericTolerance: spec.numericTolerance,
+        visualHint: spec.visualHint,
+        walkthroughSteps: spec.walkthroughSteps,
+      };
+      setInjectedPractice({ question: customQ, seq });
+      if (cur.view !== 'lesson' || cur.skillId !== targetSkillId || cur.step !== 'practice') {
+        navigate({ view: 'lesson', skillId: targetSkillId, step: 'practice' });
+      }
+    },
+    [activeSkill.id, navigate]
+  );
+
+  const handleAgentWorkspace = useCallback((action: TutorWorkspaceAction) => {
+    if (action === 'open_placement') {
+      setPlacementOpen(true);
+    } else if (action === 'open_settings') {
+      setSettingsOpen(true);
+    } else if (action === 'hide_sidebar') {
+      setSidebarOpen(false);
+    } else if (action === 'show_sidebar') {
+      setSidebarOpen(true);
+    } else if (action === 'toggle_sidebar') {
+      setSidebarOpen((v) => !v);
+    }
+  }, []);
+
   const screenSnapshot = useMemo<ScreenSnapshot>(
     () => ({
       route,
@@ -366,6 +505,7 @@ export default function App() {
       unresolvedMistakesCount,
       masteredSkillsCount,
       totalSkillsCount: ALL_SKILLS.length,
+      studyMemory,
     }),
     [
       route,
@@ -374,6 +514,7 @@ export default function App() {
       pinnedContext,
       unresolvedMistakesCount,
       masteredSkillsCount,
+      studyMemory,
     ]
   );
 
@@ -623,6 +764,8 @@ export default function App() {
                     onSaveAhaNote={setAhaNote}
                     onPracticeContextChange={handlePracticeContextChange}
                     onAskTutor={askTutorWithPrompt}
+                    labCommand={labCommand}
+                    injectedPractice={injectedPractice}
                   />
                 )}
 
@@ -631,6 +774,7 @@ export default function App() {
                     activeLabId={route.labId}
                     onSelectLab={(labId) => navigate({ view: 'labs', labId }, { scrollTop: false })}
                     onJumpToTierSkill={(sid) => openSkill(sid)}
+                    labCommand={labCommand}
                   />
                 )}
 
@@ -666,6 +810,11 @@ export default function App() {
           onConsumePendingPrompt={handleConsumePendingPrompt}
           onNavigate={navigate}
           onHighlightOnScreen={handleHighlightOnScreen}
+          onLabControl={handleAgentLabControl}
+          onSaveNote={handleAgentSaveNote}
+          onResolveMistake={resolveMistake}
+          onInjectPractice={handleAgentInjectPractice}
+          onWorkspaceAction={handleAgentWorkspace}
         />
       </div>
 

@@ -19,8 +19,11 @@ function bivariatePdf(x: number, y: number, rho: number, sigma: number): number 
   return norm * Math.exp(exponent) * 11.5; // visually scaled height
 }
 
-export const Probability3D: React.FC<LabProps & { externalPresetId?: string; externalPresetSeq?: number }> = ({
+export const Probability3D: React.FC<
+  LabProps & { externalPresetId?: string; externalCameraPreset?: string; externalPresetSeq?: number }
+> = ({
   externalPresetId,
+  externalCameraPreset,
   externalPresetSeq,
 }) => {
   const [rho, setRho] = useState(0.6);
@@ -41,6 +44,12 @@ export const Probability3D: React.FC<LabProps & { externalPresetId?: string; ext
       setRho(-0.75); setSliceX(1.0); setSigma(1.0);
     }
   }, [externalPresetId, externalPresetSeq]);
+
+  useEffect(() => {
+    if (externalCameraPreset && CAMERA_PRESETS.some((p) => p.id === externalCameraPreset)) {
+      setCamPreset(externalCameraPreset);
+    }
+  }, [externalCameraPreset, externalPresetSeq]);
 
   const condMeanY = rho * sliceX;
   const condStdY = sigma * Math.sqrt(Math.max(1 - rho * rho, 0.05));

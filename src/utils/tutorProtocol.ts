@@ -1,6 +1,8 @@
-import type { LabId, Question, QuestionVisual, SkillDefinition, TierDefinition } from '../types/math';
+import type { LabId, Question, QuestionChoice, QuestionVisual, SkillDefinition, TierDefinition } from '../types/math';
 import { ALL_SKILLS, getSkillById, ROADMAP } from '../curriculum/roadmap';
 import type { AppRoute, LessonStep } from './router';
+import { parseMathAnswer } from './mathEval';
+import type { MathVerifySpec } from './mathVerifier';
 
 export type TutorMode = 'socratic' | 'explain' | 'quiz';
 
@@ -18,6 +20,24 @@ export interface ActivePracticeSnapshot {
   streak: number;
 }
 
+export interface StudyMemorySnapshot {
+  dailyStreak: number;
+  totalMinutes: number;
+  totalAnswered: number;
+  dueReviewSkills: { id: string; title: string; smartScore: number }[];
+  weakestSkills: { id: string; title: string; smartScore: number; attempts: number }[];
+  unresolvedMistakes: {
+    id: string;
+    skillId: string;
+    prompt: string;
+    userAnswer: string;
+    correctAnswer: string;
+  }[];
+  recentAttemptsSummary?: string;
+  currentAhaNote?: string;
+  savedWhiteboards?: { id: string; title: string; subtitle?: string | null }[];
+}
+
 export interface ScreenSnapshot {
   route: AppRoute;
   tier?: TierDefinition;
@@ -29,6 +49,7 @@ export interface ScreenSnapshot {
   unresolvedMistakesCount: number;
   masteredSkillsCount: number;
   totalSkillsCount: number;
+  studyMemory?: StudyMemorySnapshot;
 }
 
 export interface TutorActionSpec {
@@ -40,6 +61,58 @@ export interface TutorNavigateSpec {
   label: string;
   route: AppRoute;
   reason?: string;
+}
+
+export interface TutorLabControlSpec {
+  labId?: LabId;
+  dimension?: '2d' | '3d';
+  preset3D?: string;
+  preset2D?: Record<string, number>;
+  cameraPreset?: string;
+  label?: string;
+}
+
+export interface TutorSaveNoteSpec {
+  skillId?: string;
+  note: string;
+  mode?: 'append' | 'replace';
+}
+
+export interface TutorResolveMistakeSpec {
+  mistakeId: string;
+  summary?: string;
+}
+
+export interface TutorPracticeProblemSpec {
+  skillId?: string;
+  prompt: string;
+  promptLatex?: string;
+  kind: 'number' | 'fraction' | 'choice';
+  correctAnswer: string;
+  displayAnswerLatex?: string;
+  choices?: QuestionChoice[];
+  visual?: QuestionVisual;
+  visualHint: string;
+  walkthroughSteps: string[];
+  tier?: 1 | 2 | 3;
+  numericTolerance?: number;
+}
+
+export type TutorWorkspaceAction =
+  | 'open_placement'
+  | 'open_split_board'
+  | 'close_split_board'
+  | 'toggle_sidebar'
+  | 'hide_sidebar'
+  | 'show_sidebar'
+  | 'open_whiteboard'
+  | 'open_settings';
+
+export interface TutorWorkspaceSpec {
+  action: TutorWorkspaceAction;
+  whiteboardId?: string;
+  whiteboardQuery?: string;
+  label?: string;
 }
 
 export interface TutorHighlightSpec {
@@ -177,6 +250,12 @@ export type TutorSegment =
   | { type: 'visual'; visual: QuestionVisual }
   | { type: 'action'; action: TutorActionSpec }
   | { type: 'navigate'; navigate: TutorNavigateSpec }
+  | { type: 'lab_control'; labControl: TutorLabControlSpec }
+  | { type: 'save_note'; saveNote: TutorSaveNoteSpec }
+  | { type: 'resolve_mistake'; resolveMistake: TutorResolveMistakeSpec }
+  | { type: 'practice_set'; practice: TutorPracticeProblemSpec }
+  | { type: 'verify_math'; verify: MathVerifySpec }
+  | { type: 'workspace'; workspace: TutorWorkspaceSpec }
   | { type: 'highlight'; highlight: TutorHighlightSpec }
   | { type: 'quiz'; quiz: TutorMiniQuizSpec };
 
@@ -252,7 +331,44 @@ export function buildTutorSystemPrompt(mode: TutorMode = 'socratic'): string {
     '  - Journal & Mistake Review: {"view":"journal"}',
     'Rule: Emit <<<NAVIGATE>>> (it moves the app right away!) whenever the user asks to go/take/open/switch to a lesson, tab, lab, next lesson, journal, or home. Only use <<<ACTION>>> for optional buttons the user did not explicitly ask to open immediately.',
     '',
-    '5. Optional clickable navigation suggestion button (does not auto-navigate):',
+    '5. LIVE 2D/3D LAB CONTROL — Drive the interactive math labs in real time (toggle 2D/3D, switch presets, rotate 3D cameras, or set 2D sliders) while explaining:',
+    '<<<LAB_CONTROL',
+    '{"labId":"geometry-sdf","dimension":"3d","preset3D":"parabola","cameraPreset":"iso","label":"Slice Cone at 45° (Parabola)"}',
+    '>>>',
+    'Supported 3D lab presets & cameras:',
+    '  - geometry-sdf: preset3D = "circle"|"ellipse"|"parabola"|"hyperbola"|"pythagoras3d", cameraPreset = "iso"|"front"|"top"',
+    '  - trig-wave: preset3D = "helix"|"circle"|"sine"|"cosine"|"fast", cameraPreset = "iso"|"circle"|"sine"|"cosine"',
+    '  - linear-warp: preset3D = "identity"|"shear"|"stretch"|"rotate"|"flatten"|"mirror", cameraPreset = "iso"|"xy"|"top"',
+    '  - calculus-zoom: preset3D = "peak"|"saddle"|"bowl"|"riemann"|"gradient", cameraPreset = "iso"|"side"|"top"',
+    '  - probability-lab: preset3D = "independent"|"correlated"|"negative", cameraPreset = "iso"|"slice"|"top"',
+    '  - 2D labs accept preset2D numeric overrides (e.g. arithmetic-studio: {"mode":0,"rows":4,"cols":6} or {"mode":1,"place":100,"value":349}).',
+    '',
+    '6. JOURNAL & NOTES WRITER — Save a crisp takeaway to a lesson’s Aha Note, or mark a Mistake Notebook entry resolved once the learner masters it:',
+    '<<<SAVE_NOTE',
+    '{"skillId":"t3-pythagoras","note":"Right triangles satisfy a² + b² = c²; solve for a leg with b = √(c² - a²).","mode":"append"}',
+    '>>>',
+    '<<<RESOLVE_MISTAKE',
+    '{"mistakeId":"<exact mistake id from LEARNER MEMORY>","summary":"Learner proved sign-flip mastery"}',
+    '>>>',
+    '',
+    '7. CUSTOM PRACTICE INJECTOR — Load a tailored practice problem straight into the Practice stage (with real grading, hints, and SmartScore tracking) when the learner asks for a custom drill, harder problem, or retry of a mistake:',
+    '<<<PRACTICE_SET',
+    '{"skillId":"t6-chain-rules","tier":3,"prompt":"Find $f\'(2)$ for $f(x) = (3x - 1)^2$.","promptLatex":"f(x) = (3x - 1)^2,\\\\; f\'(2) = ?","kind":"number","correctAnswer":"30","displayAnswerLatex":"30","visualHint":"Differentiate outer square $2(3x-1)$ then multiply by inner derivative $3$.","walkthroughSteps":["Outer derivative: $2(3x - 1)$.","Multiply by inner derivative $3$: $6(3x - 1)$.","Plug in $x = 2$: $6(5) = 30$."]}',
+    '>>>',
+    '',
+    '8. EXACT DETERMINISTIC MATH VERIFIER — Run our built-in local math engine to verify numbers, algebraic equivalence, multi-step derivations, derivatives, or definite integrals with ZERO arithmetic errors:',
+    '<<<VERIFY_MATH',
+    '{"mode":"steps","label":"Check equation steps","steps":["2*x + 4 = 12","2*x = 8","x = 4"]}',
+    '>>>',
+    'Modes: {"mode":"eval","expr":"(3^4 - 17)/8","expected":"8"}, {"mode":"equiv","lhs":"(x+3)^2","rhs":"x^2+6*x+9"}, {"mode":"steps","steps":[...]}, {"mode":"calculus","op":"derivative","expr":"(3*x-1)^2","at":2,"expected":"30"} or {"mode":"calculus","op":"integral","expr":"x^2","from":0,"to":3,"expected":"9"}.',
+    '',
+    '9. WORKSPACE & SAVED WHITEBOARD CONTROL — Manage the studio UI or reopen saved whiteboards from SQLite:',
+    '<<<WORKSPACE',
+    '{"action":"open_placement","label":"Launch Placement Check"}',
+    '>>>',
+    'Valid workspace actions: "open_placement", "open_split_board", "close_split_board", "hide_sidebar", "show_sidebar", "toggle_sidebar", "open_whiteboard" (with whiteboardId or whiteboardQuery), "open_settings".',
+    '',
+    '10. Optional clickable navigation suggestion button (does not auto-navigate):',
     '<<<ACTION',
     '{"label":"Open 3D Waves & Helix Lab","route":{"view":"labs","labId":"trig-wave"}}',
     '>>>',
@@ -312,6 +428,52 @@ export function serializeScreenContext(snap: ScreenSnapshot): string {
     }
     lines.push(`Expected Target (do not spoil unless asked): ${p.question.correctAnswer}`);
     lines.push(`Visual Hint: ${p.question.visualHint}`);
+  }
+
+  if (snap.studyMemory) {
+    const mem = snap.studyMemory;
+    lines.push(`--- LEARNER MEMORY & SQLITE TELEMETRY ---`);
+    lines.push(
+      `Streak: ${mem.dailyStreak}d · Total Study: ${mem.totalMinutes} min · Total Answered: ${mem.totalAnswered}`
+    );
+    if (mem.currentAhaNote) {
+      lines.push(`Active Skill Aha Note: "${mem.currentAhaNote.slice(0, 260)}"`);
+    }
+    if (mem.dueReviewSkills.length > 0) {
+      lines.push(
+        `Due for Spaced-Repetition Review: ${mem.dueReviewSkills
+          .slice(0, 5)
+          .map((s) => `${s.id} (${cleanDirectoryTitle(s.title)}, score ${s.smartScore})`)
+          .join('; ')}`
+      );
+    }
+    if (mem.weakestSkills.length > 0) {
+      lines.push(
+        `Weakest Practiced Skills: ${mem.weakestSkills
+          .slice(0, 5)
+          .map((s) => `${s.id} (${cleanDirectoryTitle(s.title)}, score ${s.smartScore}, ${s.attempts} tries)`)
+          .join('; ')}`
+      );
+    }
+    if (mem.unresolvedMistakes.length > 0) {
+      lines.push(`Recent Unresolved Mistakes (use exact id for <<<RESOLVE_MISTAKE>>>):`);
+      for (const m of mem.unresolvedMistakes.slice(0, 6)) {
+        lines.push(
+          `  - id="${m.id}" [${m.skillId}]: "${m.prompt.slice(0, 90)}" | answered "${m.userAnswer}", expected "${m.correctAnswer}"`
+        );
+      }
+    }
+    if (mem.recentAttemptsSummary) {
+      lines.push(`Recent SQLite Attempts: ${mem.recentAttemptsSummary}`);
+    }
+    if (mem.savedWhiteboards && mem.savedWhiteboards.length > 0) {
+      lines.push(
+        `Saved Whiteboards in SQLite: ${mem.savedWhiteboards
+          .slice(0, 8)
+          .map((w) => `id="${w.id}" ("${w.title}")`)
+          .join(', ')}`
+      );
+    }
   }
 
   return lines.join('\n');
@@ -652,7 +814,7 @@ function normalizeLookupText(s: string): string {
     .trim();
 }
 
-function resolveSkillId(rawQuery: string): string | null {
+export function resolveSkillId(rawQuery: string): string | null {
   const trimmed = rawQuery.trim();
   if (!trimmed) return null;
 
@@ -703,7 +865,7 @@ function resolveSkillId(rawQuery: string): string | null {
   return bestScore >= 2 ? bestSkillId : null;
 }
 
-function resolveLabId(rawQuery: string): LabId | null {
+export function resolveLabId(rawQuery: string): LabId | null {
   const trimmed = rawQuery.trim().toLowerCase();
   if (!trimmed) return null;
   if (VALID_LAB_IDS.has(trimmed as LabId)) return trimmed as LabId;
@@ -791,19 +953,247 @@ function describeTutorRoute(route: AppRoute): string {
   }
 }
 
+const VALID_WORKSPACE_ACTIONS = new Set<TutorWorkspaceAction>([
+  'open_placement',
+  'open_split_board',
+  'close_split_board',
+  'toggle_sidebar',
+  'hide_sidebar',
+  'show_sidebar',
+  'open_whiteboard',
+  'open_settings',
+]);
+
+function normalizeLabControl(parsed: Record<string, unknown>): TutorLabControlSpec | null {
+  const rawLab =
+    typeof parsed.labId === 'string'
+      ? parsed.labId
+      : typeof parsed.lab === 'string'
+        ? parsed.lab
+        : '';
+  const labId = rawLab ? resolveLabId(rawLab) ?? undefined : undefined;
+  const dimension =
+    parsed.dimension === '2d' || parsed.dimension === '3d' ? parsed.dimension : undefined;
+  const preset3D =
+    typeof parsed.preset3D === 'string' && parsed.preset3D.trim()
+      ? parsed.preset3D.trim()
+      : typeof parsed.preset === 'string' && parsed.preset.trim()
+        ? parsed.preset.trim()
+        : undefined;
+  const cameraPreset =
+    typeof parsed.cameraPreset === 'string' && parsed.cameraPreset.trim()
+      ? parsed.cameraPreset.trim()
+      : typeof parsed.camera === 'string' && parsed.camera.trim()
+        ? parsed.camera.trim()
+        : undefined;
+
+  let preset2D: Record<string, number> | undefined;
+  if (parsed.preset2D && typeof parsed.preset2D === 'object' && !Array.isArray(parsed.preset2D)) {
+    const clean: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed.preset2D as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v)) clean[k] = v;
+    }
+    if (Object.keys(clean).length > 0) preset2D = clean;
+  }
+
+  if (!labId && !dimension && !preset3D && !preset2D && !cameraPreset) return null;
+
+  return {
+    labId,
+    dimension,
+    preset3D,
+    preset2D,
+    cameraPreset,
+    label: typeof parsed.label === 'string' && parsed.label.trim() ? parsed.label.trim() : undefined,
+  };
+}
+
+function normalizePracticeProblem(parsed: Record<string, unknown>): TutorPracticeProblemSpec | null {
+  const prompt = typeof parsed.prompt === 'string' ? parsed.prompt.trim() : '';
+  const correctAnswer =
+    typeof parsed.correctAnswer === 'string'
+      ? parsed.correctAnswer.trim()
+      : typeof parsed.correctAnswer === 'number' && Number.isFinite(parsed.correctAnswer)
+        ? String(parsed.correctAnswer)
+        : '';
+  const kind =
+    parsed.kind === 'number' || parsed.kind === 'fraction' || parsed.kind === 'choice'
+      ? parsed.kind
+      : null;
+
+  if (!prompt || !correctAnswer || !kind) return null;
+
+  if (kind === 'number' || kind === 'fraction') {
+    if (parseMathAnswer(correctAnswer) === null) return null;
+  }
+
+  let choices: QuestionChoice[] | undefined;
+  if (kind === 'choice') {
+    if (!Array.isArray(parsed.choices) || parsed.choices.length < 2) return null;
+    choices = parsed.choices
+      .map((c) => {
+        if (typeof c === 'string') return { label: c, value: c };
+        if (c && typeof c === 'object') {
+          const obj = c as Record<string, unknown>;
+          const label = typeof obj.label === 'string' ? obj.label : String(obj.value ?? '');
+          const value = typeof obj.value === 'string' ? obj.value : label;
+          const latex = typeof obj.latex === 'string' ? obj.latex : undefined;
+          if (!label || !value) return null;
+          return { label, value, latex };
+        }
+        return null;
+      })
+      .filter((c): c is QuestionChoice => c !== null);
+    if (choices.length < 2) return null;
+    const hasMatch = choices.some(
+      (c) => c.value.trim().toLowerCase() === correctAnswer.toLowerCase()
+    );
+    if (!hasMatch) return null;
+  }
+
+  const rawSkill =
+    typeof parsed.skillId === 'string'
+      ? parsed.skillId
+      : typeof parsed.skill === 'string'
+        ? parsed.skill
+        : '';
+  const skillId = rawSkill ? resolveSkillId(rawSkill) ?? undefined : undefined;
+
+  let visual: QuestionVisual | undefined;
+  if (
+    parsed.visual &&
+    typeof parsed.visual === 'object' &&
+    typeof (parsed.visual as Record<string, unknown>).type === 'string' &&
+    VALID_VISUAL_TYPES.has((parsed.visual as Record<string, unknown>).type as string)
+  ) {
+    visual = parsed.visual as unknown as QuestionVisual;
+  }
+
+  const walkthroughSteps = Array.isArray(parsed.walkthroughSteps)
+    ? parsed.walkthroughSteps.map(String).filter((s) => s.trim().length > 0)
+    : [];
+
+  const tier =
+    parsed.tier === 1 || parsed.tier === 2 || parsed.tier === 3 ? parsed.tier : 2;
+
+  return {
+    skillId,
+    prompt,
+    promptLatex: typeof parsed.promptLatex === 'string' ? parsed.promptLatex : undefined,
+    kind,
+    correctAnswer,
+    displayAnswerLatex:
+      typeof parsed.displayAnswerLatex === 'string' ? parsed.displayAnswerLatex : correctAnswer,
+    choices,
+    visual,
+    visualHint:
+      typeof parsed.visualHint === 'string' && parsed.visualHint.trim()
+        ? parsed.visualHint.trim()
+        : 'Break the expression into smaller steps and check your signs.',
+    walkthroughSteps:
+      walkthroughSteps.length > 0
+        ? walkthroughSteps
+        : [`Verify the result step by step to arrive at $${correctAnswer}$.`],
+    tier,
+    numericTolerance:
+      typeof parsed.numericTolerance === 'number' && parsed.numericTolerance > 0
+        ? parsed.numericTolerance
+        : undefined,
+  };
+}
+
+function normalizeMathVerify(parsed: Record<string, unknown>): MathVerifySpec | null {
+  const mode = typeof parsed.mode === 'string' ? parsed.mode.trim().toLowerCase() : '';
+  const label = typeof parsed.label === 'string' && parsed.label.trim() ? parsed.label.trim() : undefined;
+
+  if (mode === 'eval' && typeof parsed.expr === 'string' && parsed.expr.trim()) {
+    return {
+      mode: 'eval',
+      expr: parsed.expr.trim(),
+      expected:
+        parsed.expected !== undefined && parsed.expected !== null
+          ? String(parsed.expected)
+          : undefined,
+      label,
+    };
+  }
+  if (
+    mode === 'equiv' &&
+    typeof parsed.lhs === 'string' &&
+    parsed.lhs.trim() &&
+    typeof parsed.rhs === 'string' &&
+    parsed.rhs.trim()
+  ) {
+    return {
+      mode: 'equiv',
+      lhs: parsed.lhs.trim(),
+      rhs: parsed.rhs.trim(),
+      label,
+    };
+  }
+  if (mode === 'steps' && Array.isArray(parsed.steps)) {
+    const steps = parsed.steps.map(String).map((s) => s.trim()).filter(Boolean);
+    if (steps.length >= 2) {
+      return { mode: 'steps', steps, label };
+    }
+  }
+  if (
+    mode === 'calculus' &&
+    (parsed.op === 'derivative' || parsed.op === 'integral') &&
+    typeof parsed.expr === 'string' &&
+    parsed.expr.trim()
+  ) {
+    if (parsed.op === 'derivative' && isFiniteNum(parsed.at)) {
+      return {
+        mode: 'calculus',
+        op: 'derivative',
+        expr: parsed.expr.trim(),
+        at: parsed.at,
+        expected:
+          parsed.expected !== undefined && parsed.expected !== null
+            ? String(parsed.expected)
+            : undefined,
+        label,
+      };
+    }
+    if (parsed.op === 'integral' && isFiniteNum(parsed.from) && isFiniteNum(parsed.to)) {
+      return {
+        mode: 'calculus',
+        op: 'integral',
+        expr: parsed.expr.trim(),
+        from: parsed.from,
+        to: parsed.to,
+        expected:
+          parsed.expected !== undefined && parsed.expected !== null
+            ? String(parsed.expected)
+            : undefined,
+        label,
+      };
+    }
+  }
+  return null;
+}
+
+const ALL_TOOL_TAGS =
+  'CANVAS|VISUAL|ACTION|NAVIGATE|LAB_CONTROL|SAVE_NOTE|RESOLVE_MISTAKE|PRACTICE_SET|VERIFY_MATH|WORKSPACE|HIGHLIGHT|QUIZ';
+
+export const TUTOR_TOOL_BLOCK_STRIP_REGEX = new RegExp(
+  `<<<(?:${ALL_TOOL_TAGS})[\\s\\S]*?>>>`,
+  'g'
+);
+
 /**
- * Parses tutor response text into prose segments, animated Whiteboard CANVAS blocks,
- * live QuestionVisual blocks, screen highlight tool calls, interactive mini-quizzes,
- * live NAVIGATE tool calls, and optional ACTION chips. Safely hides incomplete trailing <<<... blocks while streaming.
+ * Parses tutor response text into prose segments and structured agent tool calls.
+ * Safely hides incomplete trailing <<<... blocks while streaming.
  */
 export function parseTutorSegments(raw: string): TutorSegment[] {
   // Only strip an unclosed trailing block (works even when earlier completed blocks exist!)
   const clean = raw.replace(
-    /<<<(?:CANVAS|VISUAL|ACTION|NAVIGATE|HIGHLIGHT|QUIZ)(?![\s\S]*>>>)[\s\S]*$/,
+    new RegExp(`<<<(?:${ALL_TOOL_TAGS})(?![\\s\\S]*>>>)[\\s\\S]*$`),
     ''
   );
 
-  const regex = /<<<(CANVAS|VISUAL|ACTION|NAVIGATE|HIGHLIGHT|QUIZ)\s*([\s\S]*?)>>>/g;
+  const regex = new RegExp(`<<<(${ALL_TOOL_TAGS})\\s*([\\s\\S]*?)>>>`, 'g');
   const segments: TutorSegment[] = [];
   let lastIdx = 0;
   let match: RegExpExecArray | null;
@@ -838,6 +1228,78 @@ export function parseTutorSegments(raw: string): TutorSegment[] {
               label,
               route: resolvedRoute,
               reason: typeof parsed.reason === 'string' ? parsed.reason.trim() : undefined,
+            },
+          });
+        }
+      } else if (kind === 'LAB_CONTROL') {
+        const labControl = normalizeLabControl(parsed);
+        if (labControl) {
+          segments.push({ type: 'lab_control', labControl });
+        }
+      } else if (kind === 'SAVE_NOTE') {
+        const note = typeof parsed.note === 'string' ? parsed.note.trim() : '';
+        if (note) {
+          const rawSkill =
+            typeof parsed.skillId === 'string'
+              ? parsed.skillId
+              : typeof parsed.skill === 'string'
+                ? parsed.skill
+                : '';
+          const skillId = rawSkill ? resolveSkillId(rawSkill) ?? undefined : undefined;
+          segments.push({
+            type: 'save_note',
+            saveNote: {
+              skillId,
+              note,
+              mode: parsed.mode === 'replace' ? 'replace' : 'append',
+            },
+          });
+        }
+      } else if (kind === 'RESOLVE_MISTAKE') {
+        const mistakeId =
+          typeof parsed.mistakeId === 'string'
+            ? parsed.mistakeId.trim()
+            : typeof parsed.id === 'string'
+              ? parsed.id.trim()
+              : '';
+        if (mistakeId) {
+          segments.push({
+            type: 'resolve_mistake',
+            resolveMistake: {
+              mistakeId,
+              summary: typeof parsed.summary === 'string' ? parsed.summary.trim() : undefined,
+            },
+          });
+        }
+      } else if (kind === 'PRACTICE_SET') {
+        const practice = normalizePracticeProblem(parsed);
+        if (practice) {
+          segments.push({ type: 'practice_set', practice });
+        }
+      } else if (kind === 'VERIFY_MATH') {
+        const verify = normalizeMathVerify(parsed);
+        if (verify) {
+          segments.push({ type: 'verify_math', verify });
+        }
+      } else if (kind === 'WORKSPACE') {
+        const action = typeof parsed.action === 'string' ? parsed.action.trim() : '';
+        if (VALID_WORKSPACE_ACTIONS.has(action as TutorWorkspaceAction)) {
+          segments.push({
+            type: 'workspace',
+            workspace: {
+              action: action as TutorWorkspaceAction,
+              whiteboardId:
+                typeof parsed.whiteboardId === 'string' ? parsed.whiteboardId.trim() : undefined,
+              whiteboardQuery:
+                typeof parsed.whiteboardQuery === 'string'
+                  ? parsed.whiteboardQuery.trim()
+                  : typeof parsed.query === 'string'
+                    ? parsed.query.trim()
+                    : undefined,
+              label:
+                typeof parsed.label === 'string' && parsed.label.trim()
+                  ? parsed.label.trim()
+                  : undefined,
             },
           });
         }

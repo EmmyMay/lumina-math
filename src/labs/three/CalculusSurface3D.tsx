@@ -41,9 +41,12 @@ const SURFACE_LABELS: { id: SurfaceKind; label: string; formula: string }[] = [
   { id: 'ripple', label: 'Wave Ripple', formula: 'z = 1.45·sin(1.85r)/(1.85r)' },
 ];
 
-export const CalculusSurface3D: React.FC<LabProps & { externalPresetId?: string; externalPresetSeq?: number }> = ({
+export const CalculusSurface3D: React.FC<
+  LabProps & { externalPresetId?: string; externalCameraPreset?: string; externalPresetSeq?: number }
+> = ({
   onMilestone,
   externalPresetId,
+  externalCameraPreset,
   externalPresetSeq,
 }) => {
   const [surface, setSurface] = useState<SurfaceKind>('peak');
@@ -79,6 +82,12 @@ export const CalculusSurface3D: React.FC<LabProps & { externalPresetId?: string;
       setY0(0.5);
     }
   }, [externalPresetId, externalPresetSeq]);
+
+  useEffect(() => {
+    if (externalCameraPreset && CAMERA_PRESETS.some((p) => p.id === externalCameraPreset)) {
+      setCamPreset(externalCameraPreset);
+    }
+  }, [externalCameraPreset, externalPresetSeq]);
 
   const z0 = evalSurface(surface, x0, y0);
   const [fx, fy] = evalGrad(surface, x0, y0);
