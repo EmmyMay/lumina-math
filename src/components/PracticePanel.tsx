@@ -17,6 +17,7 @@ import { getQuestionTierForScore } from '../store/useProgressStore';
 import { checkAnswer } from '../utils/mathEval';
 import { MathFormula, MathText } from './MathText';
 import { QuestionVisual } from './QuestionVisual';
+import type { ActivePracticeSnapshot } from '../utils/tutorProtocol';
 
 interface PracticePanelProps {
   skill: SkillDefinition;
@@ -27,6 +28,8 @@ interface PracticePanelProps {
     userAnswer: string,
     isCorrect: boolean
   ) => void;
+  onPracticeContextChange?: (snap: ActivePracticeSnapshot | null) => void;
+  onAskTutor?: (prompt: string) => void;
 }
 
 const KEYPAD_KEYS = [
@@ -68,6 +71,8 @@ export function PracticePanel({
   skill,
   progress,
   onRecordAnswer,
+  onPracticeContextChange,
+  onAskTutor,
 }: PracticePanelProps) {
   const currentTier = getQuestionTierForScore(progress.smartScore);
   const [question, setQuestion] = useState<Question>(() =>
@@ -114,6 +119,28 @@ export function PracticePanel({
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [progress.smartScore]);
+
+  // Share live practice state with the on-screen AI Tutor
+  useEffect(() => {
+    onPracticeContextChange?.({
+      question,
+      userAnswer: question.kind === 'choice' ? (selectedChoice ?? '') : inputValue,
+      result,
+      smartScore: progress.smartScore,
+      streak: progress.streak,
+    });
+    return () => {
+      onPracticeContextChange?.(null);
+    };
+  }, [
+    question,
+    inputValue,
+    selectedChoice,
+    result,
+    progress.smartScore,
+    progress.streak,
+    onPracticeContextChange,
+  ]);
 
   useEffect(() => {
     const tier = getQuestionTierForScore(progress.smartScore);
@@ -623,9 +650,24 @@ export function PracticePanel({
                     · saved to Journal
                   </span>
                 </div>
-                <button type="button" className="btn-primary" onClick={nextQuestion}>
-                  Try another <ArrowRight size={15} weight="bold" />
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  {onAskTutor && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() =>
+                        onAskTutor(
+                          'Why did my answer miss on this question? Walk me through it visually step by step.'
+                        )
+                      }
+                    >
+                      Ask Tutor why
+                    </button>
+                  )}
+                  <button type="button" className="btn-primary" onClick={nextQuestion}>
+                    Try another <ArrowRight size={15} weight="bold" />
+                  </button>
+                </div>
               </div>
               <ol className="walkthrough-list">
                 {question.walkthroughSteps.map((step, i) => (

@@ -38,15 +38,16 @@ type Token =
   | { type: 'inline'; value: string }
   | { type: 'display'; value: string }
   | { type: 'code'; value: string }
-  | { type: 'bold'; value: string };
+  | { type: 'bold'; value: string }
+  | { type: 'italic'; value: string };
 
 /**
- * Renders prose containing inline `$...$`, display `$$...$$`, `**bold**`, and `` `code` `` cleanly.
+ * Renders prose containing inline `$...$`, display `$$...$$`, `**bold**`, `*italic*`, and `` `code` `` cleanly.
  */
 export function MathText({ text, className }: MathTextProps) {
   const parts = useMemo(() => {
     const tokens: Token[] = [];
-    const regex = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|`([^`\n]+?)`|\*\*([^*\n]+?)\*\*/g;
+    const regex = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|`([^`\n]+?)`|\*\*([^*\n]+?)\*\*|\*([^*\n]+?)\*/g;
     let lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = regex.exec(text)) !== null) {
@@ -61,6 +62,8 @@ export function MathText({ text, className }: MathTextProps) {
         tokens.push({ type: 'code', value: match[3] });
       } else if (match[4] !== undefined) {
         tokens.push({ type: 'bold', value: match[4] });
+      } else if (match[5] !== undefined) {
+        tokens.push({ type: 'italic', value: match[5] });
       }
       lastIndex = regex.lastIndex;
     }
@@ -95,6 +98,13 @@ export function MathText({ text, className }: MathTextProps) {
             <strong key={idx} style={{ fontWeight: 600 }}>
               <MathText text={part.value} />
             </strong>
+          );
+        }
+        if (part.type === 'italic') {
+          return (
+            <em key={idx}>
+              <MathText text={part.value} />
+            </em>
           );
         }
         return (

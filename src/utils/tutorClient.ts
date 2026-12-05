@@ -1,0 +1,173 @@
+export type AgentSoulId = 'antigravity' | 'claude' | 'codex';
+
+export interface SoulInfo {
+  id: AgentSoulId;
+  name: string;
+  tagline: string;
+  binary: string;
+  resolvedPath: string | null;
+  available: boolean;
+}
+
+export interface TutorMessageInput {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface TutorAskPayload {
+  requestId: string;
+  soul: AgentSoulId;
+  systemPrompt: string;
+  screenContext: string;
+  messages: TutorMessageInput[];
+}
+
+export type TutorStreamEvent =
+  | { requestId: string; type: 'status'; message: string }
+  | { requestId: string; type: 'delta'; text: string }
+  | { requestId: string; type: 'done'; fullText: string }
+  | { requestId: string; type: 'error'; error: string };
+
+interface LuminaDesktopBridge {
+  isElectron: true;
+  platform: string;
+  detectSouls: () => Promise<SoulInfo[]>;
+  askTutor: (payload: TutorAskPayload) => Promise<void>;
+  cancelTutor: (requestId: string) => Promise<boolean>;
+  onTutorEvent: (listener: (event: TutorStreamEvent) => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    luminaDesktop?: LuminaDesktopBridge;
+  }
+}
+
+export function isElectronDesktop(): boolean {
+  return Boolean(typeof window !== 'undefined' && window.luminaDesktop?.isElectron);
+}
+
+export async function detectAvailableSouls(): Promise<{
+  souls: SoulInfo[];
+  transport: 'electron' | 'dev-bridge' | 'offline';
+}> {
+  if (window.luminaDesktop?.detectSouls) {
+    const souls = await window.luminaDesktop.detectSouls();
+    return { souls, transport: 'electron' };
+  }
+
+  try {
+    const res = await fetch('/api/tutor/souls');
+    if (res.ok) {
+      const data = (await res.json()) as { souls?: SoulInfo[] };
+      if (Array.isArray(data.souls)) {
+        return { souls: data.souls, transport: 'dev-bridge' };
+      }
+    }
+  } catch {
+    // Running as static build outside Electron / Vite dev
+  }
+
+  return {
+    transport: 'offline',
+    souls: [
+      { id: 'antigravity', name: 'Antigravity', tagline: 'Local agy CLI', binary: 'agy', resolvedPath: null, available: false },
+      { id: 'claude', name: 'Claude', tagline: 'Local Claude Code CLI', binary: 'claude', resolvedPath: null, available: false },
+      { id: 'codex', name: 'Codex', tagline: 'Local OpenAI Codex CLI', binary: 'codex', resolvedPath: null, available: false },
+    ],
+  };
+}
+
+export function streamTutorAsk(
+  payload: TutorAskPayload,
+  onEvent: (event: TutorStreamEvent) => void
+): () => void {
+  // Path A: Native Electron IPC
+  if (window.luminaDesktop) {
+    const desktop = window.luminaDesktop;
+    const unsub = desktop.onTutorEvent((ev) => {
+      if (ev.requestId !== payload.requestId) return;
+      onEvent(ev);
+      if (ev.type === 'done' || ev.type === 'error') {
+        unsub();
+      }
+    });
+
+    desktop.askTutor(payload).catch((err: unknown) => {
+      unsub();
+      onEvent({
+        requestId: payload.requestId,
+        type: 'error',
+        error: err instanceof Error ? err.message : 'Electron IPC error',
+      });
+    });
+
+    return () => {
+      unsub();
+      desktop.cancelTutor(payload.requestId).catch(() => {});
+    };
+  }
+
+  // Path B: Vite dev-server SSE bridge (same local CLI runner!)
+  const controller = new AbortController();
+
+  (async () => {
+    try {
+      const res = await fetch('/api/tutor/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+
+      if (!res.ok || !res.body) {
+        onEvent({
+          requestId: payload.requestId,
+          type: 'error',
+          error: 'Local AI soul bridge is only available in Lumina Math Desktop (`npm run desktop`) or local dev mode.',
+        });
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const frames = buf.split('\n\n');
+        buf = frames.pop() ?? '';
+        for (const frame of frames) {
+          const dataLine = frame
+            .split('\n')
+            .find((l) => l.startsWith('data: '));
+          if (!dataLine) continue;
+          try {
+            const ev = JSON.parse(dataLine.slice(6)) as TutorStreamEvent;
+            onEvent(ev);
+          } catch {
+            // ignore malformed frame
+          }
+        }
+      }
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+      onEvent({
+        requestId: payload.requestId,
+        type: 'error',
+        error: err instanceof Error ? err.message : 'Failed to connect to local tutor bridge',
+      });
+    }
+  })();
+
+  return () => {
+    controller.abort();
+    fetch('/api/tutor/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestId: payload.requestId }),
+    }).catch(() => {});
+  };
+}

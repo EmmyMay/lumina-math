@@ -1,0 +1,111 @@
+import { app, BrowserWindow, ipcMain, protocol, net } from 'electron';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  cancelTutorRequest,
+  detectSouls,
+  runTutorWithSoul,
+  type TutorAskPayload,
+} from './souls';
+
+const DEV_SERVER_URL = process.env.LUMINA_DEV_SERVER_URL;
+const DIST_DIR = join(__dirname, '..', 'dist');
+const APP_SCHEME = 'lumina';
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: APP_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+    },
+  },
+]);
+
+let mainWindow: BrowserWindow | null = null;
+
+function createMainWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1380,
+    height: 880,
+    minWidth: 920,
+    minHeight: 640,
+    title: 'Lumina Math',
+    backgroundColor: '#121214',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    trafficLightPosition: process.platform === 'darwin' ? { x: 16, y: 18 } : undefined,
+    webPreferences: {
+      preload: join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  if (DEV_SERVER_URL) {
+    mainWindow.loadURL(DEV_SERVER_URL);
+  } else {
+    mainWindow.loadURL(`${APP_SCHEME}://app/`);
+  }
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+function registerStaticProtocol(): void {
+  protocol.handle(APP_SCHEME, (request) => {
+    const url = new URL(request.url);
+    const reqPath = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+    const candidate = reqPath ? join(DIST_DIR, reqPath) : join(DIST_DIR, 'index.html');
+
+    // SPA fallback: serve index.html for client-side routes like /lesson/tf-grids/practice
+    const filePath =
+      reqPath && existsSync(candidate) && reqPath.includes('.')
+        ? candidate
+        : join(DIST_DIR, 'index.html');
+
+    return net.fetch(pathToFileURL(filePath).toString());
+  });
+}
+
+function registerIpcHandlers(): void {
+  ipcMain.handle('tutor:detectSouls', () => {
+    return detectSouls();
+  });
+
+  ipcMain.handle('tutor:ask', (event, payload: TutorAskPayload) => {
+    runTutorWithSoul(payload, (streamEvent) => {
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('tutor:event', streamEvent);
+      }
+    });
+  });
+
+  ipcMain.handle('tutor:cancel', (_event, requestId: string) => {
+    return cancelTutorRequest(requestId);
+  });
+}
+
+app.whenReady().then(() => {
+  if (!DEV_SERVER_URL) {
+    registerStaticProtocol();
+  }
+  registerIpcHandlers();
+  createMainWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createMainWindow();
+    }
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});

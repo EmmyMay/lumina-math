@@ -16,6 +16,9 @@ import { SandboxGalleryView } from './components/SandboxGalleryView';
 import { JournalView } from './components/JournalView';
 import { PlacementDialog } from './components/PlacementDialog';
 import { SettingsDialog } from './components/SettingsDialog';
+import { TutorAgent } from './components/TutorAgent';
+import { isElectronDesktop } from './utils/tutorClient';
+import type { ActivePracticeSnapshot, ScreenSnapshot } from './utils/tutorProtocol';
 
 export default function App() {
   const {
@@ -39,6 +42,14 @@ export default function App() {
   const [lessonDir, setLessonDir] = useState<'enter' | 'next' | 'prev'>('enter');
   const [placementOpen, setPlacementOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tutorOpen, setTutorOpen] = useState(false);
+  const [tutorPendingPrompt, setTutorPendingPrompt] = useState<string | null>(null);
+  const [practiceSnap, setPracticeSnap] = useState<ActivePracticeSnapshot | null>(null);
+
+  const askTutorWithPrompt = useCallback((prompt: string) => {
+    setTutorPendingPrompt(prompt);
+    setTutorOpen(true);
+  }, []);
 
   const routeRef = useRef(route);
   routeRef.current = route;
@@ -206,8 +217,49 @@ export default function App() {
         ? 'main-content lesson-shell'
         : 'main-content';
 
+  const isElectronMac =
+    isElectronDesktop() && window.luminaDesktop?.platform === 'darwin';
+
+  const masteredSkillsCount = useMemo(
+    () =>
+      ALL_SKILLS.filter((s) => getSkillProgress(s.id).smartScore >= 80).length,
+    [getSkillProgress]
+  );
+
+  const unresolvedMistakesCount = useMemo(
+    () => state.mistakes.filter((m) => !m.resolved).length,
+    [state.mistakes]
+  );
+
+  const screenSnapshot = useMemo<ScreenSnapshot>(
+    () => ({
+      route,
+      tier: route.view === 'lesson' ? activeTier : undefined,
+      skill: route.view === 'lesson' ? activeSkill : undefined,
+      lessonStep: route.view === 'lesson' ? route.step : undefined,
+      activeLabId:
+        route.view === 'labs'
+          ? route.labId
+          : route.view === 'lesson'
+            ? activeSkill.labId
+            : undefined,
+      practice: route.view === 'lesson' && route.step === 'practice' ? practiceSnap : null,
+      unresolvedMistakesCount,
+      masteredSkillsCount,
+      totalSkillsCount: ALL_SKILLS.length,
+    }),
+    [
+      route,
+      activeTier,
+      activeSkill,
+      practiceSnap,
+      unresolvedMistakesCount,
+      masteredSkillsCount,
+    ]
+  );
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${isElectronMac ? 'is-electron-mac' : ''}`}>
       <header className="top-bar">
         <button
           type="button"
@@ -331,6 +383,8 @@ export default function App() {
               onRecordAnswer={recordAnswer}
               onToggleChallenge={toggleChallenge}
               onSaveAhaNote={setAhaNote}
+              onPracticeContextChange={setPracticeSnap}
+              onAskTutor={askTutorWithPrompt}
             />
           )}
 
@@ -405,6 +459,15 @@ export default function App() {
         onExportJson={exportJson}
         onImportJson={importJson}
         onResetProgress={resetProgress}
+      />
+
+      <TutorAgent
+        snapshot={screenSnapshot}
+        open={tutorOpen}
+        onOpenChange={setTutorOpen}
+        pendingPrompt={tutorPendingPrompt}
+        onConsumePendingPrompt={() => setTutorPendingPrompt(null)}
+        onNavigate={(nextRoute) => navigate(nextRoute)}
       />
     </div>
   );

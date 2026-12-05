@@ -23,6 +23,7 @@ import { ConceptShaderIllustration } from './ConceptShaderIllustration';
 import { InteractiveExplainer } from './InteractiveExplainer';
 import { MathFormula, MathText } from './MathText';
 import { PracticePanel } from './PracticePanel';
+import type { ActivePracticeSnapshot } from '../utils/tutorProtocol';
 
 interface LessonStudioProps {
   tier: TierDefinition;
@@ -42,6 +43,8 @@ interface LessonStudioProps {
   ) => void;
   onToggleChallenge: (skillId: string, challengeId: number) => void;
   onSaveAhaNote: (skillId: string, note: string) => void;
+  onPracticeContextChange?: (snap: ActivePracticeSnapshot | null) => void;
+  onAskTutor?: (prompt: string) => void;
 }
 
 const STEPS: { id: LessonStep; label: string; icon: Icon }[] = [
@@ -65,6 +68,8 @@ export function LessonStudio({
   onRecordAnswer,
   onToggleChallenge,
   onSaveAhaNote,
+  onPracticeContextChange,
+  onAskTutor,
 }: LessonStudioProps) {
   const [stepDir, setStepDir] = useState<'next' | 'prev'>('next');
   const [beatIndex, setBeatIndex] = useState(0);
@@ -611,6 +616,8 @@ export function LessonStudio({
             skill={skill}
             progress={progress}
             onRecordAnswer={onRecordAnswer}
+            onPracticeContextChange={onPracticeContextChange}
+            onAskTutor={onAskTutor}
           />
 
           <div
