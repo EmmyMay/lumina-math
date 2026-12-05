@@ -24,6 +24,7 @@ import {
   buildTutorSystemPrompt,
   parseTutorSegments,
   serializeScreenContext,
+  type ActivePracticeSnapshot,
   type PinnedContext,
   type ScreenSnapshot,
   type TutorHighlightSpec,
@@ -45,6 +46,8 @@ interface ChatMessage {
 
 interface TutorAgentProps {
   snapshot: ScreenSnapshot;
+  getLivePractice?: () => ActivePracticeSnapshot | null;
+  practiceStatus?: 'idle' | 'correct' | 'incorrect' | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   pointMode: boolean;
@@ -143,8 +146,10 @@ function renderTutorProse(content: string): React.ReactNode {
   });
 }
 
-export const TutorAgent: React.FC<TutorAgentProps> = ({
+export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   snapshot,
+  getLivePractice,
+  practiceStatus,
   open,
   onOpenChange,
   pointMode,
@@ -280,13 +285,22 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
           : `Reading screen with ${activeSoul}...`
       );
 
+      const livePractice =
+        snapshot.route.view === 'lesson' && snapshot.route.step === 'practice'
+          ? (getLivePractice ? getLivePractice() : snapshot.practice)
+          : null;
+
       const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const stop = streamTutorAsk(
         {
           requestId,
           soul: activeSoul,
           systemPrompt: buildTutorSystemPrompt(mode),
-          screenContext: serializeScreenContext({ ...snapshot, pinned: attachedPin }),
+          screenContext: serializeScreenContext({
+            ...snapshot,
+            practice: livePractice,
+            pinned: attachedPin,
+          }),
           messages: nextHistory.map((m) => ({
             role: m.role,
             content: m.pinned
@@ -328,7 +342,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
 
       cancelRef.current = stop;
     },
-    [activeSoul, messages, mode, onClearPinned, pinned, snapshot, streaming]
+    [activeSoul, getLivePractice, messages, mode, onClearPinned, pinned, snapshot, streaming]
   );
 
   useEffect(() => {
@@ -374,8 +388,9 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
   }, [snapshot]);
 
   const quickPrompts = useMemo(() => {
-    if (snapshot.practice) {
-      if (snapshot.practice.result === 'incorrect') {
+    const activePracticeStatus = practiceStatus ?? (snapshot.practice ? snapshot.practice.result : null);
+    if (activePracticeStatus !== null) {
+      if (activePracticeStatus === 'incorrect') {
         return [
           'Why did my answer miss? Highlight where to look and walk me through.',
           'Draw a visual diagram to make this click',
@@ -400,7 +415,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
       'Quiz me with a quick interactive check',
       'Why does this concept actually matter?',
     ];
-  }, [snapshot]);
+  }, [practiceStatus, snapshot.practice, snapshot.route.view]);
 
   return (
     <>
@@ -744,4 +759,4 @@ export const TutorAgent: React.FC<TutorAgentProps> = ({
       </aside>
     </>
   );
-};
+});

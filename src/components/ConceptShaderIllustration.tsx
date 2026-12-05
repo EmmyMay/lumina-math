@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo } from 'react';
 import { ShaderCanvas, type UniformValue } from './ShaderCanvas';
 import type { TierId } from '../types/math';
 
@@ -385,34 +385,29 @@ void main() {
 }
 `;
 
-export function ConceptShaderIllustration({
+export const ConceptShaderIllustration = memo(function ConceptShaderIllustration({
   tierId,
   beat = 0,
   variant = 'banner',
   className = '',
 }: ConceptShaderIllustrationProps) {
-  const [hover, setHover] = useState<[number, number]>([0, 0]);
   const tierIndex = TIER_TO_INDEX[tierId] ?? 0;
 
   const uniforms: Record<string, UniformValue> = useMemo(
     () => ({
       u_tier: tierIndex,
       u_beat: beat,
-      u_hover: hover,
     }),
-    [tierIndex, beat, hover]
+    [tierIndex, beat]
   );
 
   return (
     <ShaderCanvas
       fragmentShader={ILLUSTRATION_FRAG}
       uniforms={uniforms}
+      maxDpr={1.5}
       className={`concept-shader concept-shader--${variant} ${className}`}
       ariaLabel={`Interactive animated mathematical illustration for ${tierId}`}
-      onPointerMoveNormalized={(x, y) => {
-        setHover([(x - 0.5) * 2, (y - 0.5) * 2]);
-      }}
-      onPointerUp={() => setHover([0, 0])}
     />
   );
-}
+});

@@ -55,7 +55,21 @@ export default function App() {
   const [pointMode, setPointMode] = useState(false);
   const [pinnedContext, setPinnedContext] = useState<PinnedContext | null>(null);
   const [tutorPendingPrompt, setTutorPendingPrompt] = useState<string | null>(null);
-  const [practiceSnap, setPracticeSnap] = useState<ActivePracticeSnapshot | null>(null);
+  const [practiceStatus, setPracticeStatus] = useState<'idle' | 'correct' | 'incorrect' | null>(null);
+  const practiceSnapRef = useRef<ActivePracticeSnapshot | null>(null);
+  const mainScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const handlePracticeContextChange = useCallback((snap: ActivePracticeSnapshot | null) => {
+    practiceSnapRef.current = snap;
+    const nextStatus = snap ? snap.result : null;
+    setPracticeStatus((prev) => (prev === nextStatus ? prev : nextStatus));
+  }, []);
+
+  const getLivePractice = useCallback(() => practiceSnapRef.current, []);
+  const handleTogglePointMode = useCallback(() => setPointMode((v) => !v), []);
+  const handleExitPointMode = useCallback(() => setPointMode(false), []);
+  const handleClearPinned = useCallback(() => setPinnedContext(null), []);
+  const handleConsumePendingPrompt = useCallback(() => setTutorPendingPrompt(null), []);
 
   const askTutorWithPrompt = useCallback((prompt: string) => {
     setTutorPendingPrompt(prompt);
@@ -93,19 +107,13 @@ export default function App() {
   const routeRef = useRef(route);
   routeRef.current = route;
 
-  const runViewTransition = useCallback((transitionType: string, update: () => void) => {
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => { finished: Promise<void> };
-    };
-    if (!prefersReduced && typeof doc.startViewTransition === 'function') {
-      document.documentElement.dataset.transition = transitionType;
-      const vt = doc.startViewTransition(update);
-      vt.finished.finally(() => {
-        delete document.documentElement.dataset.transition;
-      });
-    } else {
-      update();
+  const scrollMainToTop = useCallback(() => {
+    const scroller = mainScrollRef.current;
+    if (scroller && scroller.scrollTop > 0) {
+      scroller.scrollTop = 0;
+    }
+    if (window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
     }
   }, []);
 
@@ -135,21 +143,14 @@ export default function App() {
         }
       }
 
-      if (isLessonSwap) {
-        runViewTransition(`lesson-${dir}`, () => {
-          setLessonDir(dir);
-          setRoute(next);
-        });
-      } else {
-        setLessonDir(dir);
-        setRoute(next);
-      }
+      setLessonDir(dir);
+      setRoute(next);
 
       if (options?.scrollTop !== false) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        scrollMainToTop();
       }
     },
-    [runViewTransition]
+    [scrollMainToTop]
   );
 
   // Sync browser Back / Forward buttons and trackpad swipe-back
@@ -167,19 +168,18 @@ export default function App() {
         const prevIdx = ALL_SKILLS.findIndex((s) => s.id === prev.skillId);
         const nextIdx = ALL_SKILLS.findIndex((s) => s.id === next.skillId);
         const dir: 'next' | 'prev' = nextIdx >= prevIdx ? 'next' : 'prev';
-        runViewTransition(`lesson-${dir}`, () => {
-          setLessonDir(dir);
-          setRoute(next);
-        });
+        setLessonDir(dir);
+        setRoute(next);
       } else {
         setLessonDir('enter');
         setRoute(next);
       }
+      scrollMainToTop();
     };
 
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [runViewTransition]);
+  }, [scrollMainToTop]);
 
   // Keep browser tab & history entry titles accurate, and canonicalize fallback URLs
   useEffect(() => {
@@ -282,7 +282,7 @@ export default function App() {
           : route.view === 'lesson'
             ? activeSkill.labId
             : undefined,
-      practice: route.view === 'lesson' && route.step === 'practice' ? practiceSnap : null,
+      practice: null,
       pinned: pinnedContext,
       unresolvedMistakesCount,
       masteredSkillsCount,
@@ -292,7 +292,6 @@ export default function App() {
       route,
       activeTier,
       activeSkill,
-      practiceSnap,
       pinnedContext,
       unresolvedMistakesCount,
       masteredSkillsCount,
@@ -399,85 +398,89 @@ export default function App() {
       </header>
 
       <div className={`workspace-shell ${tutorOpen ? 'tutor-docked' : ''}`}>
-        <main className={mainClass}>
-        <div
-          key={route.view === 'lesson' ? `lesson-${activeSkill.id}` : route.view}
-          className={
-            route.view === 'lesson'
-              ? `view-stage view-stage--lesson-${lessonDir} lesson-vt-root`
-              : 'view-stage'
-          }
-        >
-          {route.view === 'roadmap' && (
-            <RoadmapView
-              progressState={state}
-              getSkillProgress={getSkillProgress}
-              dueReviewCount={dueReviewSkillIds.length}
-              onSelectSkill={(sid) => openSkill(sid)}
-              onOpenLab={openLab}
-              onOpenPlacement={() => setPlacementOpen(true)}
-              onOpenJournal={() => navigate({ view: 'journal' })}
-            />
-          )}
+        <div ref={mainScrollRef} className="workspace-main-scroll">
+          <main className={mainClass}>
+            <div
+              key={route.view === 'lesson' ? `lesson-${activeSkill.id}` : route.view}
+              className={
+                route.view === 'lesson'
+                  ? `view-stage view-stage--lesson-${lessonDir}`
+                  : 'view-stage'
+              }
+            >
+              {route.view === 'roadmap' && (
+                <RoadmapView
+                  progressState={state}
+                  getSkillProgress={getSkillProgress}
+                  dueReviewCount={dueReviewSkillIds.length}
+                  onSelectSkill={(sid) => openSkill(sid)}
+                  onOpenLab={openLab}
+                  onOpenPlacement={() => setPlacementOpen(true)}
+                  onOpenJournal={() => navigate({ view: 'journal' })}
+                />
+              )}
 
-          {route.view === 'lesson' && activeTier && (
-            <LessonStudio
-              tier={activeTier}
-              skill={activeSkill}
-              step={route.step}
-              onChangeStep={changeLessonStep}
-              progress={getSkillProgress(activeSkill.id)}
-              prevSkill={prevSkill}
-              nextSkill={nextSkill}
-              onBack={() => navigate({ view: 'roadmap' })}
-              onSelectSkill={(sid) => openSkill(sid)}
-              onRecordAnswer={recordAnswer}
-              onToggleChallenge={toggleChallenge}
-              onSaveAhaNote={setAhaNote}
-              onPracticeContextChange={setPracticeSnap}
-              onAskTutor={askTutorWithPrompt}
-            />
-          )}
+              {route.view === 'lesson' && activeTier && (
+                <LessonStudio
+                  tier={activeTier}
+                  skill={activeSkill}
+                  step={route.step}
+                  onChangeStep={changeLessonStep}
+                  progress={getSkillProgress(activeSkill.id)}
+                  prevSkill={prevSkill}
+                  nextSkill={nextSkill}
+                  onBack={() => navigate({ view: 'roadmap' })}
+                  onSelectSkill={(sid) => openSkill(sid)}
+                  onRecordAnswer={recordAnswer}
+                  onToggleChallenge={toggleChallenge}
+                  onSaveAhaNote={setAhaNote}
+                  onPracticeContextChange={handlePracticeContextChange}
+                  onAskTutor={askTutorWithPrompt}
+                />
+              )}
 
-          {route.view === 'labs' && (
-            <SandboxGalleryView
-              activeLabId={route.labId}
-              onSelectLab={(labId) => navigate({ view: 'labs', labId }, { scrollTop: false })}
-              onJumpToTierSkill={(sid) => openSkill(sid)}
-            />
-          )}
+              {route.view === 'labs' && (
+                <SandboxGalleryView
+                  activeLabId={route.labId}
+                  onSelectLab={(labId) => navigate({ view: 'labs', labId }, { scrollTop: false })}
+                  onJumpToTierSkill={(sid) => openSkill(sid)}
+                />
+              )}
 
-          {route.view === 'journal' && (
-            <JournalView
-              skillsProgress={state.skills}
-              mistakes={state.mistakes}
-              dueReviewSkillIds={dueReviewSkillIds}
-              onOpenSkill={(sid) => openSkill(sid)}
-              onResolveMistake={resolveMistake}
-              onDeleteMistake={deleteMistake}
-            />
-          )}
+              {route.view === 'journal' && (
+                <JournalView
+                  skillsProgress={state.skills}
+                  mistakes={state.mistakes}
+                  dueReviewSkillIds={dueReviewSkillIds}
+                  onOpenSkill={(sid) => openSkill(sid)}
+                  onResolveMistake={resolveMistake}
+                  onDeleteMistake={deleteMistake}
+                />
+              )}
+            </div>
+          </main>
         </div>
-        </main>
 
         <TutorAgent
           snapshot={screenSnapshot}
+          getLivePractice={getLivePractice}
+          practiceStatus={practiceStatus}
           open={tutorOpen}
           onOpenChange={setTutorOpen}
           pointMode={pointMode}
-          onTogglePointMode={() => setPointMode((v) => !v)}
+          onTogglePointMode={handleTogglePointMode}
           pinned={pinnedContext}
-          onClearPinned={() => setPinnedContext(null)}
+          onClearPinned={handleClearPinned}
           pendingPrompt={tutorPendingPrompt}
-          onConsumePendingPrompt={() => setTutorPendingPrompt(null)}
-          onNavigate={(nextRoute) => navigate(nextRoute)}
+          onConsumePendingPrompt={handleConsumePendingPrompt}
+          onNavigate={navigate}
           onHighlightOnScreen={handleHighlightOnScreen}
         />
       </div>
 
       <ScreenPointerOverlay
         pointMode={pointMode}
-        onExitPointMode={() => setPointMode(false)}
+        onExitPointMode={handleExitPointMode}
         onPinTarget={handlePinTarget}
       />
 

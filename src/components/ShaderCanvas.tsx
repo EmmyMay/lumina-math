@@ -11,6 +11,7 @@ export interface ShaderCanvasProps {
   uniforms?: Record<string, UniformValue>;
   className?: string;
   ariaLabel: string;
+  maxDpr?: number;
   onPointerMoveNormalized?: (x: number, y: number, isDown: boolean) => void;
   onPointerDownNormalized?: (x: number, y: number) => void;
   onPointerUp?: () => void;
@@ -49,6 +50,7 @@ export function ShaderCanvas({
   uniforms = {},
   className = '',
   ariaLabel,
+  maxDpr = 2,
   onPointerMoveNormalized,
   onPointerDownNormalized,
   onPointerUp,
@@ -57,10 +59,11 @@ export function ShaderCanvas({
 }: ShaderCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const uniformsRef = useRef<Record<string, UniformValue>>(uniforms);
-  const pointerRef = useRef<{ x: number; y: number; down: boolean }>({
+  const pointerRef = useRef<{ x: number; y: number; down: boolean; inside: boolean }>({
     x: 0.5,
     y: 0.5,
     down: false,
+    inside: false,
   });
   const [error, setError] = useState<string | null>(null);
 
@@ -85,6 +88,9 @@ export function ShaderCanvas({
     let vao: WebGLVertexArrayObject | null = null;
     let vbo: WebGLBuffer | null = null;
     let rafId = 0;
+    let isVisible = true;
+    let isPageVisible = !document.hidden;
+    let disposed = false;
 
     try {
       const vs = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER_ES300);
@@ -127,51 +133,69 @@ export function ShaderCanvas({
         return uniformLocations.get(name) ?? null;
       };
 
+      const resLoc = getLoc('u_resolution');
+      const timeLoc = getLoc('u_time');
+      const ptrLoc = getLoc('u_pointer');
+      const hoverLoc = getLoc('u_hover');
+
       const startTime = performance.now();
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let hoverX = 0;
+      let hoverY = 0;
 
-      const resize = () => {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const rect = canvas.getBoundingClientRect();
-        const w = Math.max(1, Math.round(rect.width * dpr));
-        const h = Math.max(1, Math.round(rect.height * dpr));
+      const applySize = (cssW: number, cssH: number) => {
+        const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+        const w = Math.max(1, Math.round(cssW * dpr));
+        const h = Math.max(1, Math.round(cssH * dpr));
         if (canvas.width !== w || canvas.height !== h) {
           canvas.width = w;
           canvas.height = h;
+          gl.viewport(0, 0, w, h);
         }
       };
 
-      const observer = new ResizeObserver(resize);
-      observer.observe(canvas);
-      resize();
+      // Initial size read (once on mount, never inside requestAnimationFrame)
+      applySize(canvas.clientWidth || 300, canvas.clientHeight || 180);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+
+      const resizeObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        applySize(entry.contentRect.width, entry.contentRect.height);
+      });
+      resizeObserver.observe(canvas);
 
       const render = (now: number) => {
-        resize();
-        gl.viewport(0, 0, canvas.width, canvas.height);
+        rafId = 0;
+        if (disposed || !isVisible || !isPageVisible) return;
+
         gl.useProgram(program);
         gl.bindVertexArray(vao);
 
         const elapsed = reducedMotion ? 0 : (now - startTime) * 0.001;
-        const resLoc = getLoc('u_resolution');
         if (resLoc) gl.uniform2f(resLoc, canvas.width, canvas.height);
-
-        const timeLoc = getLoc('u_time');
         if (timeLoc) gl.uniform1f(timeLoc, elapsed);
 
-        const ptrLoc = getLoc('u_pointer');
+        const ptr = pointerRef.current;
         if (ptrLoc) {
-          gl.uniform3f(
-            ptrLoc,
-            pointerRef.current.x,
-            pointerRef.current.y,
-            pointerRef.current.down ? 1 : 0
-          );
+          gl.uniform3f(ptrLoc, ptr.x, ptr.y, ptr.down ? 1 : 0);
         }
 
         const currentUniforms = uniformsRef.current;
-        for (const [key, val] of Object.entries(currentUniforms)) {
+
+        // Smoothly damp GPU u_hover directly without React re-renders unless caller provides explicit u_hover
+        if (hoverLoc && currentUniforms.u_hover === undefined) {
+          const targetX = ptr.inside ? (ptr.x - 0.5) * 2 : 0;
+          const targetY = ptr.inside ? (ptr.y - 0.5) * 2 : 0;
+          hoverX += (targetX - hoverX) * 0.14;
+          hoverY += (targetY - hoverY) * 0.14;
+          gl.uniform2f(hoverLoc, hoverX, hoverY);
+        }
+
+        for (const key in currentUniforms) {
           const loc = getLoc(key);
           if (!loc) continue;
+          const val = currentUniforms[key];
           if (typeof val === 'number') {
             gl.uniform1f(loc, val);
           } else if (val.length === 2) {
@@ -188,11 +212,45 @@ export function ShaderCanvas({
         rafId = requestAnimationFrame(render);
       };
 
-      rafId = requestAnimationFrame(render);
+      const startLoop = () => {
+        if (!disposed && isVisible && isPageVisible && !rafId) {
+          rafId = requestAnimationFrame(render);
+        }
+      };
+
+      const stopLoop = () => {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      };
+
+      const intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          isVisible = entry ? entry.isIntersecting : true;
+          if (isVisible) startLoop();
+          else stopLoop();
+        },
+        { rootMargin: '60px' }
+      );
+      intersectionObserver.observe(canvas);
+
+      const onVisibilityChange = () => {
+        isPageVisible = !document.hidden;
+        if (isPageVisible) startLoop();
+        else stopLoop();
+      };
+      document.addEventListener('visibilitychange', onVisibilityChange);
+
+      startLoop();
 
       return () => {
-        cancelAnimationFrame(rafId);
-        observer.disconnect();
+        disposed = true;
+        stopLoop();
+        resizeObserver.disconnect();
+        intersectionObserver.disconnect();
+        document.removeEventListener('visibilitychange', onVisibilityChange);
         if (vbo) gl.deleteBuffer(vbo);
         if (vao) gl.deleteVertexArray(vao);
         if (program) gl.deleteProgram(program);
@@ -200,10 +258,11 @@ export function ShaderCanvas({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Shader initialization error');
       return () => {
+        disposed = true;
         cancelAnimationFrame(rafId);
       };
     }
-  }, [fragmentShader]);
+  }, [fragmentShader, maxDpr]);
 
   const toNormalized = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -221,10 +280,16 @@ export function ShaderCanvas({
         className="shader-canvas"
         role="img"
         aria-label={ariaLabel}
+        onPointerEnter={() => {
+          pointerRef.current.inside = true;
+        }}
+        onPointerLeave={() => {
+          pointerRef.current.inside = false;
+        }}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           const { x, y } = toNormalized(e.clientX, e.clientY);
-          pointerRef.current = { x, y, down: true };
+          pointerRef.current = { x, y, down: true, inside: true };
           onPointerDownNormalized?.(x, y);
           onPointerMoveNormalized?.(x, y, true);
         }}
@@ -232,6 +297,7 @@ export function ShaderCanvas({
           const { x, y } = toNormalized(e.clientX, e.clientY);
           pointerRef.current.x = x;
           pointerRef.current.y = y;
+          pointerRef.current.inside = true;
           onPointerMoveNormalized?.(x, y, pointerRef.current.down);
         }}
         onPointerUp={(e) => {
@@ -243,6 +309,7 @@ export function ShaderCanvas({
         }}
         onPointerCancel={() => {
           pointerRef.current.down = false;
+          pointerRef.current.inside = false;
           onPointerUp?.();
         }}
         onWheel={(e) => {

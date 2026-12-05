@@ -33,6 +33,7 @@ function createMainWindow(): void {
     height: 880,
     minWidth: 920,
     minHeight: 640,
+    show: false,
     title: 'Lumina Math',
     backgroundColor: '#121214',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
@@ -43,6 +44,10 @@ function createMainWindow(): void {
       nodeIntegration: false,
       sandbox: false,
     },
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    mainWindow?.show();
   });
 
   if (DEV_SERVER_URL) {

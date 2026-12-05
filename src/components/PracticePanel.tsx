@@ -120,7 +120,7 @@ export function PracticePanel({
     return () => cancelAnimationFrame(raf);
   }, [progress.smartScore]);
 
-  // Share live practice state with the on-screen AI Tutor
+  // Share live practice state with the on-screen AI Tutor (unmount cleanup is separate so typing never clears+re-sets)
   useEffect(() => {
     onPracticeContextChange?.({
       question,
@@ -129,9 +129,6 @@ export function PracticePanel({
       smartScore: progress.smartScore,
       streak: progress.streak,
     });
-    return () => {
-      onPracticeContextChange?.(null);
-    };
   }, [
     question,
     inputValue,
@@ -141,6 +138,12 @@ export function PracticePanel({
     progress.streak,
     onPracticeContextChange,
   ]);
+
+  useEffect(() => {
+    return () => {
+      onPracticeContextChange?.(null);
+    };
+  }, [onPracticeContextChange]);
 
   useEffect(() => {
     const tier = getQuestionTierForScore(progress.smartScore);

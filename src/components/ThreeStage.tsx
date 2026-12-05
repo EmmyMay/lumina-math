@@ -90,7 +90,7 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.setClearColor(0x090b10, 1);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
@@ -171,9 +171,13 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
     let rafId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
+    let isVisible = true;
+    let isPageVisible = !document.hidden;
+    let disposed = false;
 
     const animate = (now: number) => {
-      rafId = requestAnimationFrame(animate);
+      rafId = 0;
+      if (disposed || !isVisible || !isPageVisible) return;
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
       elapsed += reducedMotion ? 0 : dt;
@@ -195,12 +199,49 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
       controls.update();
       hooks.update?.(dt, elapsed);
       renderer.render(scene, camera);
+      rafId = requestAnimationFrame(animate);
     };
-    rafId = requestAnimationFrame(animate);
+
+    const startLoop = () => {
+      if (!disposed && isVisible && isPageVisible && !rafId) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(animate);
+      }
+    };
+
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        isVisible = entry ? entry.isIntersecting : true;
+        if (isVisible) startLoop();
+        else stopLoop();
+      },
+      { rootMargin: '60px' }
+    );
+    intersectionObserver.observe(host);
+
+    const onVisibilityChange = () => {
+      isPageVisible = !document.hidden;
+      if (isPageVisible) startLoop();
+      else stopLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    startLoop();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      disposed = true;
+      stopLoop();
       resizeObserver.disconnect();
+      intersectionObserver.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       controls.removeEventListener('start', onControlStart);
       controls.dispose();
       hooks.dispose?.();

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Crosshair, Sparkle, X } from '@phosphor-icons/react';
 import type { PinnedContext } from '../utils/tutorProtocol';
 
@@ -82,22 +82,30 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
   const [hover, setHover] = useState<HoverTarget | null>(null);
   const [selectionPop, setSelectionPop] = useState<SelectionPopoverState | null>(null);
   const [copiedSel, setCopiedSel] = useState(false);
+  const selectionPopRef = useRef<SelectionPopoverState | null>(null);
+  selectionPopRef.current = selectionPop;
 
   // 1. Live Text-Selection Floating Popover (Ask Tutor / Explain / Copy)
   useEffect(() => {
+    const clearSelectionPop = () => {
+      if (selectionPopRef.current !== null) {
+        setSelectionPop(null);
+      }
+    };
+
     const updateSelection = () => {
       if (pointMode) {
-        setSelectionPop(null);
+        clearSelectionPop();
         return;
       }
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed) {
-        setSelectionPop(null);
+        clearSelectionPop();
         return;
       }
       const text = sel.toString().replace(/\s+/g, ' ').trim();
       if (text.length < 2) {
-        setSelectionPop(null);
+        clearSelectionPop();
         return;
       }
 
@@ -109,7 +117,7 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
       if (
         anchorEl?.closest('input, textarea, .tutor-composer, .selection-popover')
       ) {
-        setSelectionPop(null);
+        clearSelectionPop();
         return;
       }
 
@@ -117,7 +125,7 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
         const range = sel.getRangeAt(0);
         const rect = range.getBoundingClientRect();
         if (rect.width === 0 && rect.height === 0) {
-          setSelectionPop(null);
+          clearSelectionPop();
           return;
         }
         const x = Math.min(Math.max(rect.left + rect.width / 2, 130), window.innerWidth - 130);
@@ -125,25 +133,28 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
         setCopiedSel(false);
         setSelectionPop({ text: text.slice(0, 320), x, y });
       } catch {
-        setSelectionPop(null);
+        clearSelectionPop();
       }
     };
 
-    const onMouseUp = () => window.setTimeout(updateSelection, 10);
-    const onKeyUp = () => window.setTimeout(updateSelection, 10);
-    const onScroll = () => setSelectionPop(null);
+    let timerId = 0;
+    const scheduleUpdate = () => {
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(updateSelection, 10);
+    };
 
-    document.addEventListener('mouseup', onMouseUp);
-    document.addEventListener('keyup', onKeyUp);
-    window.addEventListener('scroll', onScroll, true);
+    document.addEventListener('mouseup', scheduleUpdate, { passive: true });
+    document.addEventListener('keyup', scheduleUpdate, { passive: true });
+    window.addEventListener('scroll', clearSelectionPop, { capture: true, passive: true });
     return () => {
-      document.removeEventListener('mouseup', onMouseUp);
-      document.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('scroll', onScroll, true);
+      window.clearTimeout(timerId);
+      document.removeEventListener('mouseup', scheduleUpdate);
+      document.removeEventListener('keyup', scheduleUpdate);
+      window.removeEventListener('scroll', clearSelectionPop, true);
     };
   }, [pointMode]);
 
-  // 2. Interactive Point-at-Screen Crosshair Mode
+  // 2. Interactive Point-at-Screen Crosshair Mode (rAF-throttled)
   useEffect(() => {
     if (!pointMode) {
       setHover(null);
@@ -153,9 +164,27 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
 
     document.body.classList.add('point-mode-active');
 
+    let rafId = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let lastEl: HTMLElement | null = null;
+
+    const flushHover = () => {
+      rafId = 0;
+      const target = document.elementFromPoint(lastX, lastY) as HTMLElement | null;
+      const found = classifyElement(target);
+      if (found?.el !== lastEl) {
+        lastEl = found?.el ?? null;
+        setHover(found);
+      }
+    };
+
     const onMove = (e: MouseEvent) => {
-      const target = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-      setHover(classifyElement(target));
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (!rafId) {
+        rafId = requestAnimationFrame(flushHover);
+      }
     };
 
     const onClick = (e: MouseEvent) => {
@@ -180,10 +209,11 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
       }
     };
 
-    window.addEventListener('mousemove', onMove, true);
+    window.addEventListener('mousemove', onMove, { capture: true, passive: true });
     window.addEventListener('click', onClick, true);
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       document.body.classList.remove('point-mode-active');
       window.removeEventListener('mousemove', onMove, true);
       window.removeEventListener('click', onClick, true);
@@ -223,8 +253,7 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
         <div
           className="pointer-target-box"
           style={{
-            left: `${hover.rect.left - 4}px`,
-            top: `${hover.rect.top - 4}px`,
+            transform: `translate3d(${hover.rect.left - 4}px, ${hover.rect.top - 4}px, 0)`,
             width: `${hover.rect.width + 8}px`,
             height: `${hover.rect.height + 8}px`,
           }}
