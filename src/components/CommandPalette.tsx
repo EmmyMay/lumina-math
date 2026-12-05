@@ -345,8 +345,8 @@ export function CommandPalette({
             Formulas
           </button>
         </div>
-        <button type="button" className="icon-btn" aria-label="Close search" onClick={onClose}>
-          <X size={15} weight="bold" />
+        <button type="button" className="dialog-close-btn" aria-label="Close search" onClick={onClose}>
+          <X size={14} weight="bold" />
         </button>
       </div>
 

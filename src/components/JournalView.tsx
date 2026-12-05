@@ -50,7 +50,7 @@ export function JournalView({
     let active = true;
     const db = window.luminaDesktop?.db;
     if (db?.listStudyDays) {
-      db.listStudyDays(90)
+      db.listStudyDays(190)
         .then((rows) => {
           if (active) setStudyDays(rows);
         })
@@ -93,7 +93,7 @@ export function JournalView({
       level: 0 | 1 | 2 | 3 | 4;
     }[] = [];
 
-    for (let offset = 83; offset >= 0; offset -= 1) {
+    for (let offset = 181; offset >= 0; offset -= 1) {
       const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
       const key = localDateKey(d);
       const row = byKey.get(key);
@@ -215,7 +215,7 @@ export function JournalView({
         <div className="heatmap-block">
           <div className="heatmap-head">
             <span className="type-footnote" style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
-              12-Week Study Activity · {activeDaysCount} active day{activeDaysCount === 1 ? '' : 's'}
+              26-Week Study Activity · {activeDaysCount} active day{activeDaysCount === 1 ? '' : 's'}
             </span>
             <div className="heatmap-legend" aria-hidden="true">
               <span>Less</span>
@@ -228,14 +228,16 @@ export function JournalView({
             </div>
           </div>
 
-          <div className="heatmap-grid" role="img" aria-label="12 week study activity calendar">
-            {heatmapCells.map((cell) => (
-              <div
-                key={cell.dateKey}
-                className={`heatmap-cell lv-${cell.level}`}
-                title={`${cell.label}: ${cell.answered} solved${cell.minutes > 0 ? `, ${cell.minutes}m studied` : ''}`}
-              />
-            ))}
+          <div className="heatmap-scroll">
+            <div className="heatmap-grid" role="img" aria-label="26 week study activity calendar">
+              {heatmapCells.map((cell) => (
+                <div
+                  key={cell.dateKey}
+                  className={`heatmap-cell lv-${cell.level}`}
+                  title={`${cell.label}: ${cell.answered} solved${cell.minutes > 0 ? `, ${cell.minutes}m studied` : ''}`}
+                />
+              ))}
+            </div>
           </div>
         </div>
 

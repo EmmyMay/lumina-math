@@ -106,6 +106,7 @@ export function DailyReviewDialog({
   const [idx, setIdx] = useState(0);
   const [answer, setAnswer] = useState('');
   const [result, setResult] = useState<'idle' | 'correct' | 'incorrect'>('idle');
+  const [outcomes, setOutcomes] = useState<('correct' | 'incorrect')[]>([]);
   const [correctCount, setCorrectCount] = useState(0);
   const [finished, setFinished] = useState(false);
 
@@ -117,6 +118,7 @@ export function DailyReviewDialog({
       setIdx(0);
       setAnswer('');
       setResult('idle');
+      setOutcomes([]);
       setCorrectCount(0);
       setFinished(false);
       el.showModal();
@@ -153,6 +155,7 @@ export function DailyReviewDialog({
       card.question.numericTolerance
     );
     setResult(ok ? 'correct' : 'incorrect');
+    setOutcomes((prev) => [...prev, ok ? 'correct' : 'incorrect']);
     if (ok) setCorrectCount((c) => c + 1);
     onRecordAnswer(card.skillId, card.question, raw, ok);
   };
@@ -167,8 +170,6 @@ export function DailyReviewDialog({
     setResult('idle');
   };
 
-  const pct = deck.length > 0 ? Math.round(((idx + (finished ? 1 : 0)) / deck.length) * 100) : 0;
-
   return (
     <dialog
       ref={dialogRef}
@@ -181,29 +182,38 @@ export function DailyReviewDialog({
         if (e.target === dialogRef.current) onClose();
       }}
     >
-      <div className="dialog-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Fire size={18} weight="fill" color="var(--accent-orange)" />
-          <h2 className="type-title-3">5-Minute Daily Review</h2>
+      <div className="review-dialog-head">
+        <div className="review-dialog-title-group">
+          <span className="review-dialog-icon" aria-hidden="true">
+            <Fire size={16} weight="fill" color="var(--accent-orange)" />
+          </span>
+          <div>
+            <h2 className="type-title-3" style={{ fontSize: '16px' }}>5-Minute Daily Review</h2>
+            {!finished && deck.length > 0 && (
+              <span className="type-footnote tabular" style={{ color: 'var(--text-tertiary)' }}>
+                Question {idx + 1} of {deck.length}
+              </span>
+            )}
+          </div>
         </div>
         <button
           type="button"
-          className="icon-btn"
+          className="dialog-close-btn"
           aria-label="Close daily review"
           onClick={onClose}
         >
-          <X size={16} weight="bold" />
+          <X size={14} weight="bold" />
         </button>
       </div>
 
-      <div className="dialog-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <div className="review-dialog-body">
         {finished ? (
           <div className="review-summary">
             <div className="review-summary-icon">
               <CheckCircle size={32} weight="fill" color="var(--accent-green)" />
             </div>
             <h3 className="type-title-2">Daily Review Complete</h3>
-            <p className="type-subheadline" style={{ color: 'var(--text-secondary)', margin: 0 }}>
+            <p className="type-subheadline" style={{ color: 'var(--text-secondary)', margin: 0, maxWidth: '40ch' }}>
               You solved <strong>{correctCount} of {deck.length}</strong> ({Math.round((correctCount / Math.max(1, deck.length)) * 100)}%) across your active review queue. Every attempt is saved to SQLite and updates your SmartScores.
             </p>
             <div style={{ display: 'flex', gap: '10px', marginTop: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -215,6 +225,7 @@ export function DailyReviewDialog({
                   setIdx(0);
                   setAnswer('');
                   setResult('idle');
+                  setOutcomes([]);
                   setCorrectCount(0);
                   setFinished(false);
                 }}
@@ -228,36 +239,50 @@ export function DailyReviewDialog({
           </div>
         ) : card ? (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <span className="tier-pill">{card.sourceLabel}</span>
-                <button
-                  type="button"
-                  className="btn-link"
-                  style={{ fontSize: '13px', padding: 0 }}
-                  onClick={() => {
-                    onClose();
-                    onOpenSkill(card.skillId);
-                  }}
-                >
-                  <MathText text={card.skillTitle} />
-                </button>
-              </div>
-              <span className="type-footnote tabular" style={{ color: 'var(--text-tertiary)' }}>
-                {idx + 1} / {deck.length}
+            {/* Segmented Apple-style step pips */}
+            <div className="review-pips" aria-label={`Progress: ${idx + 1} of ${deck.length}`}>
+              {deck.map((_, i) => {
+                const outcome = outcomes[i];
+                const stateCls = outcome
+                  ? outcome
+                  : i === idx
+                    ? 'current'
+                    : 'upcoming';
+                return <span key={i} className={`review-pip ${stateCls}`} />;
+              })}
+            </div>
+
+            <div className="review-meta-row">
+              <span
+                className={`tier-pill ${
+                  card.sourceLabel === 'Mistake Recall'
+                    ? 'tier-pill--orange'
+                    : card.sourceLabel === 'Due Review'
+                      ? 'tier-pill--blue'
+                      : ''
+                }`}
+              >
+                {card.sourceLabel}
               </span>
+              <button
+                type="button"
+                className="btn-link"
+                style={{ fontSize: '13px', padding: 0 }}
+                onClick={() => {
+                  onClose();
+                  onOpenSkill(card.skillId);
+                }}
+              >
+                <MathText text={card.skillTitle} />
+              </button>
             </div>
 
-            <div className="progress-track" style={{ height: '5px' }}>
-              <div className="progress-fill" style={{ width: `${pct}%` }} />
-            </div>
-
-            <div className="question-area" style={{ padding: '4px 0' }}>
-              <p className="question-prompt" style={{ fontSize: '15.5px' }}>
+            <div className="question-area review-question-area">
+              <p className="question-prompt" style={{ fontSize: '16px', lineHeight: 1.5, margin: 0 }}>
                 <MathText text={card.question.prompt} />
               </p>
               {card.question.promptLatex && (
-                <div className="question-latex">
+                <div className="question-latex review-latex">
                   <MathFormula latex={card.question.promptLatex} display />
                 </div>
               )}
