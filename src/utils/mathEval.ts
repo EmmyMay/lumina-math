@@ -111,6 +111,11 @@ export function checkAnswer(
     return Math.abs(uPt[0] - cPt[0]) <= 0.01 && Math.abs(uPt[1] - cPt[1]) <= 0.01;
   }
 
+  if (kind === 'plot-letter-grid') {
+    const cleanCell = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return cleanCell(userInput) === cleanCell(correctAnswer);
+  }
+
   const parsedUser = parseMathAnswer(userInput);
   const parsedCorrect = parseMathAnswer(correctAnswer);
 

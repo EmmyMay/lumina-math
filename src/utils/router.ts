@@ -18,6 +18,7 @@ const VALID_STEPS = new Set<LessonStep>([
 ]);
 
 const VALID_LABS = new Set<LabId>([
+  'arithmetic-studio',
   'number-sense',
   'balance-scale',
   'algebra-field',

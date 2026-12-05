@@ -26,7 +26,7 @@ describe('URL History Router', () => {
     });
     expect(parseRoute('/lesson/unknown-skill/practice')).toEqual({
       view: 'lesson',
-      skillId: 't0-negatives',
+      skillId: 'tf-place-rounding',
       step: 'practice',
     });
   });

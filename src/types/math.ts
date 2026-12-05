@@ -1,4 +1,5 @@
 export type TierId =
+  | 'tier-foundations'
   | 'tier-0'
   | 'tier-1'
   | 'tier-2'
@@ -9,6 +10,7 @@ export type TierId =
   | 'tier-7';
 
 export type LabId =
+  | 'arithmetic-studio'
   | 'number-sense'
   | 'balance-scale'
   | 'algebra-field'
@@ -72,7 +74,8 @@ export type QuestionKind =
   | 'fraction'
   | 'plot-number-line'
   | 'shade-grid'
-  | 'plot-point';
+  | 'plot-point'
+  | 'plot-letter-grid';
 
 export type QuestionVisual =
   | {
@@ -144,6 +147,14 @@ export type QuestionVisual =
       baseRate: number;
       sensitivity: number;
       falsePositiveRate: number;
+      caption?: string;
+    }
+  | {
+      type: 'letter-grid';
+      cols: string[];
+      rows: number;
+      markers?: { col: string; row: number; label: string; color?: string }[];
+      highlight?: { col: string; row: number };
       caption?: string;
     };
 

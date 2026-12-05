@@ -38,6 +38,381 @@ function fracLatex(num: number, den: number): string {
 type RichGen = (tier: QuestionTier, interactiveAllowed: boolean) => Question;
 
 /* ============================================================================
+   TIER FOUNDATIONS (Grades 3-5): Arithmetic Foundations
+   ============================================================================ */
+
+const richTfPlaceRounding: RichGen = (tier) => {
+  if (tier === 1) {
+    const baseTen = randInt(2, 8) * 10;
+    const ones = pick([1, 2, 3, 4, 6, 7, 8, 9]);
+    const num = baseTen + ones;
+    const rounded = Math.round(num / 10) * 10;
+    return {
+      id: makeId('tf-place-rounding', tier),
+      skillId: 'tf-place-rounding',
+      tier,
+      prompt: `Round $${num}$ to the **nearest ten**. Look at which friendly ten sits closer on the number line.`,
+      promptLatex: `${num} \\approx ?`,
+      visual: {
+        type: 'number-line',
+        min: baseTen,
+        max: baseTen + 10,
+        highlight: num,
+        label: `Between ${baseTen} and ${baseTen + 10}`,
+      },
+      kind: 'number',
+      correctAnswer: `${rounded}`,
+      displayAnswerLatex: `${rounded}`,
+      visualHint: `Compare $${num}$ to the halfway mark $${baseTen + 5}$: below rounds down to $${baseTen}$, at or above rounds up to $${baseTen + 10}$.`,
+      walkthroughSteps: [
+        `The two nearest tens around $${num}$ are $${baseTen}$ and $${baseTen + 10}$ (midpoint $${baseTen + 5}$).`,
+        `Since $${num}$ is closer to $${rounded}$, rounding to the nearest ten gives $${rounded}$.`,
+      ],
+    };
+  }
+
+  if (tier === 2) {
+    // Estimate differences by rounding: word problems (nearest 10 or 100)
+    const useHundred = Math.random() < 0.5;
+    if (useHundred) {
+      const a = randInt(5, 8) * 100 + pick([-18, -12, 14, 22]);
+      const b = randInt(2, 4) * 100 + pick([-16, -11, 15, 24]);
+      const rA = Math.round(a / 100) * 100;
+      const rB = Math.round(b / 100) * 100;
+      const est = rA - rB;
+      return {
+        id: makeId('tf-place-rounding', tier),
+        skillId: 'tf-place-rounding',
+        tier,
+        prompt: `A school library collected $${a}$ fiction books and $${b}$ science books. **Estimate how many more** fiction books than science books there are by rounding each number to the nearest hundred first.`,
+        promptLatex: `${a} - ${b} \\approx ${rA} - ${rB}`,
+        visual: {
+          type: 'number-line',
+          min: 0,
+          max: 9,
+          start: rB / 100,
+          jump: est / 100,
+          label: 'Scale in hundreds (1 tick = 100 books)',
+        },
+        kind: 'number',
+        correctAnswer: `${est}`,
+        displayAnswerLatex: `${est}`,
+        visualHint: `Round $${a} \\to ${rA}$ and $${b} \\to ${rB}$, then subtract the rounded hundreds.`,
+        walkthroughSteps: [
+          `Round each count to the nearest hundred: $${a} \\approx ${rA}$ and $${b} \\approx ${rB}$.`,
+          `Subtract the rounded values: $${rA} - ${rB} = ${est}$.`,
+        ],
+      };
+    }
+
+    const a = randInt(5, 9) * 10 + pick([1, 2, 3, 7, 8, 9]);
+    const b = randInt(2, 4) * 10 + pick([1, 2, 3, 7, 8, 9]);
+    const rA = Math.round(a / 10) * 10;
+    const rB = Math.round(b / 10) * 10;
+    const est = rA - rB;
+    return {
+      id: makeId('tf-place-rounding', tier),
+      skillId: 'tf-place-rounding',
+      tier,
+      prompt: `Maya walked $${a}$ minutes on Saturday and $${b}$ minutes on Sunday. **Estimate the difference** by rounding both numbers to the nearest ten before subtracting.`,
+      promptLatex: `${a} - ${b} \\approx ?`,
+      visual: {
+        type: 'number-line',
+        min: 0,
+        max: 10,
+        start: rB / 10,
+        jump: est / 10,
+        label: 'Scale in tens (1 tick = 10 minutes)',
+      },
+      kind: 'number',
+      correctAnswer: `${est}`,
+      displayAnswerLatex: `${est}`,
+      visualHint: `Round $${a}$ to $${rA}$ and $${b}$ to $${rB}$, then find $${rA} - ${rB}$.`,
+      walkthroughSteps: [
+        `Round each number to the nearest ten: $${a} \\approx ${rA}$ and $${b} \\approx ${rB}$.`,
+        `Subtract: $${rA} - ${rB} = ${est}$ minutes.`,
+      ],
+    };
+  }
+
+  // Tier 3: Estimate to compare sums and differences
+  const a1 = randInt(3, 5) * 100 + pick([12, 18, -14]);
+  const a2 = randInt(2, 3) * 100 + pick([15, -12, 21]);
+  const rSum = Math.round(a1 / 100) * 100 + Math.round(a2 / 100) * 100;
+  const b1 = rSum + pick([100, 200]) + pick([14, -17]);
+  const b2 = pick([100, 200, 300]) + pick([11, -15]);
+  const rDiff = Math.round(b1 / 100) * 100 - Math.round(b2 / 100) * 100;
+  const rel = rSum > rDiff ? '>' : rSum < rDiff ? '<' : '=';
+
+  return {
+    id: makeId('tf-place-rounding', tier),
+    skillId: 'tf-place-rounding',
+    tier,
+    prompt: `Round each number to the nearest hundred to **estimate and compare** the sum and the difference: which sign makes the statement true?`,
+    promptLatex: `(${a1} + ${a2}) \\;\\square\\; (${b1} - ${b2})`,
+    visual: {
+      type: 'number-line',
+      min: 0,
+      max: 10,
+      start: Math.min(rSum, rDiff) / 100,
+      highlight: Math.max(rSum, rDiff) / 100,
+      label: 'Rounded estimates in hundreds',
+    },
+    kind: 'choice',
+    choices: [
+      { label: 'is greater than ($>$)', value: '>' },
+      { label: 'is less than ($<$)', value: '<' },
+      { label: 'is about equal to ($=$)', value: '=' },
+    ],
+    correctAnswer: rel,
+    displayAnswerLatex: rel,
+    visualHint: `Estimate the left side (${Math.round(a1 / 100) * 100} + ${Math.round(a2 / 100) * 100}) and right side (${Math.round(b1 / 100) * 100} - ${Math.round(b2 / 100) * 100}) separately.`,
+    walkthroughSteps: [
+      `Left estimate: $${a1} + ${a2} \\approx ${Math.round(a1 / 100) * 100} + ${Math.round(a2 / 100) * 100} = ${rSum}$.`,
+      `Right estimate: $${b1} - ${b2} \\approx ${Math.round(b1 / 100) * 100} - ${Math.round(b2 / 100) * 100} = ${rDiff}$, so $${rSum} ${rel} ${rDiff}$.`,
+    ],
+  };
+};
+
+const richTfMultArrays: RichGen = (tier) => {
+  const rows = tier === 1 ? randInt(2, 4) : randInt(3, 5);
+  const cols = tier === 1 ? randInt(3, 5) : randInt(4, 6);
+  const total = rows * cols;
+
+  if (tier === 1) {
+    return {
+      id: makeId('tf-mult-arrays', tier),
+      skillId: 'tf-mult-arrays',
+      tier,
+      prompt: `The array below shows $${rows}$ equal rows with $${cols}$ tiles in each row. How many tiles are in the entire array?`,
+      promptLatex: `${rows} \\times ${cols} = ?`,
+      visual: {
+        type: 'fraction-grid',
+        rows,
+        cols,
+        shaded: total,
+        label: `${rows} rows × ${cols} columns`,
+      },
+      kind: 'number',
+      correctAnswer: `${total}`,
+      displayAnswerLatex: `${total}`,
+      visualHint: `Skip-count by $${cols}$ a total of $${rows}$ times!`,
+      walkthroughSteps: [
+        `There are $${rows}$ rows and $${cols}$ tiles in each row.`,
+        `Multiply: $${rows} \\times ${cols} = ${total}$ tiles.`,
+      ],
+    };
+  }
+
+  if (tier === 2) {
+    // Write / match division sentence for an array
+    const correctEq = `${total} ÷ ${rows} = ${cols}`;
+    return {
+      id: makeId('tf-mult-arrays', tier),
+      skillId: 'tf-mult-arrays',
+      tier,
+      prompt: `Look at the array of $${total}$ tiles arranged into $${rows}$ equal rows. Which **division sentence** matches this array?`,
+      visual: {
+        type: 'fraction-grid',
+        rows,
+        cols,
+        shaded: total,
+        label: `${total} total tiles split into ${rows} equal rows`,
+      },
+      kind: 'choice',
+      choices: [
+        { label: `$${total} \\div ${rows} = ${cols}$`, value: correctEq, latex: `${total} \\div ${rows} = ${cols}` },
+        { label: `$${rows} \\div ${cols} = ${total}$`, value: 'wrong1', latex: `${rows} \\div ${cols} = ${total}` },
+        { label: `$${total} \\div ${rows} = ${cols + 1}$`, value: 'wrong2', latex: `${total} \\div ${rows} = ${cols + 1}` },
+        { label: `$${total + rows} \\div ${rows} = ${cols}$`, value: 'wrong3', latex: `${total + rows} \\div ${rows} = ${cols}` },
+      ],
+      correctAnswer: correctEq,
+      displayAnswerLatex: `${total} \\div ${rows} = ${cols}`,
+      visualHint: `In a division sentence for an array, start with the **total** number of tiles ($${total}$) and divide by the number of rows ($${rows}$).`,
+      walkthroughSteps: [
+        `Count all tiles in the array: $${rows} \\times ${cols} = ${total}$ total tiles.`,
+        `Splitting $${total}$ tiles evenly across $${rows}$ rows gives $${cols}$ tiles per row: $${total} \\div ${rows} = ${cols}$.`,
+      ],
+    };
+  }
+
+  // Tier 3: Real-world equal-row array division word problem
+  return {
+    id: makeId('tf-mult-arrays', tier),
+    skillId: 'tf-mult-arrays',
+    tier,
+    prompt: `A gardener plants $${total}$ flower bulbs in $${rows}$ equal rows, as pictured in the array. How many bulbs are in each row?`,
+    promptLatex: `${total} \\div ${rows} = ?`,
+    visual: {
+      type: 'fraction-grid',
+      rows,
+      cols,
+      shaded: total,
+      label: `${total} bulbs arranged in ${rows} equal rows`,
+    },
+    kind: 'number',
+    correctAnswer: `${cols}`,
+    displayAnswerLatex: `${cols}`,
+    visualHint: `Ask: "$${rows}$ times what number equals $${total}$?"`,
+    walkthroughSteps: [
+      `Divide the total bulbs by the number of rows: $${total} \\div ${rows}$.`,
+      `Since $${rows} \\times ${cols} = ${total}$, each row holds $${cols}$ bulbs.`,
+    ],
+  };
+};
+
+const richTfIntroFractions: RichGen = (tier, interactiveAllowed) => {
+  if (interactiveAllowed && Math.random() < 0.6) {
+    const den = tier === 1 ? pick([3, 4, 5]) : pick([6, 8]);
+    const num = tier === 1 ? 1 : randInt(2, den - 1);
+    const rows = den <= 5 ? 1 : 2;
+    const cols = den / rows;
+
+    return {
+      id: makeId('tf-intro-fractions', tier),
+      skillId: 'tf-intro-fractions',
+      tier,
+      prompt: `Click equal pieces of the bar to shade exactly $\\frac{${num}}{${den}}$ of the whole.`,
+      promptLatex: `\\frac{${num}}{${den}}`,
+      visual: { type: 'fraction-grid', rows, cols },
+      kind: 'shade-grid',
+      correctAnswer: `${num}/${den}`,
+      displayAnswerLatex: `\\frac{${num}}{${den}}`,
+      visualHint: `The bar is already divided into $${den}$ equal pieces—click any $${num}$ of them.`,
+      walkthroughSteps: [
+        `The denominator ($${den}$) matches the $${den}$ equal pieces in the bar.`,
+        `The numerator ($${num}$) tells you to shade $${num}$ pieces.`,
+      ],
+    };
+  }
+
+  const den = tier === 1 ? pick([3, 4, 5, 6]) : pick([6, 8, 10]);
+  const num = randInt(1, den - 1);
+  const rows = den <= 5 ? 1 : 2;
+  const cols = den / rows;
+  const ans = formatFraction(num, den);
+
+  return {
+    id: makeId('tf-intro-fractions', tier),
+    skillId: 'tf-intro-fractions',
+    tier,
+    prompt: `A chocolate bar is snapped into $${den}$ equal squares and $${num}$ squares are shaded blue. What fraction of the whole bar is shaded?`,
+    visual: {
+      type: 'fraction-grid',
+      rows,
+      cols,
+      shaded: num,
+      label: `${num} shaded out of ${den} equal pieces`,
+    },
+    kind: 'fraction',
+    correctAnswer: ans,
+    displayAnswerLatex: fracLatex(num, den),
+    visualHint: `Put the shaded count ($${num}$) on top and the total equal parts ($${den}$) on the bottom.`,
+    walkthroughSteps: [
+      `Count shaded parts ($${num}$) and total equal parts ($${den}$): $\\frac{${num}}{${den}}$.`,
+      ans !== `${num}/${den}`
+        ? `Simplify to lowest terms: $${fracLatex(num, den)}$.`
+        : `This fraction is already in simplest form: $${fracLatex(num, den)}$.`,
+    ],
+  };
+};
+
+const richTfGrids: RichGen = (tier, interactiveAllowed) => {
+  const cols = ['A', 'B', 'C', 'D', 'E', 'F'];
+  const rows = 5;
+  const targetColIdx = randInt(0, cols.length - 1);
+  const targetCol = cols[targetColIdx];
+  const targetRow = randInt(1, rows);
+
+  if (interactiveAllowed && Math.random() < 0.65) {
+    if (tier >= 2) {
+      // Multi-step grid navigation: start at landmark, move east/west + north/south
+      const startColIdx = randInt(0, 3);
+      const startRow = randInt(1, 3);
+      const dx = randInt(1, 2);
+      const dy = randInt(1, 2);
+      const endCol = cols[startColIdx + dx];
+      const endRow = startRow + dy;
+
+      return {
+        id: makeId('tf-grids', tier),
+        skillId: 'tf-grids',
+        tier,
+        prompt: `Start at the **Home** square $(${cols[startColIdx]}, ${startRow})$. Walk $${dx}$ ${dx === 1 ? 'square' : 'squares'} right (east) and $${dy}$ ${dy === 1 ? 'square' : 'squares'} up (north). Click where you land!`,
+        visual: {
+          type: 'letter-grid',
+          cols,
+          rows,
+          markers: [{ col: cols[startColIdx], row: startRow, label: 'Home', color: '#fbbf24' }],
+        },
+        kind: 'plot-letter-grid',
+        correctAnswer: `(${endCol}, ${endRow})`,
+        displayAnswerLatex: `(${endCol}, ${endRow})`,
+        visualHint: `Moving right advances the column letter from ${cols[startColIdx]} to ${endCol}; moving up adds $${dy}$ to row $${startRow}$.`,
+        walkthroughSteps: [
+          `Move $${dx}$ columns right from ${cols[startColIdx]} to column ${endCol}.`,
+          `Move $${dy}$ rows up from row $${startRow}$ to row $${endRow}$, landing on $(${endCol}, ${endRow})$.`,
+        ],
+      };
+    }
+
+    return {
+      id: makeId('tf-grids', tier),
+      skillId: 'tf-grids',
+      tier,
+      prompt: `Click the exact square located at **$(${targetCol}, ${targetRow})$** on the letter-number grid.`,
+      promptLatex: `(${targetCol},\\; ${targetRow})`,
+      visual: { type: 'letter-grid', cols, rows },
+      kind: 'plot-letter-grid',
+      correctAnswer: `(${targetCol}, ${targetRow})`,
+      displayAnswerLatex: `(${targetCol}, ${targetRow})`,
+      visualHint: `Find column **${targetCol}** along the bottom first, then move straight up to row **${targetRow}**.`,
+      walkthroughSteps: [
+        `Step across horizontally to column ${targetCol}.`,
+        `Climb vertically up to row $${targetRow}$ and select square $(${targetCol}, ${targetRow})$.`,
+      ],
+    };
+  }
+
+  // Read landmark coordinates from the map grid (choice)
+  const landmarks = [
+    { col: 'B', row: 4, label: 'Park', color: '#34d399' },
+    { col: 'E', row: 4, label: 'Library', color: '#38bdf8' },
+    { col: 'C', row: 2, label: 'School', color: '#fbbf24' },
+    { col: 'F', row: 1, label: 'Station', color: '#c084fc' },
+  ];
+  const chosen = pick(landmarks);
+  const correctCoord = `(${chosen.col}, ${chosen.row})`;
+
+  return {
+    id: makeId('tf-grids', tier),
+    skillId: 'tf-grids',
+    tier,
+    prompt: `Look at the neighborhood map grid. What are the letter-number coordinates of the **${chosen.label}**?`,
+    visual: {
+      type: 'letter-grid',
+      cols,
+      rows,
+      markers: landmarks,
+      highlight: { col: chosen.col, row: chosen.row },
+      caption: 'Read column letter first, then row number',
+    },
+    kind: 'choice',
+    choices: landmarks.map((l) => ({
+      label: `$(${l.col}, ${l.row})$`,
+      value: `(${l.col}, ${l.row})`,
+    })),
+    correctAnswer: correctCoord,
+    displayAnswerLatex: correctCoord,
+    visualHint: `Trace straight down from the ${chosen.label} to find its column letter, then trace left to read its row number.`,
+    walkthroughSteps: [
+      `The ${chosen.label} sits directly above column ${chosen.col}.`,
+      `Tracing left reaches row $${chosen.row}$, so its address is $(${chosen.col}, ${chosen.row})$.`,
+    ],
+  };
+};
+
+/* ============================================================================
    TIER 0: Number Sense
    ============================================================================ */
 
@@ -1416,6 +1791,10 @@ const richT7Distributions: RichGen = (tier) => {
    ============================================================================ */
 
 export const RICH_GENERATORS: Record<string, RichGen> = {
+  'tf-place-rounding': richTfPlaceRounding,
+  'tf-mult-arrays': richTfMultArrays,
+  'tf-intro-fractions': richTfIntroFractions,
+  'tf-grids': richTfGrids,
   't0-negatives': richT0Negatives,
   't0-fractions': richT0Fractions,
   't0-percentages': richT0Percentages,

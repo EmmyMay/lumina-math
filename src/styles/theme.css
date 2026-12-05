@@ -45,6 +45,7 @@
   --accent-red-soft:      light-dark(rgba(255, 59, 48, 0.1), rgba(255, 69, 58, 0.15));
 
   /* Chapter Icon System Palette — Crisp Apple macOS Settings Squircles */
+  --tier-foundations-color: light-dark(#00b894, #2dd4bf);
   --tier-0-color: light-dark(#007aff, #0a84ff);
   --tier-1-color: light-dark(#f28500, #ff9500);
   --tier-2-color: light-dark(#5856d6, #5e5ce6);
@@ -568,6 +569,7 @@ dialog::backdrop {
   border-radius: 6px;
 }
 
+.chapter-icon[data-tier='tier-foundations'] { --ch-color: var(--tier-foundations-color); }
 .chapter-icon[data-tier='tier-0'] { --ch-color: var(--tier-0-color); }
 .chapter-icon[data-tier='tier-1'] { --ch-color: var(--tier-1-color); }
 .chapter-icon[data-tier='tier-2'] { --ch-color: var(--tier-2-color); }
@@ -2415,6 +2417,159 @@ dialog::backdrop {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+/* Arithmetic Foundations Studio & Letter-Number Grid */
+.arith-stage {
+  min-height: 330px;
+  padding: 18px;
+  border-radius: 12px;
+  background: #090b10;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.arith-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.arith-hud-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.arith-array-grid {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin-inline: auto;
+  padding: 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.arith-array-grid--mini {
+  padding: 10px;
+  gap: 6px;
+  background: #0b0d13;
+}
+
+.arith-dot {
+  aspect-ratio: 1;
+  border-radius: 8px;
+  background: rgba(45, 212, 191, 0.34);
+  border: 1.5px solid #2dd4bf;
+  transition: transform var(--duration-fast) ease, background-color var(--duration-fast) ease;
+}
+
+.arith-dot.alt {
+  background: rgba(56, 189, 248, 0.32);
+  border-color: #38bdf8;
+}
+
+.arith-dot--sm {
+  border-radius: 6px;
+  min-height: 22px;
+}
+
+.arith-fact-family {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.arith-fact-family span {
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.letter-grid-shell {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  max-width: 390px;
+  margin-inline: auto;
+  padding: 12px;
+  border-radius: 10px;
+  background: #0b0d13;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  align-items: center;
+}
+
+.letter-grid-axis {
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  user-select: none;
+}
+
+.letter-grid-cell {
+  aspect-ratio: 1.15 / 1;
+  min-height: 36px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(30, 41, 59, 0.45);
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    transform var(--duration-press) ease-out;
+}
+
+.letter-grid-cell.clickable {
+  cursor: pointer;
+}
+
+.letter-grid-cell.clickable:active {
+  transform: scale(0.95);
+}
+
+.letter-grid-cell.selected {
+  background: rgba(10, 132, 255, 0.32);
+  border-color: #38bdf8;
+}
+
+.letter-grid-cell.target,
+.letter-grid-cell.highlighted {
+  background: rgba(52, 211, 153, 0.28);
+  border-color: #34d399;
+}
+
+.letter-grid-marker {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.letter-grid-pin {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #38bdf8;
+  border: 2px solid #ffffff;
 }
 
 @media (hover: none), (pointer: coarse) {

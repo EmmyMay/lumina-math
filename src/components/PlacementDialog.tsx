@@ -244,7 +244,7 @@ export function PlacementDialog({
                 type="button"
                 className="btn-secondary"
                 onClick={() => {
-                  onComplete('tier-0', []);
+                  onComplete('tier-foundations', []);
                   dialogRef.current?.close();
                 }}
               >

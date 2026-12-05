@@ -19,6 +19,39 @@ export interface LabGuideMeta {
 }
 
 export const LAB_GUIDES: Record<LabId, LabGuideMeta> = {
+  'arithmetic-studio': {
+    labId: 'arithmetic-studio',
+    shortName: 'Arithmetic',
+    has3D: false,
+    default3D: false,
+    studioTag: 'Interactive Studio',
+    walkthrough: [
+      {
+        id: 'arrays',
+        title: 'One rectangle shows × and ÷ together',
+        summary:
+          '3 rows of 4 tiles equals 12. Reading that exact same rectangle backward splits 12 tiles into 3 equal rows of 4.',
+        formula: '3 \\times 4 = 12 \\iff 12 \\div 3 = 4',
+        preset2D: { mode: 0, rows: 3, cols: 4 },
+      },
+      {
+        id: 'rounding',
+        title: 'Rounding snaps to the closer landmark',
+        summary:
+          'Slide across the midpoint (5 or 50) to see why rounding is simply picking the nearest friendly ten or hundred before estimating.',
+        formula: '67 \\approx 70, \\quad 67 - 24 \\approx 70 - 20 = 50',
+        preset2D: { mode: 1, value: 67, place: 10 },
+      },
+      {
+        id: 'letter-grid',
+        title: 'Walk across, then climb up',
+        summary:
+          'Letter-number grids like (C, 2) work just like city maps and chessboards—preparing you directly for (x, y) coordinate planes.',
+        formula: '(\\text{Column},\\; \\text{Row}) = (C,\\; 2)',
+        preset2D: { mode: 2 },
+      },
+    ],
+  },
   'number-sense': {
     labId: 'number-sense',
     shortName: 'Number Sense',

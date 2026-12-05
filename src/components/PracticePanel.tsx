@@ -90,7 +90,8 @@ export function PracticePanel({
   const isInteractiveKind =
     question.kind === 'plot-number-line' ||
     question.kind === 'shade-grid' ||
-    question.kind === 'plot-point';
+    question.kind === 'plot-point' ||
+    question.kind === 'plot-letter-grid';
 
   // Smoothly roll SmartScore counter on change
   useEffect(() => {

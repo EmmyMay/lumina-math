@@ -7,6 +7,59 @@ interface InteractiveExplainerProps {
 }
 
 /* ============================================================================
+   Tier Foundations — Interactive Multiplication & Division Array Explainer
+   ============================================================================ */
+const ArrayExplainer: React.FC = () => {
+  const [rows, setRows] = useState(3);
+  const [cols, setCols] = useState(4);
+  const total = rows * cols;
+
+  return (
+    <div className="explainer-box">
+      <div className="explainer-head">
+        <span className="explainer-eyebrow">
+          <Sparkle size={13} weight="duotone" color="#2dd4bf" />
+          Resize the array & watch × and ÷ stay linked
+        </span>
+        <span className="explainer-eq tabular">
+          {rows} × {cols} = {total}  ·  {total} ÷ {rows} = {cols}
+        </span>
+      </div>
+
+      <div
+        className="arith-array-grid arith-array-grid--mini"
+        style={{
+          gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+          maxWidth: `${Math.min(340, cols * 38)}px`,
+        }}
+        role="img"
+        aria-label={`${rows} by ${cols} array of ${total} tiles`}
+      >
+        {Array.from({ length: total }, (_, idx) => {
+          const r = Math.floor(idx / cols);
+          return <div key={idx} className={`arith-dot arith-dot--sm ${r % 2 === 1 ? 'alt' : ''}`} />;
+        })}
+      </div>
+
+      <p className="explainer-caption">
+        {rows} equal rows of {cols} make {total} tiles—and splitting {total} tiles into {rows} equal rows always puts {cols} in each row!
+      </p>
+
+      <div className="explainer-controls">
+        <label className="explainer-slider">
+          <span>Rows ({rows})</span>
+          <input type="range" min={1} max={5} step={1} value={rows} onChange={(e) => setRows(Number(e.target.value))} />
+        </label>
+        <label className="explainer-slider">
+          <span>Columns ({cols})</span>
+          <input type="range" min={1} max={7} step={1} value={cols} onChange={(e) => setCols(Number(e.target.value))} />
+        </label>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
    Tier 0 — Signed Walk & Half-Turn Explorer
    ============================================================================ */
 const NumberLineExplainer: React.FC = () => {
@@ -637,6 +690,8 @@ const BayesExplainer: React.FC = () => {
 
 export const InteractiveExplainer: React.FC<InteractiveExplainerProps> = ({ tierId }) => {
   switch (tierId) {
+    case 'tier-foundations':
+      return <ArrayExplainer />;
     case 'tier-0':
       return <NumberLineExplainer />;
     case 'tier-1':

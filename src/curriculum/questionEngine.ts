@@ -3079,6 +3079,11 @@ const genT7Distributions: SkillGenerator = (tier) => {
 // ---------------------------------------------------------------------------
 
 const GENERATORS: Record<string, SkillGenerator> = {
+  // Tier Foundations (Grades 3-5)
+  'tf-place-rounding': (tier) => generateRichQuestion('tf-place-rounding', tier, false)!,
+  'tf-mult-arrays': (tier) => generateRichQuestion('tf-mult-arrays', tier, false)!,
+  'tf-intro-fractions': (tier) => generateRichQuestion('tf-intro-fractions', tier, false)!,
+  'tf-grids': (tier) => generateRichQuestion('tf-grids', tier, false)!,
   // Tier 0
   't0-negatives': genT0Negatives,
   't0-fractions': genT0Fractions,
@@ -3148,6 +3153,35 @@ export const PLACEMENT_QUESTIONS: {
   title: string;
   question: Question;
 }[] = [
+  {
+    tierId: 'tier-foundations',
+    skillId: 'tf-mult-arrays',
+    title: 'Arithmetic Foundations',
+    question: {
+      id: 'placement-tier-foundations',
+      skillId: 'tf-mult-arrays',
+      tier: 1,
+      prompt: 'A classroom arranges $24$ chairs into $4$ equal rows. How many chairs are in each row?',
+      promptLatex: '24 \\div 4 = ?',
+      visual: {
+        type: 'fraction-grid',
+        rows: 4,
+        cols: 6,
+        shaded: 24,
+        label: '24 chairs in 4 equal rows',
+      },
+      kind: 'number',
+      placeholder: 'Enter a whole number',
+      correctAnswer: '6',
+      displayAnswerLatex: '6',
+      visualHint: 'Count how many chairs fit in a single row of the $4$-row array.',
+      walkthroughSteps: [
+        'Divide the total $24$ chairs equally across $4$ rows.',
+        'Since $4 \\times 6 = 24$, each row has $6$ chairs.',
+      ],
+      encouragement: 'Solid arithmetic foundations!',
+    },
+  },
   {
     tierId: 'tier-0',
     skillId: 't0-percentages',

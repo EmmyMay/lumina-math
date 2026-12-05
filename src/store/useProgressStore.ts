@@ -49,7 +49,7 @@ const DEFAULT_STATE: UserProgressState = {
   totalMinutes: 0,
   totalAnswered: 0,
   placementCompleted: false,
-  recommendedTierId: 'tier-0',
+  recommendedTierId: 'tier-foundations',
 };
 
 function loadState(): UserProgressState {

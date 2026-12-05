@@ -10,6 +10,7 @@ interface ConceptShaderIllustrationProps {
 }
 
 const TIER_TO_INDEX: Record<TierId, number> = {
+  'tier-foundations': 0,
   'tier-0': 0,
   'tier-1': 1,
   'tier-2': 2,

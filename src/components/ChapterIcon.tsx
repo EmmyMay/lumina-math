@@ -6,12 +6,14 @@ import {
   Scales,
   Shapes,
   Sigma,
+  SquaresFour,
   WaveSine,
 } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import type { TierId } from '../types/math';
 
 const CHAPTER_ICONS: Record<TierId, Icon> = {
+  'tier-foundations': SquaresFour,
   'tier-0': MathOperations,
   'tier-1': Scales,
   'tier-2': FunctionIcon,

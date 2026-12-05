@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Cube, Square } from '@phosphor-icons/react';
 import type { LabId, LabProps } from '../types/math';
 import { AlgebraFieldLab } from './AlgebraFieldLab';
+import { ArithmeticStudioLab } from './ArithmeticStudioLab';
 import { BalanceScaleLab } from './BalanceScaleLab';
 import { CalculusZoomLab } from './CalculusZoomLab';
 import { GeometrySdfLab } from './GeometrySdfLab';
@@ -117,6 +118,8 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
     }
 
     switch (labId) {
+      case 'arithmetic-studio':
+        return <ArithmeticStudioLab preset={preset} skillId={skillId} onMilestone={onMilestone} />;
       case 'number-sense':
         return <NumberSenseLab preset={preset} skillId={skillId} onMilestone={onMilestone} />;
       case 'balance-scale':

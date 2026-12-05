@@ -71,11 +71,12 @@ function assertValidQuestion(q: Question, expectedSkillId: string) {
 }
 
 describe('ROADMAP curriculum structure', () => {
-  it('defines all 8 tiers (tier-0 through tier-7) and 32 unique skills', () => {
-    expect(ROADMAP).toHaveLength(8);
-    expect(ALL_SKILLS).toHaveLength(32);
+  it('defines all 9 tiers (tier-foundations through tier-7) and 36 unique skills', () => {
+    expect(ROADMAP).toHaveLength(9);
+    expect(ALL_SKILLS).toHaveLength(36);
 
     const expectedTierIds: TierId[] = [
+      'tier-foundations',
       'tier-0',
       'tier-1',
       'tier-2',
@@ -88,7 +89,7 @@ describe('ROADMAP curriculum structure', () => {
     expect(ROADMAP.map((t) => t.id)).toEqual(expectedTierIds);
 
     const uniqueSkillIds = new Set(ALL_SKILLS.map((s) => s.id));
-    expect(uniqueSkillIds.size).toBe(32);
+    expect(uniqueSkillIds.size).toBe(36);
 
     ROADMAP.forEach((tier, idx) => {
       expect(tier.index).toBe(idx);
@@ -137,9 +138,10 @@ describe('Parametric Question Engine (all 32 skills × 3 tiers × 15 samples = 1
 });
 
 describe('PLACEMENT_QUESTIONS', () => {
-  it('provides 8 low-stress placement questions covering every tier 0 through 7', () => {
-    expect(PLACEMENT_QUESTIONS).toHaveLength(8);
+  it('provides 9 low-stress placement questions covering every tier from foundations through tier 7', () => {
+    expect(PLACEMENT_QUESTIONS).toHaveLength(9);
     const expectedTierIds: TierId[] = [
+      'tier-foundations',
       'tier-0',
       'tier-1',
       'tier-2',
@@ -198,9 +200,12 @@ describe('mathEval helpers (parseMathAnswer, checkAnswer, gcd, formatFraction)',
     expect(checkAnswer('(2, -3)', '(2,-3)', 'plot-point')).toBe(true);
     expect(checkAnswer('2, -3', '(2, -3)', 'plot-point')).toBe(true);
     expect(checkAnswer('(2, 3)', '(2, -3)', 'plot-point')).toBe(false);
+    expect(checkAnswer('(C, 4)', '(C, 4)', 'plot-letter-grid')).toBe(true);
+    expect(checkAnswer('c4', '(C, 4)', 'plot-letter-grid')).toBe(true);
+    expect(checkAnswer('(B, 4)', '(C, 4)', 'plot-letter-grid')).toBe(false);
   });
 
-  it('generates valid rich visual questions and worked examples across all 32 skills', () => {
+  it('generates valid rich visual questions and worked examples across all 36 skills', () => {
     const tiers: QuestionTier[] = [1, 2, 3];
     for (const skill of ALL_SKILLS) {
       for (const tier of tiers) {
@@ -213,6 +218,7 @@ describe('mathEval helpers (parseMathAnswer, checkAnswer, gcd, formatFraction)',
         expect(ex.kind).not.toBe('plot-number-line');
         expect(ex.kind).not.toBe('shade-grid');
         expect(ex.kind).not.toBe('plot-point');
+        expect(ex.kind).not.toBe('plot-letter-grid');
         assertValidQuestion(ex, skill.id);
       }
     }
