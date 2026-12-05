@@ -66,6 +66,8 @@ export interface DesktopSavedWhiteboard {
 export interface DesktopDbApi {
   loadProgress: () => Promise<Record<string, unknown> | null>;
   saveProgress: (snap: unknown) => Promise<void>;
+  deleteMistake: (mistakeId: string) => Promise<void>;
+  resetProgress: () => Promise<void>;
   recordAttempt: (
     attempt: {
       id: string;
@@ -207,6 +209,23 @@ export function streamTutorAsk(
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = '';
+      let receivedTerminal = false;
+
+      const processFrame = (frame: string) => {
+        const dataLine = frame
+          .split('\n')
+          .find((l) => l.startsWith('data: '));
+        if (!dataLine) return;
+        try {
+          const ev = JSON.parse(dataLine.slice(6)) as TutorStreamEvent;
+          if (ev.type === 'done' || ev.type === 'error') {
+            receivedTerminal = true;
+          }
+          onEvent(ev);
+        } catch {
+          // ignore malformed frame
+        }
+      };
 
       while (true) {
         const { done, value } = await reader.read();
@@ -215,17 +234,22 @@ export function streamTutorAsk(
         const frames = buf.split('\n\n');
         buf = frames.pop() ?? '';
         for (const frame of frames) {
-          const dataLine = frame
-            .split('\n')
-            .find((l) => l.startsWith('data: '));
-          if (!dataLine) continue;
-          try {
-            const ev = JSON.parse(dataLine.slice(6)) as TutorStreamEvent;
-            onEvent(ev);
-          } catch {
-            // ignore malformed frame
-          }
+          processFrame(frame);
         }
+      }
+
+      // Flush remaining UTF-8 bytes and trailing SSE frame
+      buf += decoder.decode();
+      if (buf.trim()) {
+        processFrame(buf);
+      }
+
+      if (!receivedTerminal && !controller.signal.aborted) {
+        onEvent({
+          requestId: payload.requestId,
+          type: 'error',
+          error: 'Connection to local tutor bridge ended unexpectedly. Please try again.',
+        });
       }
     } catch (err: unknown) {
       if (controller.signal.aborted) return;

@@ -59,9 +59,10 @@ function setSegmentInstance(
   mesh.setMatrixAt(idx, _mat);
 }
 
-export const TrigHelix3D: React.FC<LabProps & { externalPresetId?: string }> = ({
+export const TrigHelix3D: React.FC<LabProps & { externalPresetId?: string; externalPresetSeq?: number }> = ({
   onMilestone,
   externalPresetId,
+  externalPresetSeq,
 }) => {
   const [freq, setFreq] = useState(1.5);
   const [amp, setAmp] = useState(1.15);
@@ -95,7 +96,7 @@ export const TrigHelix3D: React.FC<LabProps & { externalPresetId?: string }> = (
       setFreq(1.5);
       setAmp(1.15);
     }
-  }, [externalPresetId]);
+  }, [externalPresetId, externalPresetSeq]);
 
   const insight = useMemo(() => {
     if (camPreset === 'circle') {

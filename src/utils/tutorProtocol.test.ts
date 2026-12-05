@@ -88,10 +88,29 @@ describe('Tutor Protocol Segments & Screen Context', () => {
     expect(parseTutorSegments(partial)).toEqual([{ type: 'text', content: 'Drawing...' }]);
   });
 
+  it('hides trailing incomplete blocks even after earlier completed blocks', () => {
+    const partialAfterDone =
+      'Step one:\n<<<HIGHLIGHT\n{"target":"formula","caption":"Look here"}\n>>>\nNow drawing:\n<<<CANVAS\n{"title":"Streaming...","steps":[{"caption":"Half';
+    const segs = parseTutorSegments(partialAfterDone);
+    expect(segs.map((s) => s.type)).toEqual(['text', 'highlight', 'text']);
+    expect(segs[2]).toEqual({ type: 'text', content: 'Now drawing:' });
+  });
+
+  it('rejects malformed ACTION routes, invalid QUIZ payloads, and malformed CANVAS primitives', () => {
+    const bad =
+      '<<<ACTION\n{"label":"Broken","route":{"view":"unknown"}}\n>>>\n<<<QUIZ\n{"prompt":"Q","choices":["only-one"],"correctIndex":0}\n>>>\n<<<CANVAS\n{"title":"Bad","steps":[{"caption":"s1","elements":[{"kind":"point","x":"oops","y":2}]}]}\n>>>';
+    expect(parseTutorSegments(bad)).toEqual([]);
+  });
+
   it('safely evaluates mathematical expressions for canvas plotting', () => {
     expect(evaluateMathExpr('x^2 - 2x - 3', 1)).toBeCloseTo(-4, 6);
     expect(evaluateMathExpr('2sin(pi/2) + 3', 0)).toBeCloseTo(5, 6);
     expect(evaluateMathExpr('sqrt(x) + abs(-4)', 9)).toBeCloseTo(7, 6);
+    expect(evaluateMathExpr('1e-3 * x', 2000)).toBeCloseTo(2, 6);
+    expect(evaluateMathExpr('2pix', 0.5)).toBeCloseTo(Math.PI, 6);
+    expect(evaluateMathExpr('xsin(pi/2)', 3)).toBeCloseTo(3, 6);
+    expect(evaluateMathExpr('log2(8)', 0)).toBeCloseTo(3, 6);
     expect(evaluateMathExpr('1/x', 0)).toBeNaN();
+    expect(evaluateMathExpr('x + ???', 1)).toBeNaN();
   });
 });

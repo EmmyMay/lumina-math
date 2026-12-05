@@ -151,7 +151,7 @@ export function JournalView({
                         className="btn-link"
                         onClick={() => onOpenSkill(m.skillId)}
                       >
-                        {skill?.title ?? m.skillId}
+                        {skill ? <MathText text={skill.title} /> : m.skillId}
                         <ChevronRight size={14} strokeWidth={1.85} />
                       </button>
 

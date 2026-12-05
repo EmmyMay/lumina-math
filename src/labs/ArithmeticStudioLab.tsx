@@ -32,8 +32,14 @@ export const ArithmeticStudioLab: React.FC<LabProps> = ({ preset, skillId, onMil
 
   // Mode 1: Rounding & Estimation
   const [place, setPlace] = useState<10 | 100>(preset?.place === 100 ? 100 : 10);
-  const [valA, setValA] = useState(preset?.value ?? 67);
-  const [valB, setValB] = useState(24);
+  const [valA, setValA] = useState(
+    preset?.value !== undefined
+      ? preset.value
+      : preset?.place === 100
+        ? 349
+        : 67
+  );
+  const [valB, setValB] = useState(preset?.place === 100 ? 180 : 24);
 
   // Mode 2: Letter-Number Map Grid
   const [activeCell, setActiveCell] = useState<{ col: string; row: number }>({ col: 'C', row: 2 });
@@ -56,9 +62,10 @@ export const ArithmeticStudioLab: React.FC<LabProps> = ({ preset, skillId, onMil
 
   const total = rows * cols;
 
-  // Rounding math
-  const scaledA = place === 100 ? valA * 10 : valA;
-  const scaledB = place === 100 ? valB * 10 : valB;
+  // Rounding math (direct integer values so Nearest 100 can dial 349 vs 350!)
+  const maxVal = place === 100 ? 999 : 99;
+  const scaledA = Math.min(maxVal, Math.max(1, valA));
+  const scaledB = Math.min(maxVal, Math.max(1, valB));
   const lowMark = Math.floor(scaledA / place) * place;
   const highMark = lowMark + place;
   const midMark = lowMark + place / 2;
@@ -301,14 +308,26 @@ export const ArithmeticStudioLab: React.FC<LabProps> = ({ preset, skillId, onMil
             <button
               type="button"
               className={`preset-chip ${place === 10 ? 'active' : ''}`}
-              onClick={() => setPlace(10)}
+              onClick={() => {
+                if (place !== 10) {
+                  setPlace(10);
+                  setValA((v) => Math.max(1, Math.min(99, Math.round(v / 10))));
+                  setValB((v) => Math.max(1, Math.min(95, Math.round(v / 10))));
+                }
+              }}
             >
               Nearest 10
             </button>
             <button
               type="button"
               className={`preset-chip ${place === 100 ? 'active' : ''}`}
-              onClick={() => setPlace(100)}
+              onClick={() => {
+                if (place !== 100) {
+                  setPlace(100);
+                  setValA((v) => Math.max(10, Math.min(999, v < 100 ? v * 10 : v)));
+                  setValB((v) => Math.max(10, Math.min(950, v < 100 ? v * 10 : v)));
+                }
+              }}
             >
               Nearest 100
             </button>
@@ -327,7 +346,7 @@ export const ArithmeticStudioLab: React.FC<LabProps> = ({ preset, skillId, onMil
             <input
               type="range"
               min={1}
-              max={7}
+              max={9}
               step={1}
               value={rows}
               onChange={(e) => setRows(Number(e.target.value))}
@@ -373,9 +392,9 @@ export const ArithmeticStudioLab: React.FC<LabProps> = ({ preset, skillId, onMil
             <input
               type="range"
               min={1}
-              max={99}
+              max={place === 100 ? 999 : 99}
               step={1}
-              value={valA}
+              value={scaledA}
               onChange={(e) => {
                 setValA(Number(e.target.value));
                 onMilestone?.(0);
@@ -390,9 +409,9 @@ export const ArithmeticStudioLab: React.FC<LabProps> = ({ preset, skillId, onMil
             <input
               type="range"
               min={1}
-              max={95}
+              max={place === 100 ? 950 : 95}
               step={1}
-              value={valB}
+              value={scaledB}
               onChange={(e) => setValB(Number(e.target.value))}
             />
           </label>

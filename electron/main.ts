@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, nativeImage, protocol, net } from 'electron';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
+import { extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   LuminaDatabase,
@@ -11,6 +11,7 @@ import {
   type DbTutorThread,
 } from './db';
 import {
+  cancelAllTutorRequests,
   cancelTutorRequest,
   detectSouls,
   runTutorWithSoul,
@@ -64,8 +65,17 @@ function createMainWindow(): void {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
+  });
+
+  // Prevent arbitrary external navigations or popups from hijacking the desktop window
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    const allowedPrefix = DEV_SERVER_URL ? DEV_SERVER_URL : `${APP_SCHEME}://`;
+    if (!targetUrl.startsWith(allowedPrefix)) {
+      event.preventDefault();
+    }
   });
 
   mainWindow.once('ready-to-show', () => {
@@ -79,23 +89,49 @@ function createMainWindow(): void {
   }
 
   mainWindow.on('closed', () => {
+    cancelAllTutorRequests();
     mainWindow = null;
   });
 }
 
+const STATIC_ASSET_EXTS = new Set([
+  '.js', '.css', '.png', '.jpg', '.jpeg', '.svg', '.woff', '.woff2', '.ttf', '.ico', '.json', '.webmanifest', '.map',
+]);
+
 function registerStaticProtocol(): void {
+  const distRoot = resolve(DIST_DIR);
+  const indexFile = join(distRoot, 'index.html');
+
   protocol.handle(APP_SCHEME, (request) => {
-    const url = new URL(request.url);
-    const reqPath = decodeURIComponent(url.pathname).replace(/^\/+/, '');
-    const candidate = reqPath ? join(DIST_DIR, reqPath) : join(DIST_DIR, 'index.html');
+    let reqPath = '';
+    try {
+      const url = new URL(request.url);
+      reqPath = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+    } catch {
+      return new Response('Bad Request', { status: 400 });
+    }
 
-    // SPA fallback: serve index.html for client-side routes like /lesson/tf-grids/practice
-    const filePath =
-      reqPath && existsSync(candidate) && reqPath.includes('.')
-        ? candidate
-        : join(DIST_DIR, 'index.html');
+    const candidate = reqPath ? resolve(distRoot, reqPath) : indexFile;
+    // Block path traversal attempts (e.g. %2e%2e%2f)
+    if (candidate !== distRoot && !candidate.startsWith(distRoot + sep)) {
+      return new Response('Forbidden', { status: 403 });
+    }
 
-    return net.fetch(pathToFileURL(filePath).toString());
+    try {
+      if (reqPath && existsSync(candidate) && statSync(candidate).isFile()) {
+        return net.fetch(pathToFileURL(candidate).toString());
+      }
+    } catch {
+      // fall through
+    }
+
+    // Missing static asset should return 404 rather than index.html
+    const ext = extname(reqPath).toLowerCase();
+    if (reqPath.startsWith('assets/') || STATIC_ASSET_EXTS.has(ext)) {
+      return new Response('Not Found', { status: 404 });
+    }
+
+    return net.fetch(pathToFileURL(indexFile).toString());
   });
 }
 
@@ -106,9 +142,11 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('tutor:ask', (event, payload: TutorAskPayload) => {
     runTutorWithSoul(payload, (streamEvent) => {
-      if (!event.sender.isDestroyed()) {
-        event.sender.send('tutor:event', streamEvent);
+      if (event.sender.isDestroyed()) {
+        cancelTutorRequest(payload.requestId);
+        return;
       }
+      event.sender.send('tutor:event', streamEvent);
     });
   });
 
@@ -129,6 +167,12 @@ function registerIpcHandlers(): void {
   ipcMain.handle('db:loadProgress', () => getDb().loadProgress());
   ipcMain.handle('db:saveProgress', (_event, snap: DbProgressSnapshot) => {
     getDb().saveFullProgress(snap);
+  });
+  ipcMain.handle('db:deleteMistake', (_event, mistakeId: string) => {
+    getDb().deleteMistake(mistakeId);
+  });
+  ipcMain.handle('db:resetProgress', () => {
+    getDb().resetAllProgress();
   });
   ipcMain.handle(
     'db:recordAttempt',
@@ -193,6 +237,7 @@ app.whenReady().then(() => {
 });
 
 app.on('will-quit', () => {
+  cancelAllTutorRequests();
   if (luminaDb) {
     luminaDb.close();
     luminaDb = null;

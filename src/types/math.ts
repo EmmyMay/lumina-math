@@ -101,6 +101,7 @@ export type QuestionVisual =
       leftUnits: number;
       rightX: number;
       rightUnits: number;
+      rightLabel?: string;
       label?: string;
     }
   | {
@@ -123,11 +124,13 @@ export type QuestionVisual =
       angleLabel?: string;
       aRatio?: number;
       bRatio?: number;
+      hideRightAngle?: boolean;
     }
   | {
       type: 'unit-circle';
       angleDeg: number;
       highlight?: 'sin' | 'cos' | 'both' | 'radian';
+      radiusLabel?: string;
     }
   | {
       type: 'vector-grid';

@@ -540,8 +540,9 @@ export function LessonStudio({
               preset={skill.labPreset}
               skillId={skill.id}
               onMilestone={(idx) => {
-                if (!progress.completedChallenges.includes(idx)) {
-                  onToggleChallenge(skill.id, idx);
+                const challenge = skill.discoveryChallenges[idx];
+                if (challenge && !progress.completedChallenges.includes(challenge.id)) {
+                  onToggleChallenge(skill.id, challenge.id);
                 }
               }}
             />

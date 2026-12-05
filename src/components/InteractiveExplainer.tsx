@@ -70,12 +70,12 @@ const NumberLineExplainer: React.FC = () => {
   const rawEnd = start + step;
   const end = flipped ? -rawEnd : rawEnd;
 
-  const toX = (n: number) => 220 + n * 24;
+  const toX = (n: number) => 220 + n * 16;
   const sx = toX(start);
   const rx = toX(rawEnd);
   const ex = toX(end);
   const midX = (sx + rx) / 2;
-  const arcY = 74 - Math.min(46, Math.abs(step) * 7 + 14);
+  const arcY = 74 - Math.min(46, Math.abs(step) * 6 + 14);
 
   const sentence = flipped
     ? `Start at ${start}, move ${step >= 0 ? `+${step}` : step} to ${rawEnd}, then multiply by −1 (a 180° half-turn around 0) → land on ${end}.`
@@ -98,10 +98,10 @@ const NumberLineExplainer: React.FC = () => {
         <line x1={toX(0)} y1="16" x2={toX(0)} y2="96" stroke="#fbbf24" strokeOpacity="0.32" strokeWidth="1.5" strokeDasharray="3 3" />
         {/* Main axis */}
         <line x1="20" y1="74" x2="420" y2="74" stroke="#64748b" strokeWidth="1.5" />
-        {/* Integer ticks */}
-        {Array.from({ length: 17 }, (_, i) => i - 8).map((n) => {
+        {/* Integer ticks (-12 to +12 so start+step never clips) */}
+        {Array.from({ length: 25 }, (_, i) => i - 12).map((n) => {
           const x = toX(n);
-          const isMajor = n % 2 === 0;
+          const isMajor = n % 3 === 0;
           return (
             <g key={n}>
               <line
@@ -349,9 +349,9 @@ const GeometryExplainer: React.FC = () => {
   const [a, setA] = useState(3);
   const [b, setB] = useState(4);
   const c = Math.hypot(a, b);
-  const scale = 12;
-  const ox = 175;
-  const oy = 84;
+  const scale = 10;
+  const ox = 165;
+  const oy = 76;
   const ax = ox + a * scale;
   const by = oy - b * scale;
 
@@ -367,9 +367,9 @@ const GeometryExplainer: React.FC = () => {
         </span>
       </div>
 
-      <svg viewBox="0 0 440 128" className="explainer-svg" role="img" aria-label="Interactive Pythagorean area squares">
-        {/* Square a^2 */}
-        <rect x={ox} y={oy} width={a * scale} height={a * scale * 0.55} fill="#38bdf8" fillOpacity="0.22" stroke="#38bdf8" strokeWidth="1.4" />
+      <svg viewBox="0 0 440 144" className="explainer-svg" role="img" aria-label="Interactive Pythagorean area squares">
+        {/* Square a^2 (true square, height === width) */}
+        <rect x={ox} y={oy} width={a * scale} height={a * scale} fill="#38bdf8" fillOpacity="0.22" stroke="#38bdf8" strokeWidth="1.4" />
         {/* Square b^2 */}
         <rect x={ox - b * scale} y={by} width={b * scale} height={b * scale} fill="#fbbf24" fillOpacity="0.22" stroke="#fbbf24" strokeWidth="1.4" />
         {/* Right triangle */}
@@ -379,10 +379,10 @@ const GeometryExplainer: React.FC = () => {
 
         {/* Live area readouts on right side */}
         <g fontFamily="var(--font-mono)" fontSize="11.5">
-          <text x="270" y="42" fill="#38bdf8">a² = {(a * a).toFixed(1)}</text>
-          <text x="270" y="64" fill="#fbbf24">b² = {(b * b).toFixed(1)}</text>
-          <line x1="270" y1="74" x2="395" y2="74" stroke="#334155" strokeWidth="1.2" />
-          <text x="270" y="94" fill="#34d399" fontWeight="600">c² = {(c * c).toFixed(1)}  (c ≈ {c.toFixed(2)})</text>
+          <text x="265" y="46" fill="#38bdf8">a² = {(a * a).toFixed(1)}</text>
+          <text x="265" y="68" fill="#fbbf24">b² = {(b * b).toFixed(1)}</text>
+          <line x1="265" y1="78" x2="395" y2="78" stroke="#334155" strokeWidth="1.2" />
+          <text x="265" y="98" fill="#34d399" fontWeight="600">c² = {(c * c).toFixed(1)}  (c ≈ {c.toFixed(2)})</text>
         </g>
       </svg>
 

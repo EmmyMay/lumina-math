@@ -234,6 +234,18 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
 
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      stopLoop();
+      setWebglError(true);
+    };
+    const onContextRestored = () => {
+      setWebglError(false);
+      startLoop();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
+
     startLoop();
 
     return () => {
@@ -242,12 +254,17 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       controls.removeEventListener('start', onControlStart);
       controls.dispose();
       hooks.dispose?.();
 
-      // Dispose remaining scene resources safely
+      // Dispose remaining scene resources safely (including InstancedMesh GPU attributes!)
       scene.traverse((obj) => {
+        if (obj instanceof THREE.InstancedMesh) {
+          obj.dispose();
+        }
         if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points) {
           obj.geometry?.dispose();
           if (Array.isArray(obj.material)) {

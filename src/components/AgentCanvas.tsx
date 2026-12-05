@@ -27,6 +27,8 @@ interface UserStroke {
 
 interface AgentCanvasProps {
   spec: AgentCanvasSpec | null;
+  /** Stable identifier so re-renders with equivalent parsed specs never wipe strokes or restart playback */
+  specKey?: string;
   variant?: 'inline' | 'split';
   expanded?: boolean;
   onToggleExpand?: () => void;
@@ -34,6 +36,9 @@ interface AgentCanvasProps {
   onRequestIllustration?: () => void;
   onAskAboutSketch?: (pin: PinnedContext, autoPrompt: string) => void;
 }
+
+const DEFAULT_X_RANGE: [number, number] = [-6, 6];
+const DEFAULT_Y_RANGE: [number, number] = [-4, 4];
 
 interface LabelBox {
   x1: number;
@@ -183,6 +188,7 @@ function drawPillLabel(
 
 export const AgentCanvas: React.FC<AgentCanvasProps> = ({
   spec,
+  specKey,
   variant = 'split',
   expanded = false,
   onToggleExpand,
@@ -206,58 +212,70 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
   const activeStrokeRef = useRef<UserStroke | null>(null);
   const hoverCoordRef = useRef<[number, number] | null>(null);
   const sizeRef = useRef<{ w: number; h: number }>({ w: 380, h: 240 });
-  const animStateRef = useRef<{
-    stepIdx: number;
-    stepStart: number;
-    playing: boolean;
-    specRef: AgentCanvasSpec | null;
-  }>({
-    stepIdx: 0,
-    stepStart: performance.now(),
-    playing: true,
-    specRef: spec,
-  });
 
-  // Reset playback cleanly whenever a new illustration arrives
-  useEffect(() => {
-    setActiveStep(0);
-    setPlaying(Boolean(spec && spec.steps.length > 0));
-    setStrokes([]);
-    animStateRef.current = {
-      stepIdx: 0,
-      stepStart: performance.now(),
-      playing: Boolean(spec && spec.steps.length > 0),
-      specRef: spec,
-    };
-  }, [spec]);
-
-  useEffect(() => {
-    animStateRef.current.stepIdx = activeStep;
-    animStateRef.current.stepStart = performance.now();
-  }, [activeStep]);
-
-  useEffect(() => {
-    animStateRef.current.playing = playing;
-  }, [playing]);
-
-  const xRange: [number, number] = spec?.xRange ?? [-6, 6];
-  const yRange: [number, number] = spec?.yRange ?? [-4, 4];
+  const xRange: [number, number] = spec?.xRange ?? DEFAULT_X_RANGE;
+  const yRange: [number, number] = spec?.yRange ?? DEFAULT_Y_RANGE;
   const showAxes = spec ? spec.showAxes !== false : true;
   const showGrid = spec ? spec.showGrid !== false : true;
 
-  const getPad = () => ({ left: 26, right: 20, top: 20, bottom: 24 });
+  const sceneRef = useRef({ spec, xRange, yRange, showAxes, showGrid });
+  sceneRef.current = { spec, xRange, yRange, showAxes, showGrid };
 
-  const toCanvasXY = useCallback(
-    (mx: number, my: number, w: number, h: number): [number, number] => {
-      const pad = getPad();
-      const plotW = Math.max(1, w - pad.left - pad.right);
-      const plotH = Math.max(1, h - pad.top - pad.bottom);
-      const cx = pad.left + ((mx - xRange[0]) / (xRange[1] - xRange[0])) * plotW;
-      const cy = pad.top + ((yRange[1] - my) / (yRange[1] - yRange[0])) * plotH;
-      return [cx, cy];
-    },
-    [xRange, yRange]
-  );
+  const animStateRef = useRef<{
+    stepIdx: number;
+    elapsedMs: number;
+    lastNow: number;
+    playing: boolean;
+  }>({
+    stepIdx: 0,
+    elapsedMs: 0,
+    lastNow: performance.now(),
+    playing: true,
+  });
+
+  const resolvedSpecKey = specKey ?? (spec ? JSON.stringify(spec) : '__blank__');
+
+  const kickPaint = useCallback(() => {
+    const c = canvasRef.current as (HTMLCanvasElement & { __kick?: () => void }) | null;
+    c?.__kick?.();
+  }, []);
+
+  // Reset playback cleanly ONLY when a genuinely new illustration arrives (never on parent keystrokes)
+  useEffect(() => {
+    const shouldPlay = Boolean(spec && spec.steps.length > 0);
+    setActiveStep(0);
+    setPlaying(shouldPlay);
+    setStrokes([]);
+    animStateRef.current = {
+      stepIdx: 0,
+      elapsedMs: 0,
+      lastNow: performance.now(),
+      playing: shouldPlay,
+    };
+    kickPaint();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolvedSpecKey]);
+
+  useEffect(() => {
+    if (animStateRef.current.stepIdx !== activeStep) {
+      animStateRef.current.stepIdx = activeStep;
+      animStateRef.current.elapsedMs = 0;
+      animStateRef.current.lastNow = performance.now();
+    }
+    kickPaint();
+  }, [activeStep, kickPaint]);
+
+  useEffect(() => {
+    animStateRef.current.playing = playing;
+    animStateRef.current.lastNow = performance.now();
+    kickPaint();
+  }, [playing, kickPaint]);
+
+  useEffect(() => {
+    kickPaint();
+  }, [strokes, spec, kickPaint]);
+
+  const getPad = () => ({ left: 26, right: 20, top: 20, bottom: 24 });
 
   const toMathXY = useCallback(
     (clientX: number, clientY: number): [number, number] | null => {
@@ -269,14 +287,15 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
       const pad = getPad();
       const plotW = Math.max(1, rect.width - pad.left - pad.right);
       const plotH = Math.max(1, rect.height - pad.top - pad.bottom);
-      const mx = xRange[0] + ((px - pad.left) / plotW) * (xRange[1] - xRange[0]);
-      const my = yRange[1] - ((py - pad.top) / plotH) * (yRange[1] - yRange[0]);
+      const { xRange: xr, yRange: yr } = sceneRef.current;
+      const mx = xr[0] + ((px - pad.left) / plotW) * (xr[1] - xr[0]);
+      const my = yr[1] - ((py - pad.top) / plotH) * (yr[1] - yr[0]);
       return [mx, my];
     },
-    [xRange, yRange]
+    []
   );
 
-  // Main high-DPI animated render loop (ResizeObserver-driven, zero layout thrash)
+  // Main high-DPI animated render loop (mounted ONCE, ResizeObserver-driven, repaints on idle resize!)
   useEffect(() => {
     const canvas = canvasRef.current;
     const host = hostRef.current;
@@ -284,26 +303,18 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const applySize = (cssW: number, cssH: number) => {
-      const w = Math.max(200, Math.round(cssW));
-      const h = Math.max(160, Math.round(cssH));
-      sizeRef.current = { w, h };
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const bw = Math.round(w * dpr);
-      const bh = Math.round(h * dpr);
-      if (canvas.width !== bw || canvas.height !== bh) {
-        canvas.width = bw;
-        canvas.height = bh;
-      }
-    };
+    let rafId = 0;
+    let disposed = false;
 
-    applySize(host.clientWidth || 380, host.clientHeight || 240);
-    const ro = new ResizeObserver((entries) => {
-      const e = entries[0];
-      if (!e) return;
-      applySize(e.contentRect.width, e.contentRect.height);
-    });
-    ro.observe(host);
+    const toCanvasXY = (mx: number, my: number, w: number, h: number): [number, number] => {
+      const pad = getPad();
+      const plotW = Math.max(1, w - pad.left - pad.right);
+      const plotH = Math.max(1, h - pad.top - pad.bottom);
+      const { xRange: xr, yRange: yr } = sceneRef.current;
+      const cx = pad.left + ((mx - xr[0]) / (xr[1] - xr[0])) * plotW;
+      const cy = pad.top + ((yr[1] - my) / (yr[1] - yr[0])) * plotH;
+      return [cx, cy];
+    };
 
     const drawPrimitive = (
       el: CanvasPrimitive,
@@ -313,6 +324,9 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
       nowMs: number,
       placed: LabelBox[]
     ) => {
+      const { xRange: xr, yRange: yr } = sceneRef.current;
+      const xRange = xr;
+      const yRange = yr;
       const ease = 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
       const pad = getPad();
       const plotW = Math.max(1, w - pad.left - pad.right);
@@ -744,13 +758,11 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
       }
     };
 
-    let rafId = 0;
-    let disposed = false;
-
     const frame = (now: number) => {
       rafId = 0;
       if (disposed) return;
 
+      const { spec: curSpec, xRange, yRange, showAxes, showGrid } = sceneRef.current;
       const { w, h } = sizeRef.current;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -819,39 +831,54 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
         }
       }
 
-      // Draw progressive agent steps with per-frame label collision avoidance
+      // Draw progressive agent steps with true pause-freeze + per-primitive error isolation
       const state = animStateRef.current;
+      const dtMs = Math.min(80, Math.max(0, now - state.lastNow));
+      state.lastNow = now;
+      if (state.playing) {
+        state.elapsedMs += dtMs;
+      }
+
       const stepDur = 680;
       const stepHold = 950;
       let needsContinuousRaf = false;
       const placedBoxes: LabelBox[] = [];
 
-      if (spec && spec.steps.length > 0) {
-        const curIdx = Math.min(state.stepIdx, spec.steps.length - 1);
-        const elapsed = now - state.stepStart;
-        const curProgress = Math.min(1, elapsed / stepDur);
+      if (curSpec && curSpec.steps.length > 0) {
+        const curIdx = Math.min(state.stepIdx, curSpec.steps.length - 1);
+        const curProgress = state.playing
+          ? Math.min(1, state.elapsedMs / stepDur)
+          : state.elapsedMs > 0
+            ? Math.min(1, state.elapsedMs / stepDur)
+            : 1;
 
         for (let s = 0; s <= curIdx; s++) {
           const p = s < curIdx ? 1 : curProgress;
-          for (const el of spec.steps[s].elements) {
-            drawPrimitive(el, w, h, p, now, placedBoxes);
-            if (el.kind === 'point' && el.pulse) needsContinuousRaf = true;
+          for (const el of curSpec.steps[s].elements) {
+            try {
+              drawPrimitive(el, w, h, p, now, placedBoxes);
+              if (el.kind === 'point' && el.pulse) needsContinuousRaf = true;
+            } catch {
+              // Isolate malformed LLM primitive so other elements keep rendering
+            }
           }
         }
 
-        if (curProgress < 1) {
-          needsContinuousRaf = true;
-        } else if (state.playing && curIdx < spec.steps.length - 1) {
-          if (elapsed >= stepDur + stepHold) {
-            const nextIdx = curIdx + 1;
-            state.stepIdx = nextIdx;
-            state.stepStart = now;
-            setActiveStep(nextIdx);
+        if (state.playing) {
+          if (curProgress < 1) {
+            needsContinuousRaf = true;
+          } else if (curIdx < curSpec.steps.length - 1) {
+            if (state.elapsedMs >= stepDur + stepHold) {
+              const nextIdx = curIdx + 1;
+              state.stepIdx = nextIdx;
+              state.elapsedMs = 0;
+              setActiveStep(nextIdx);
+            }
+            needsContinuousRaf = true;
+          } else if (state.elapsedMs >= stepDur) {
+            state.playing = false;
+            setPlaying(false);
           }
-          needsContinuousRaf = true;
-        } else if (state.playing && curIdx === spec.steps.length - 1 && elapsed >= stepDur) {
-          state.playing = false;
-          setPlaying(false);
         }
       }
 
@@ -893,45 +920,62 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
         ctx.restore();
       }
 
-      if (needsContinuousRaf || activeStrokeRef.current || hoverCoordRef.current) {
+      // Only spin continuous rAF while actively animating or pulsing (hover/draw trigger kickPaint on demand!)
+      if (needsContinuousRaf) {
         rafId = requestAnimationFrame(frame);
       }
     };
 
-    rafId = requestAnimationFrame(frame);
-
-    // Re-trigger paint when state or strokes change
     const kick = () => {
       if (!disposed && !rafId) {
+        animStateRef.current.lastNow = performance.now();
         rafId = requestAnimationFrame(frame);
       }
     };
     (canvas as HTMLCanvasElement & { __kick?: () => void }).__kick = kick;
+
+    const applySize = (cssW: number, cssH: number) => {
+      const w = Math.max(200, Math.round(cssW));
+      const h = Math.max(160, Math.round(cssH));
+      sizeRef.current = { w, h };
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const bw = Math.round(w * dpr);
+      const bh = Math.round(h * dpr);
+      if (canvas.width !== bw || canvas.height !== bh) {
+        canvas.width = bw;
+        canvas.height = bh;
+      }
+      kick();
+    };
+
+    applySize(host.clientWidth || 380, host.clientHeight || 240);
+    const ro = new ResizeObserver((entries) => {
+      const e = entries[0];
+      if (!e) return;
+      applySize(e.contentRect.width, e.contentRect.height);
+    });
+    ro.observe(host);
 
     return () => {
       disposed = true;
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [spec, showAxes, showGrid, xRange, yRange, toCanvasXY, activeStep, playing, strokes]);
-
-  const kickPaint = () => {
-    const c = canvasRef.current as (HTMLCanvasElement & { __kick?: () => void }) | null;
-    c?.__kick?.();
-  };
+  }, []);
 
   const handleReplay = () => {
     setActiveStep(0);
     setPlaying(true);
     animStateRef.current.stepIdx = 0;
-    animStateRef.current.stepStart = performance.now();
+    animStateRef.current.elapsedMs = 0;
+    animStateRef.current.lastNow = performance.now();
     animStateRef.current.playing = true;
     kickPaint();
   };
 
   const handleTogglePlay = () => {
     if (!spec || spec.steps.length === 0) return;
-    if (!playing && activeStep >= spec.steps.length - 1) {
+    if (!playing && activeStep >= spec.steps.length - 1 && animStateRef.current.elapsedMs >= 680) {
       handleReplay();
       return;
     }
@@ -1043,7 +1087,11 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
           className="agent-canvas-el"
           onPointerDown={(e) => {
             if (!sketchMode) return;
-            e.currentTarget.setPointerCapture(e.pointerId);
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // ignore pointer capture failures
+            }
             const pt = toMathXY(e.clientX, e.clientY);
             if (!pt) return;
             activeStrokeRef.current = { color: penColor, points: [pt] };
@@ -1069,9 +1117,19 @@ export const AgentCanvas: React.FC<AgentCanvasProps> = ({
                 setStrokes((prev) => [...prev, finished]);
               }
             }
-            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-              e.currentTarget.releasePointerCapture(e.pointerId);
+            try {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+            } catch {
+              // ignore
             }
+          }}
+          onPointerCancel={() => {
+            activeStrokeRef.current = null;
+            hoverCoordRef.current = null;
+            setHoverCoord(null);
+            kickPaint();
           }}
           onPointerLeave={() => {
             hoverCoordRef.current = null;

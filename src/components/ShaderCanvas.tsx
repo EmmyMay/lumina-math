@@ -59,6 +59,9 @@ export function ShaderCanvas({
 }: ShaderCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const uniformsRef = useRef<Record<string, UniformValue>>(uniforms);
+  const onWheelZoomRef = useRef(onWheelZoom);
+  onWheelZoomRef.current = onWheelZoom;
+  const [contextGeneration, setContextGeneration] = useState(0);
   const pointerRef = useRef<{ x: number; y: number; down: boolean; inside: boolean }>({
     x: 0.5,
     y: 0.5,
@@ -68,6 +71,23 @@ export function ShaderCanvas({
   const [error, setError] = useState<string | null>(null);
 
   uniformsRef.current = uniforms;
+
+  // Non-passive native wheel listener so zoom never scrolls the page or triggers passive-event warnings
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const handleWheel = (e: WheelEvent) => {
+      const cb = onWheelZoomRef.current;
+      if (!cb) return;
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      const y = Math.min(1, Math.max(0, 1 - (e.clientY - rect.top) / Math.max(1, rect.height)));
+      cb(e.deltaY, x, y);
+    };
+    canvas.addEventListener('wheel', handleWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', handleWheel);
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -167,7 +187,7 @@ export function ShaderCanvas({
 
       const render = (now: number) => {
         rafId = 0;
-        if (disposed || !isVisible || !isPageVisible) return;
+        if (disposed || !isVisible || !isPageVisible || gl.isContextLost()) return;
 
         gl.useProgram(program);
         gl.bindVertexArray(vao);
@@ -243,6 +263,18 @@ export function ShaderCanvas({
       };
       document.addEventListener('visibilitychange', onVisibilityChange);
 
+      const onContextLost = (e: Event) => {
+        e.preventDefault();
+        stopLoop();
+        setError('WebGL2 GPU context paused — recovering automatically...');
+      };
+      const onContextRestored = () => {
+        setError(null);
+        setContextGeneration((g) => g + 1);
+      };
+      canvas.addEventListener('webglcontextlost', onContextLost);
+      canvas.addEventListener('webglcontextrestored', onContextRestored);
+
       startLoop();
 
       return () => {
@@ -251,9 +283,13 @@ export function ShaderCanvas({
         resizeObserver.disconnect();
         intersectionObserver.disconnect();
         document.removeEventListener('visibilitychange', onVisibilityChange);
-        if (vbo) gl.deleteBuffer(vbo);
-        if (vao) gl.deleteVertexArray(vao);
-        if (program) gl.deleteProgram(program);
+        canvas.removeEventListener('webglcontextlost', onContextLost);
+        canvas.removeEventListener('webglcontextrestored', onContextRestored);
+        if (!gl.isContextLost()) {
+          if (vbo) gl.deleteBuffer(vbo);
+          if (vao) gl.deleteVertexArray(vao);
+          if (program) gl.deleteProgram(program);
+        }
       };
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Shader initialization error');
@@ -262,7 +298,7 @@ export function ShaderCanvas({
         cancelAnimationFrame(rafId);
       };
     }
-  }, [fragmentShader, maxDpr]);
+  }, [fragmentShader, maxDpr, contextGeneration]);
 
   const toNormalized = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -311,12 +347,6 @@ export function ShaderCanvas({
           pointerRef.current.down = false;
           pointerRef.current.inside = false;
           onPointerUp?.();
-        }}
-        onWheel={(e) => {
-          if (!onWheelZoom) return;
-          e.preventDefault();
-          const { x, y } = toNormalized(e.clientX, e.clientY);
-          onWheelZoom(e.deltaY, x, y);
         }}
       />
       {overlay}

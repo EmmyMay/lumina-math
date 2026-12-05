@@ -44,9 +44,10 @@ function setCylinderBetween(
   mesh.setMatrixAt(idx, _mat);
 }
 
-export const GeometrySolids3D: React.FC<LabProps & { externalPresetId?: string }> = ({
+export const GeometrySolids3D: React.FC<LabProps & { externalPresetId?: string; externalPresetSeq?: number }> = ({
   onMilestone,
   externalPresetId,
+  externalPresetSeq,
 }) => {
   const [mode, setMode] = useState<Geom3DMode>('conics');
   const [camPreset, setCamPreset] = useState('iso');
@@ -75,7 +76,7 @@ export const GeometrySolids3D: React.FC<LabProps & { externalPresetId?: string }
     } else if (externalPresetId === 'hyperbola') {
       setMode('conics'); setTiltDeg(70); setPlaneY(0.45);
     }
-  }, [externalPresetId]);
+  }, [externalPresetId, externalPresetSeq]);
 
   const floorDiag = Math.hypot(a, b);
   const spaceDiag = Math.hypot(floorDiag, c);
@@ -292,8 +293,9 @@ export const GeometrySolids3D: React.FC<LabProps & { externalPresetId?: string }
             m: number
           ) => {
             let segCount = 0;
+            const evalDenom = (phi: number) => sign - Math.cos(phi) * m;
             const evalPt = (phi: number): [number, number, number] | null => {
-              const denom = sign - Math.cos(phi) * m;
+              const denom = evalDenom(phi);
               if (Math.abs(denom) < 0.015) return null;
               const r = y0 / denom;
               if (r <= 0.001 || r > coneH) return null;
@@ -303,9 +305,13 @@ export const GeometrySolids3D: React.FC<LabProps & { externalPresetId?: string }
             for (let i = 0; i < CURVE_SEGS; i++) {
               const phi0 = (i / CURVE_SEGS) * Math.PI * 2;
               const phi1 = ((i + 1) / CURVE_SEGS) * Math.PI * 2;
+              const d0 = evalDenom(phi0);
+              const d1 = evalDenom(phi1);
+              // Do not bridge across an asymptote where denom changes sign
+              if (d0 * d1 <= 0) continue;
               const p0 = evalPt(phi0);
               const p1 = evalPt(phi1);
-              if (p0 && p1 && Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]) < 0.6) {
+              if (p0 && p1 && Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]) < 2.2) {
                 setCylinderBetween(inst, segCount, p0, p1);
                 segCount++;
               }

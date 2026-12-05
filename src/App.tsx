@@ -40,6 +40,16 @@ interface WorkspacePrefs {
   lastPath?: string;
 }
 
+function plainMathTitle(title: string): string {
+  return title
+    .replace(/\$/g, '')
+    .replace(/\\pi\b/g, 'π')
+    .replace(/\\theta\b/g, 'θ')
+    .replace(/\\Delta\b/g, 'Δ')
+    .replace(/\\sigma\b/g, 'σ')
+    .replace(/\\mu\b/g, 'μ');
+}
+
 export default function App() {
   const {
     state,
@@ -258,7 +268,7 @@ export default function App() {
     if (route.view === 'lesson') {
       const skill = getSkillById(route.skillId);
       document.title = skill
-        ? `${skill.title.replace(/\$/g, '')} — Lumina Math`
+        ? `${plainMathTitle(skill.title)} — Lumina Math`
         : 'Lumina Math';
     } else if (route.view === 'labs') {
       document.title = 'Interactive Labs — Lumina Math';
@@ -506,7 +516,7 @@ export default function App() {
                     <CaretRight size={11} weight="bold" className="crumb-sep" />
                     <span className="crumb-chapter">Ch. {activeTier.index + 1} · {activeTier.title}</span>
                     <CaretRight size={11} weight="bold" className="crumb-sep" />
-                    <span className="crumb-current">{activeSkill.title.replace(/\$/g, '')}</span>
+                    <span className="crumb-current">{plainMathTitle(activeSkill.title)}</span>
                   </>
                 )}
                 {route.view === 'labs' && (
@@ -531,7 +541,7 @@ export default function App() {
                     type="button"
                     className="icon-btn"
                     disabled={!prevSkill}
-                    title={prevSkill ? `Previous: ${prevSkill.title.replace(/\$/g, '')}` : 'First lesson'}
+                    title={prevSkill ? `Previous: ${plainMathTitle(prevSkill.title)}` : 'First lesson'}
                     aria-label="Previous lesson"
                     onClick={() => prevSkill && openSkill(prevSkill.id)}
                   >
@@ -541,7 +551,7 @@ export default function App() {
                     type="button"
                     className="icon-btn"
                     disabled={!nextSkill}
-                    title={nextSkill ? `Next: ${nextSkill.title.replace(/\$/g, '')}` : 'Last lesson'}
+                    title={nextSkill ? `Next: ${plainMathTitle(nextSkill.title)}` : 'Last lesson'}
                     aria-label="Next lesson"
                     onClick={() => nextSkill && openSkill(nextSkill.id)}
                   >
@@ -683,7 +693,7 @@ export default function App() {
           onClick={() =>
             navigate({
               view: 'labs',
-              labId: route.view === 'labs' ? route.labId : 'number-sense',
+              labId: route.view === 'labs' ? route.labId : 'arithmetic-studio',
             })
           }
         >

@@ -89,8 +89,10 @@ export function PracticePanel({
   const [result, setResult] = useState<'idle' | 'correct' | 'incorrect'>('idle');
   const [praise, setPraise] = useState(ENCOURAGEMENTS[0]);
   const [displayedScore, setDisplayedScore] = useState(progress.smartScore);
-  const [shakeKey, setShakeKey] = useState(0);
+  const [shaking, setShaking] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const prevSkillIdRef = useRef<string>(skill.id);
+  const focusTimerRef = useRef<number>(0);
 
   const isInteractiveKind =
     question.kind === 'plot-number-line' ||
@@ -145,16 +147,26 @@ export function PracticePanel({
     };
   }, [onPracticeContextChange]);
 
+  // Reset panel state only when switching skills (never double-generate on initial mount)
   useEffect(() => {
+    if (prevSkillIdRef.current === skill.id) return;
+    prevSkillIdRef.current = skill.id;
     const tier = getQuestionTierForScore(progress.smartScore);
     setQuestion(generateQuestion(skill.id, tier));
     setExampleQuestion(generateWorkedExample(skill.id, tier));
+    setDisplayedScore(progress.smartScore);
     setInputValue('');
     setSelectedChoice(null);
     setShowHint(false);
+    setShowKeypad(false);
     setShowExample(false);
+    setShaking(false);
     setResult('idle');
-  }, [skill.id]);
+  }, [skill.id, progress.smartScore]);
+
+  useEffect(() => {
+    return () => window.clearTimeout(focusTimerRef.current);
+  }, []);
 
   const nextQuestion = useCallback(() => {
     const tier = getQuestionTierForScore(progress.smartScore);
@@ -162,8 +174,10 @@ export function PracticePanel({
     setInputValue('');
     setSelectedChoice(null);
     setShowHint(false);
+    setShaking(false);
     setResult('idle');
-    window.setTimeout(() => inputRef.current?.focus(), 30);
+    window.clearTimeout(focusTimerRef.current);
+    focusTimerRef.current = window.setTimeout(() => inputRef.current?.focus(), 30);
   }, [progress.smartScore, skill.id]);
 
   const openExample = () => {
@@ -176,12 +190,21 @@ export function PracticePanel({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (showExample) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      const inInput = tag === 'INPUT' || tag === 'TEXTAREA';
-      if (e.key === 'Enter' && result !== 'idle' && !inInput) {
+      // Never hijack OS/app shortcuts (Cmd+H, Ctrl+H, etc.) or active modal dialogs
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('dialog[open]')) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest(
+          'input, textarea, select, button, a, [contenteditable="true"], .tutor-pane'
+        )
+      ) {
+        return;
+      }
+      if (e.key === 'Enter' && result !== 'idle') {
         e.preventDefault();
         nextQuestion();
-      } else if ((e.key === 'h' || e.key === 'H') && result === 'idle' && !inInput) {
+      } else if ((e.key === 'h' || e.key === 'H') && result === 'idle') {
         e.preventDefault();
         setShowHint(true);
       }
@@ -204,8 +227,16 @@ export function PracticePanel({
 
       if (!answer.trim()) return;
 
+      // Accept "68%" cleanly when prompt asks for a percentage (displayAnswerLatex ends with \%)
+      const normalizedAttempt =
+        question.displayAnswerLatex?.trim().endsWith('\\%') &&
+        answer.trim().endsWith('%') &&
+        !question.correctAnswer.trim().endsWith('%')
+          ? answer.trim().slice(0, -1)
+          : answer;
+
       const isCorrect = checkAnswer(
-        answer,
+        normalizedAttempt,
         question.correctAnswer,
         question.kind,
         question.numericTolerance
@@ -218,7 +249,7 @@ export function PracticePanel({
             ENCOURAGEMENTS[Math.floor(Math.random() * ENCOURAGEMENTS.length)]
         );
       } else {
-        setShakeKey((k) => k + 1);
+        setShaking(true);
       }
       onRecordAnswer(skill.id, question, answer, isCorrect);
     },
@@ -232,8 +263,8 @@ export function PracticePanel({
 
   return (
     <div
-      key={shakeKey > 0 && result === 'incorrect' ? `shake-${shakeKey}` : 'practice'}
-      className={`surface-card practice-card ${result === 'incorrect' ? 'practice-shake' : ''}`}
+      className={`surface-card practice-card ${shaking ? 'practice-shake' : ''}`}
+      onAnimationEnd={() => setShaking(false)}
     >
       <div className="smartscore-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>

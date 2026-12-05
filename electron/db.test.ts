@@ -131,4 +131,87 @@ describe('LuminaDatabase (SQLite durability layer)', () => {
     expect(db.getTutorMessages('t-1')).toHaveLength(0);
     db.close();
   });
+
+  it('preserves historical mistakes on upsert, deduplicates attempts, and clears all tables on reset', () => {
+    const db = new LuminaDatabase(':memory:');
+    const now = Date.now();
+
+    db.saveFullProgress({
+      version: 1,
+      skills: {},
+      mistakes: [
+        {
+          id: 'm-older',
+          skillId: 't0-negatives',
+          prompt: '-3 + 5',
+          userAnswer: '-2',
+          correctAnswer: '2',
+          walkthroughSteps: ['Move 5 right'],
+          timestamp: now - 1000,
+          resolved: false,
+        },
+      ],
+      dailyStreak: 2,
+      lastActiveDate: '2026-12-05',
+      totalMinutes: 15,
+      totalAnswered: 5,
+      placementCompleted: false,
+    });
+
+    // Upserting a newer snapshot with only m-newer preserves m-older until explicitly deleted
+    db.saveFullProgress({
+      version: 1,
+      skills: {},
+      mistakes: [
+        {
+          id: 'm-newer',
+          skillId: 't0-negatives',
+          prompt: '-4 + 1',
+          userAnswer: '-5',
+          correctAnswer: '-3',
+          walkthroughSteps: ['Move 1 right'],
+          timestamp: now,
+          resolved: false,
+        },
+      ],
+      dailyStreak: 2,
+      lastActiveDate: '2026-12-05',
+      totalMinutes: 16,
+      totalAnswered: 6,
+      placementCompleted: false,
+    });
+
+    expect(db.loadProgress()?.mistakes.map((m) => m.id).sort()).toEqual(['m-newer', 'm-older']);
+
+    // Explicit mistake delete removes only the targeted entry
+    db.deleteMistake('m-older');
+    expect(db.loadProgress()?.mistakes.map((m) => m.id)).toEqual(['m-newer']);
+
+    // Duplicate recordAttempt with same id must not double-count study_days or attempts
+    const att = {
+      id: 'att-dup',
+      skillId: 't0-negatives',
+      tier: 1,
+      kind: 'number',
+      prompt: '-3 + 5',
+      userAnswer: '2',
+      correctAnswer: '2',
+      isCorrect: true,
+      createdAt: now,
+    };
+    db.recordAttempt(att, '2026-12-05');
+    db.recordAttempt(att, '2026-12-05');
+    expect(db.getStats().totalAttempts).toBe(1);
+    expect(db.getStats().studyDaysCount).toBe(1);
+
+    // resetAllProgress wipes progress, mistakes, attempts, and study_days cleanly
+    db.resetAllProgress();
+    const afterReset = db.loadProgress();
+    expect(afterReset?.skills).toEqual({});
+    expect(afterReset?.mistakes).toEqual([]);
+    expect(afterReset?.totalAnswered).toBe(0);
+    expect(db.getStats().totalAttempts).toBe(0);
+    expect(db.getStats().studyDaysCount).toBe(0);
+    db.close();
+  });
 });

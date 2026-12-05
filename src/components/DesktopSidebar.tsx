@@ -73,6 +73,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
       className={`desktop-sidebar ${open ? 'open' : 'collapsed'} ${isElectronMac ? 'is-electron-mac' : ''}`}
       aria-label="Curriculum Sidebar"
       aria-hidden={!open}
+      inert={!open}
     >
       {/* Native macOS Traffic-Light Header Strip */}
       <div className="sidebar-header">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   MistakeEntry,
   Question,
@@ -99,44 +99,90 @@ export function getQuestionTierForScore(smartScore: number): 1 | 2 | 3 {
 
 export function useProgressStore() {
   const [state, setState] = useState<UserProgressState>(loadState);
+  const hydratedRef = useRef<boolean>(!window.luminaDesktop);
+  const skipNextSaveRef = useRef<boolean>(false);
+  const saveTimerRef = useRef<number>(0);
 
+  // Hydrate from Electron SQLite BEFORE enabling writes (prevents empty mount state from wiping DB!)
   useEffect(() => {
-    savePersistedJson(STORAGE_KEY, state);
-    window.luminaDesktop?.db?.saveProgress(state).catch(() => {
-      // ignore sqlite background sync errors cleanly
-    });
-  }, [state]);
-
-  useEffect(() => {
+    let active = true;
     const db = window.luminaDesktop?.db;
     if (db) {
       db.loadProgress()
         .then((loaded) => {
-          if (!loaded || typeof loaded !== 'object') return;
-          const parsed = loaded as Partial<UserProgressState>;
-          setState({
-            ...DEFAULT_STATE,
-            ...parsed,
-            skills: parsed.skills ?? {},
-            mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
-          });
+          if (!active) return;
+          if (loaded && typeof loaded === 'object') {
+            const parsed = loaded as Partial<UserProgressState>;
+            skipNextSaveRef.current = true;
+            setState({
+              ...DEFAULT_STATE,
+              ...parsed,
+              skills:
+                parsed.skills && typeof parsed.skills === 'object' && !Array.isArray(parsed.skills)
+                  ? parsed.skills
+                  : {},
+              mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
+            });
+          }
+          hydratedRef.current = true;
         })
         .catch(() => {
-          // fall back to localStorage
+          if (active) hydratedRef.current = true;
         });
-      return;
+      return () => {
+        active = false;
+      };
     }
 
     hydrateFromDesktopFile<Partial<UserProgressState>>(STORAGE_KEY, (parsed) => {
-      if (!parsed || typeof parsed !== 'object') return;
+      if (!active || !parsed || typeof parsed !== 'object') return;
+      skipNextSaveRef.current = true;
       setState({
         ...DEFAULT_STATE,
         ...parsed,
-        skills: parsed.skills ?? {},
+        skills:
+          parsed.skills && typeof parsed.skills === 'object' && !Array.isArray(parsed.skills)
+            ? parsed.skills
+            : {},
         mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
       });
+    }).finally(() => {
+      if (active) hydratedRef.current = true;
     });
+
+    return () => {
+      active = false;
+    };
   }, []);
+
+  // Persist after hydration completes (debounced for SQLite so typing Aha notes doesn't hammer disk)
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // ignore quota errors
+      }
+      return;
+    }
+
+    savePersistedJson(STORAGE_KEY, state);
+    const db = window.luminaDesktop?.db;
+    if (!db) return;
+
+    window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      db.saveProgress(state).catch(() => {
+        // ignore sqlite background sync errors cleanly
+      });
+    }, 220);
+
+    return () => {
+      window.clearTimeout(saveTimerRef.current);
+    };
+  }, [state]);
 
   // Gently accumulate study minutes while tab is active (mirrored to SQLite study_days)
   useEffect(() => {
@@ -303,6 +349,7 @@ export function useProgressStore() {
   }, []);
 
   const deleteMistake = useCallback((mistakeId: string) => {
+    window.luminaDesktop?.db?.deleteMistake(mistakeId).catch(() => {});
     setState((prev) => ({
       ...prev,
       mistakes: prev.mistakes.filter((m) => m.id !== mistakeId),
@@ -342,13 +389,24 @@ export function useProgressStore() {
   const importJson = useCallback((raw: string): boolean => {
     try {
       const parsed = JSON.parse(raw) as Partial<UserProgressState>;
-      if (!parsed || typeof parsed !== 'object' || !parsed.skills) return false;
-      setState({
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        !parsed.skills ||
+        typeof parsed.skills !== 'object' ||
+        Array.isArray(parsed.skills)
+      ) {
+        return false;
+      }
+      const next: UserProgressState = {
         ...DEFAULT_STATE,
         ...parsed,
         skills: parsed.skills,
         mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
-      });
+      };
+      hydratedRef.current = true;
+      setState(next);
+      window.luminaDesktop?.db?.saveProgress(next).catch(() => {});
       return true;
     } catch {
       return false;
@@ -356,7 +414,13 @@ export function useProgressStore() {
   }, []);
 
   const resetProgress = useCallback(() => {
-    setState(DEFAULT_STATE);
+    hydratedRef.current = true;
+    window.clearTimeout(saveTimerRef.current);
+    const fresh: UserProgressState = { ...DEFAULT_STATE, skills: {}, mistakes: [] };
+    skipNextSaveRef.current = true;
+    setState(fresh);
+    savePersistedJson(STORAGE_KEY, fresh);
+    window.luminaDesktop?.db?.resetProgress().catch(() => {});
   }, []);
 
   const dueReviewSkillIds = Object.values(state.skills)

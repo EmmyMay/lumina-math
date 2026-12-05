@@ -57,7 +57,7 @@ export function SettingsDialog({
   const [systemDark, setSystemDark] = useState(() =>
     window.matchMedia('(prefers-color-scheme: dark)').matches
   );
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<{ text: string; isError?: boolean } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [dbStats, setDbStats] = useState<{
     dbPath: string;
@@ -86,16 +86,20 @@ export function SettingsDialog({
     };
   }, []);
 
+  const refreshDbStats = () => {
+    window.luminaDesktop?.db
+      ?.stats()
+      .then(setDbStats)
+      .catch(() => setDbStats(null));
+  };
+
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
       setStatusMsg(null);
       setConfirmReset(false);
-      window.luminaDesktop?.db
-        ?.stats()
-        .then(setDbStats)
-        .catch(() => setDbStats(null));
+      refreshDbStats();
       dialog.showModal();
     } else if (!open && dialog.open) {
       dialog.close();
@@ -117,17 +121,24 @@ export function SettingsDialog({
     a.download = `lumina-math-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setStatusMsg('Backup saved.');
+    setStatusMsg({ text: 'Backup saved.' });
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    const ok = onImportJson(text);
-    setStatusMsg(
-      ok ? 'Progress restored.' : 'That file is not a valid Lumina Math backup.'
-    );
+    try {
+      const text = await file.text();
+      const ok = onImportJson(text);
+      setStatusMsg(
+        ok
+          ? { text: 'Progress restored.' }
+          : { text: 'That file is not a valid Lumina Math backup.', isError: true }
+      );
+      if (ok) window.setTimeout(refreshDbStats, 300);
+    } catch {
+      setStatusMsg({ text: 'Could not read that backup file.', isError: true });
+    }
     e.target.value = '';
   };
 
@@ -136,6 +147,11 @@ export function SettingsDialog({
       ref={dialogRef}
       aria-labelledby="settings-title"
       {...({ closedby: 'any' } as Record<string, string>)}
+      onClick={(e) => {
+        if (e.target === dialogRef.current) {
+          dialogRef.current?.close();
+        }
+      }}
       onClose={onClose}
     >
       <div style={{ padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: '22px' }}>
@@ -235,8 +251,14 @@ export function SettingsDialog({
             />
           </div>
           {statusMsg && (
-            <p className="type-footnote" style={{ margin: '4px 0 0', color: 'var(--accent-green)' }}>
-              {statusMsg}
+            <p
+              className="type-footnote"
+              style={{
+                margin: '4px 0 0',
+                color: statusMsg.isError ? 'var(--accent-red)' : 'var(--accent-green)',
+              }}
+            >
+              {statusMsg.text}
             </p>
           )}
         </div>
@@ -281,7 +303,8 @@ export function SettingsDialog({
                 onClick={() => {
                   onResetProgress();
                   setConfirmReset(false);
-                  setStatusMsg('Progress reset.');
+                  setStatusMsg({ text: 'Progress reset.' });
+                  window.setTimeout(refreshDbStats, 250);
                 }}
               >
                 Confirm Reset

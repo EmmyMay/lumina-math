@@ -1,6 +1,10 @@
+import type { QuestionKind } from '../types/math';
+
 /**
- * Parses a human-entered mathematical answer (integers, decimals, fractions like "-3/4",
- * percentages like "25%", pi multiples like "pi/2", sqrt like "sqrt(2)") into a number.
+ * Safe recursive-descent mathematical answer parser.
+ * Supports integers, decimals (.5), fractions (-3/4, (-3)/4, -(1/2)),
+ * percentages (25%), parentheses ((-2)), pi/π on either side of * or / (2/3*pi, pi/2, pi*9),
+ * sqrt(...) (sqrt(2), 2sqrt(5)), powers (-2^2 = -4, .5^2 = 0.25), and guards against NaN/Infinity.
  */
 export function parseMathAnswer(raw: string): number | null {
   const cleaned = raw
@@ -14,68 +18,131 @@ export function parseMathAnswer(raw: string): number | null {
 
   if (!cleaned) return null;
 
-  // Handle percentage like "25%"
-  if (cleaned.endsWith('%')) {
-    const inner = parseMathAnswer(cleaned.slice(0, -1));
-    return inner === null ? null : inner / 100;
-  }
+  let pos = 0;
+  const peek = () => cleaned[pos] ?? '';
+  const consume = () => cleaned[pos++] ?? '';
 
-  // Handle simple fractions a/b including pi or sqrt in numerator/denominator
-  if (cleaned.includes('/')) {
-    const parts = cleaned.split('/');
-    if (parts.length !== 2) return null;
-    const num = parseSimpleTerm(parts[0]);
-    const den = parseSimpleTerm(parts[1]);
-    if (num === null || den === null || Math.abs(den) < 1e-12) return null;
-    return num / den;
-  }
+  const parseExpr = (): number => {
+    let left = parseTerm();
+    while (pos < cleaned.length) {
+      const ch = peek();
+      if (ch === '+') {
+        consume();
+        left += parseTerm();
+      } else if (ch === '-') {
+        consume();
+        left -= parseTerm();
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
 
-  return parseSimpleTerm(cleaned);
-}
+  const isImplicitMulNext = () => {
+    const ch = peek();
+    return ch === '(' || ch === 'p' || ch === 's';
+  };
 
-function parseSimpleTerm(term: string): number | null {
-  if (!term) return null;
+  const parseTerm = (): number => {
+    let left = parseUnary();
+    while (pos < cleaned.length) {
+      const ch = peek();
+      if (ch === '*') {
+        consume();
+        left *= parseUnary();
+      } else if (ch === '/') {
+        consume();
+        const right = parseUnary();
+        if (Math.abs(right) < 1e-12) return Number.NaN;
+        left /= right;
+      } else if (isImplicitMulNext()) {
+        left *= parseUnary();
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
 
-  // Exact pi expressions: pi, -pi, 2pi, 2*pi, -0.5pi
-  const piMatch = term.match(/^([+-]?\d*\.?\d*)\*?pi$/);
-  if (piMatch) {
-    const coeffStr = piMatch[1];
-    if (coeffStr === '' || coeffStr === '+') return Math.PI;
-    if (coeffStr === '-') return -Math.PI;
-    const coeff = Number(coeffStr);
-    return Number.isFinite(coeff) ? coeff * Math.PI : null;
-  }
+  const parseUnary = (): number => {
+    if (peek() === '+') {
+      consume();
+      return parseUnary();
+    }
+    if (peek() === '-') {
+      consume();
+      return -parseUnary();
+    }
+    return parsePower();
+  };
 
-  // sqrt expressions: sqrt(2), -sqrt(3), 2sqrt(5), 2*sqrt(2)
-  const sqrtMatch = term.match(/^([+-]?\d*\.?\d*)\*?sqrt\(([+-]?\d*\.?\d+)\)$/);
-  if (sqrtMatch) {
-    const coeffStr = sqrtMatch[1];
-    const inside = Number(sqrtMatch[2]);
-    if (!Number.isFinite(inside) || inside < 0) return null;
-    const coeff =
-      coeffStr === '' || coeffStr === '+'
-        ? 1
-        : coeffStr === '-'
-          ? -1
-          : Number(coeffStr);
-    return Number.isFinite(coeff) ? coeff * Math.sqrt(inside) : null;
-  }
-
-  // Power expression like 2^3
-  const powMatch = term.match(/^([+-]?\d+\.?\d*)\^([+-]?\d+\.?\d*)$/);
-  if (powMatch) {
-    const base = Number(powMatch[1]);
-    const exp = Number(powMatch[2]);
-    if (Number.isFinite(base) && Number.isFinite(exp)) {
+  const parsePower = (): number => {
+    const base = parsePostfix();
+    if (peek() === '^') {
+      consume();
+      const exp = parseUnary();
       return Math.pow(base, exp);
     }
+    return base;
+  };
+
+  const parsePostfix = (): number => {
+    let val = parsePrimary();
+    while (peek() === '%') {
+      consume();
+      val /= 100;
+    }
+    return val;
+  };
+
+  const parsePrimary = (): number => {
+    const ch = peek();
+
+    if (ch === '(') {
+      consume();
+      const val = parseExpr();
+      if (peek() !== ')') return Number.NaN;
+      consume();
+      return val;
+    }
+
+    if (cleaned.startsWith('pi', pos)) {
+      pos += 2;
+      return Math.PI;
+    }
+
+    if (cleaned.startsWith('sqrt(', pos)) {
+      pos += 5;
+      const inside = parseExpr();
+      if (peek() !== ')') return Number.NaN;
+      consume();
+      if (!Number.isFinite(inside) || inside < 0) return Number.NaN;
+      return Math.sqrt(inside);
+    }
+
+    if ((ch >= '0' && ch <= '9') || ch === '.') {
+      const start = pos;
+      let sawDigit = false;
+      while ((peek() >= '0' && peek() <= '9') || peek() === '.') {
+        if (peek() >= '0' && peek() <= '9') sawDigit = true;
+        consume();
+      }
+      if (!sawDigit) return Number.NaN;
+      return Number(cleaned.slice(start, pos));
+    }
+
+    return Number.NaN;
+  };
+
+  try {
+    const result = parseExpr();
+    if (pos !== cleaned.length || !Number.isFinite(result)) return null;
+    return result;
+  } catch {
+    return null;
   }
-
-  const num = Number(term);
-  return Number.isFinite(num) ? num : null;
 }
-
-import type { QuestionKind } from '../types/math';
 
 export function parsePointPair(raw: string): [number, number] | null {
   const m = raw
@@ -88,11 +155,16 @@ export function parsePointPair(raw: string): [number, number] | null {
   return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null;
 }
 
+function isExactRationalTarget(normCorrect: string): boolean {
+  // Exact integer or fraction without pi/sqrt/decimals
+  return /^[+-]?\d+(?:\/[+-]?\d+)?$/.test(normCorrect);
+}
+
 export function checkAnswer(
   userInput: string,
   correctAnswer: string,
   kind: QuestionKind,
-  tolerance = 0.015
+  tolerance?: number
 ): boolean {
   const normUser = userInput.trim().toLowerCase().replace(/\s+/g, '');
   const normCorrect = correctAnswer.trim().toLowerCase().replace(/\s+/g, '');
@@ -123,8 +195,14 @@ export function checkAnswer(
     return false;
   }
 
+  // Exact integer/fraction targets require exact mathematical equality unless caller supplied explicit tolerance
+  if (tolerance === undefined && isExactRationalTarget(normCorrect)) {
+    return Math.abs(parsedUser - parsedCorrect) <= 1e-9;
+  }
+
+  const tol = tolerance ?? 0.015;
   const scale = Math.max(1, Math.abs(parsedCorrect));
-  return Math.abs(parsedUser - parsedCorrect) <= tolerance * scale;
+  return Math.abs(parsedUser - parsedCorrect) <= tol * scale;
 }
 
 export function gcd(a: number, b: number): number {

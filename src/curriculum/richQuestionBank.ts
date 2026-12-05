@@ -16,6 +16,15 @@ function pick<T>(items: readonly T[]): T {
   return items[Math.floor(Math.random() * items.length)];
 }
 
+function shuffle<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
 function fmtSigned(n: number): string {
   return n >= 0 ? `+ ${n}` : `- ${Math.abs(n)}`;
 }
@@ -220,12 +229,12 @@ const richTfMultArrays: RichGen = (tier) => {
         label: `${total} total tiles split into ${rows} equal rows`,
       },
       kind: 'choice',
-      choices: [
+      choices: shuffle([
         { label: `$${total} \\div ${rows} = ${cols}$`, value: correctEq, latex: `${total} \\div ${rows} = ${cols}` },
         { label: `$${rows} \\div ${cols} = ${total}$`, value: 'wrong1', latex: `${rows} \\div ${cols} = ${total}` },
         { label: `$${total} \\div ${rows} = ${cols + 1}$`, value: 'wrong2', latex: `${total} \\div ${rows} = ${cols + 1}` },
         { label: `$${total + rows} \\div ${rows} = ${cols}$`, value: 'wrong3', latex: `${total + rows} \\div ${rows} = ${cols}` },
-      ],
+      ]),
       correctAnswer: correctEq,
       displayAnswerLatex: `${total} \\div ${rows} = ${cols}`,
       visualHint: `In a division sentence for an array, start with the **total** number of tiles ($${total}$) and divide by the number of rows ($${rows}$).`,
@@ -419,7 +428,12 @@ const richTfGrids: RichGen = (tier, interactiveAllowed) => {
 const richT0Negatives: RichGen = (tier, interactiveAllowed) => {
   if (interactiveAllowed && (tier === 1 || Math.random() < 0.55)) {
     const start = randInt(-6, 4);
-    const delta = tier === 1 ? randInt(2, 6) : -randInt(2, 5);
+    const delta =
+      tier === 1
+        ? randInt(2, 6)
+        : Math.random() < 0.5
+          ? randInt(2, 5)
+          : -randInt(2, 5);
     const end = Math.max(-8, Math.min(8, start + delta));
     const actualDelta = end - start;
     const isUndo = tier >= 2 && actualDelta > 0;
@@ -431,7 +445,7 @@ const richT0Negatives: RichGen = (tier, interactiveAllowed) => {
       tier,
       prompt: isUndo
         ? `Plot the result of $${expr}$ directly on the number line.`
-        : `An elevator starts at floor $${start}$ and moves $${actualDelta > 0 ? `up ${actualDelta}` : `down ${Math.abs(actualDelta)}`}$ floors. Click the number line to plot where it stops.`,
+        : `An elevator starts at floor $${start}$ and moves ${actualDelta > 0 ? `up $${actualDelta}$` : `down $${Math.abs(actualDelta)}$`} floors. Click the number line to plot where it stops.`,
       promptLatex: expr,
       visual: { type: 'number-line', min: -8, max: 8, start },
       kind: 'plot-number-line',
@@ -626,14 +640,13 @@ const richT0PrimesMod: RichGen = (tier) => {
     skillId: 't0-primes-mod',
     tier,
     prompt: `A satellite logs an event at $${startHour}:00$ on a $12$-hour clock. What hour ($1$ through $12$) will the clock show exactly $${elapsed}$ hours later?`,
-    promptLatex: `(${startHour} + ${elapsed}) \\bmod 12`,
+    promptLatex: `${startHour}:00 + ${elapsed}\\text{ h} \\pmod{12}`,
     visual: {
       type: 'number-line',
-      min: 0,
+      min: 1,
       max: 12,
-      start: startHour,
-      highlight: clockAns,
-      label: '12-hour modular wrap (0 = 12 o’clock)',
+      highlight: startHour,
+      label: `Start at ${startHour}:00 — advance ${elapsed} hours around the 12-hour clock`,
     },
     kind: 'number',
     correctAnswer: `${clockAns}`,
@@ -664,11 +677,12 @@ const richT1Variables: RichGen = (tier) => {
     promptLatex: `C(${hours}) = ${rate}(${hours}) + ${setup}`,
     visual: {
       type: 'balance-scale',
-      leftX: Math.min(hours, 5),
+      leftX: hours,
       leftUnits: setup,
       rightX: 0,
-      rightUnits: total,
-      label: `Each block = $${rate} per hour`,
+      rightUnits: 0,
+      rightLabel: '?',
+      label: `Each x-block = $${rate} per hour`,
     },
     kind: 'number',
     correctAnswer: `${total}`,
@@ -1040,13 +1054,23 @@ const richT3Angles: RichGen = (tier) => {
     prompt: askSupp
       ? `Two roof beams meet along a straight line. If one angle measures $${a1}^\\circ$, what is the supplementary angle next to it (in degrees)?`
       : `A triangular truss has two interior angles measuring $${a1}^\\circ$ and $${a2}^\\circ$. What is the third angle (in degrees)?`,
-    visual: {
-      type: 'right-triangle',
-      aLabel: `${a1}°`,
-      bLabel: askSupp ? '180° straight line' : `${a2}°`,
-      cLabel: '?',
-      angleLabel: `${a1}°`,
-    },
+    visual: askSupp
+      ? {
+          type: 'number-line',
+          min: 0,
+          max: 180,
+          start: 0,
+          jump: a1,
+          label: `Straight line = 180° (known angle = ${a1}°) — find the supplement`,
+        }
+      : {
+          type: 'right-triangle',
+          aLabel: `${a1}°`,
+          bLabel: `${a2}°`,
+          cLabel: '?',
+          angleLabel: `${a1}°`,
+          hideRightAngle: true,
+        },
     kind: 'number',
     correctAnswer: `${askSupp ? supp : a3}`,
     displayAnswerLatex: `${askSupp ? supp : a3}^\\circ`,
@@ -1121,7 +1145,7 @@ const richT3Circles: RichGen = (tier) => {
       ? `A circular pizza oven floor has radius $r = ${r}\\text{ ft}$. What is its exact area in terms of $\\pi$? (Type like \`${r * r}pi\` or decimal.)`
       : `A bicycle wheel has radius $r = ${r}\\text{ in}$. How far does it roll in one complete turn (its circumference $2\\pi r$)?`,
     promptLatex: askArea ? `A = \\pi r^2,\\; r = ${r}` : `C = 2\\pi r,\\; r = ${r}`,
-    visual: { type: 'unit-circle', angleDeg: 60, highlight: 'radian' },
+    visual: { type: 'unit-circle', angleDeg: 35, highlight: 'radian', radiusLabel: `r = ${r}` },
     kind: 'number',
     correctAnswer: askArea ? `${r * r}pi` : `${2 * r}pi`,
     displayAnswerLatex: askArea ? `${r * r}\\pi` : `${2 * r}\\pi`,
@@ -1159,7 +1183,9 @@ const richT3AreaVol: RichGen = (tier) => {
       rows: k,
       cols: k,
       shaded: k * k,
-      label: `2D scaling multiplies area by ${k}² = ${k * k}×`,
+      label: isVol
+        ? `Each face scales by ${k}² = ${k * k}×; across ${k} layers volume scales by ${k}³ = ${k * k * k}×`
+        : `2D scaling multiplies area by ${k}² = ${k * k}×`,
     },
     kind: 'number',
     correctAnswer: `${ans}`,
@@ -1487,8 +1513,9 @@ const richT5DetEigen: RichGen = (tier) => {
    ============================================================================ */
 
 const richT6Limits: RichGen = (tier) => {
-  const a = randInt(1, 4);
+  const a = randInt(1, 3);
   const lim = 2 * a;
+  const maxAxis = Math.max(6, lim + 1);
 
   return {
     id: makeId('t6-limits', tier),
@@ -1499,9 +1526,9 @@ const richT6Limits: RichGen = (tier) => {
     visual: {
       type: 'coordinate-graph',
       min: -2,
-      max: 6,
+      max: maxAxis,
       lines: [{ m: 1, b: a, color: '#38bdf8' }],
-      points: [{ x: a, y: Math.min(6, a + 1), label: `hole at x=${a}`, color: '#fbbf24' }],
+      points: [{ x: a, y: lim, label: `hole at x=${a}`, color: '#fbbf24' }],
       caption: 'Factor and cancel the removable hole to find the approach height',
     },
     kind: 'number',
@@ -1596,13 +1623,15 @@ const richT6Integrals: RichGen = (tier) => {
     visual: {
       type: 'coordinate-graph',
       min: -1,
-      max: 5,
+      max: useTri ? Math.max(6, b * m + 1) : Math.max(10, b * b + 1),
       lines: useTri ? [{ m, b: 0, color: '#38bdf8' }] : undefined,
-      parabola: useTri ? undefined : { a: 0.4, b: 0, c: 0, color: '#c084fc' },
+      parabola: useTri ? undefined : { a: 1, b: 0, c: 0, color: '#c084fc' },
       shadeArea: useTri
-        ? { fn: 'line', m, b: 0, from: 0, to: Math.min(b, 4) }
-        : { fn: 'parabola', a: 0.4, from: 0, to: Math.min(b, 4) },
-      caption: 'Definite integral = exact shaded accumulation',
+        ? { fn: 'line', m, b: 0, from: 0, to: b }
+        : { fn: 'parabola', a: 1, from: 0, to: b },
+      caption: useTri
+        ? `Shaded area under y = 2x from 0 to ${b}`
+        : `Shaded area under y = x² from 0 to ${b}`,
     },
     kind: 'number',
     correctAnswer: `${finalAns}`,

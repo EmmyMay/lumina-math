@@ -321,6 +321,53 @@ function normalizeRange(val: unknown, fallback: [number, number]): [number, numb
   return fallback;
 }
 
+function isFiniteNum(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+function isPointPair(v: unknown): v is [number, number] {
+  return Array.isArray(v) && v.length === 2 && isFiniteNum(v[0]) && isFiniteNum(v[1]);
+}
+
+function isValidCanvasPrimitive(raw: unknown): raw is CanvasPrimitive {
+  if (!raw || typeof raw !== 'object') return false;
+  const el = raw as Record<string, unknown>;
+  if (typeof el.kind !== 'string' || !VALID_CANVAS_KINDS.has(el.kind)) return false;
+  switch (el.kind) {
+    case 'function':
+      return typeof el.expr === 'string' && el.expr.trim().length > 0;
+    case 'area':
+      return typeof el.expr === 'string' && isFiniteNum(el.from) && isFiniteNum(el.to);
+    case 'point':
+      return isFiniteNum(el.x) && isFiniteNum(el.y);
+    case 'line':
+    case 'vector':
+      return isPointPair(el.from) && isPointPair(el.to);
+    case 'circle':
+      return isFiniteNum(el.cx) && isFiniteNum(el.cy) && isFiniteNum(el.r) && el.r > 0;
+    case 'rect':
+      return isFiniteNum(el.x) && isFiniteNum(el.y) && isFiniteNum(el.w) && isFiniteNum(el.h);
+    case 'polygon':
+      return Array.isArray(el.points) && el.points.length >= 2 && el.points.every(isPointPair);
+    case 'arc':
+      return (
+        isFiniteNum(el.cx) &&
+        isFiniteNum(el.cy) &&
+        isFiniteNum(el.r) &&
+        el.r > 0 &&
+        isFiniteNum(el.startDeg) &&
+        isFiniteNum(el.endDeg)
+      );
+    case 'number-line':
+      return isFiniteNum(el.min) && isFiniteNum(el.max) && el.max > el.min;
+    case 'text':
+    case 'callout':
+      return isFiniteNum(el.x) && isFiniteNum(el.y) && typeof el.text === 'string' && el.text.length > 0;
+    default:
+      return false;
+  }
+}
+
 function normalizeCanvasSpec(parsed: Record<string, unknown>): AgentCanvasSpec | null {
   const rawSteps: unknown[] = Array.isArray(parsed.steps)
     ? parsed.steps
@@ -333,13 +380,7 @@ function normalizeCanvasSpec(parsed: Record<string, unknown>): AgentCanvasSpec |
     if (!s || typeof s !== 'object') continue;
     const stepObj = s as Record<string, unknown>;
     const rawEls = Array.isArray(stepObj.elements) ? stepObj.elements : [];
-    const elements = rawEls.filter(
-      (el): el is CanvasPrimitive =>
-        Boolean(el) &&
-        typeof el === 'object' &&
-        typeof (el as Record<string, unknown>).kind === 'string' &&
-        VALID_CANVAS_KINDS.has((el as Record<string, unknown>).kind as string)
-    );
+    const elements = rawEls.filter(isValidCanvasPrimitive);
     if (elements.length > 0) {
       steps.push({
         caption: typeof stepObj.caption === 'string' ? stepObj.caption : undefined,
@@ -361,11 +402,19 @@ function normalizeCanvasSpec(parsed: Record<string, unknown>): AgentCanvasSpec |
   };
 }
 
+const KNOWN_FUNCS = [
+  'asin', 'acos', 'atan', 'sqrt', 'ceil', 'floor', 'log10', 'log2',
+  'sin', 'cos', 'tan', 'abs', 'exp', 'log', 'ln', 'min', 'max',
+];
+
 /**
  * Safe recursive-descent math expression evaluator for f(x) plotting on AgentCanvas.
  * Zero eval() / Function() — CSP-safe in Electron and browsers.
+ * Supports scientific notation (1e-3), implicit multiplication (2pix, xsin(x), 2(x+1)),
+ * unary minus (-x^2 = -(x^2)), and standard functions.
  */
 export function evaluateMathExpr(rawExpr: string, xVal: number): number {
+  if (typeof rawExpr !== 'string') return Number.NaN;
   const src = rawExpr
     .replace(/\*\*/g, '^')
     .replace(/−/g, '-')
@@ -399,7 +448,9 @@ export function evaluateMathExpr(rawExpr: string, xVal: number): number {
   };
 
   const isImplicitMulStart = (ch: string) =>
-    ch === '(' || ch === 'x' || ch === 'X' || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+    ch === '(' ||
+    (ch >= 'a' && ch <= 'z') ||
+    (ch >= 'A' && ch <= 'Z');
 
   const parseTerm = (): number => {
     let left = parseUnary();
@@ -449,60 +500,78 @@ export function evaluateMathExpr(rawExpr: string, xVal: number): number {
     if (ch === '(') {
       consume();
       const val = parseExpression();
-      if (peek() === ')') consume();
+      if (peek() !== ')') return Number.NaN;
+      consume();
       return val;
     }
 
     if ((ch >= '0' && ch <= '9') || ch === '.') {
       const start = pos;
       while ((peek() >= '0' && peek() <= '9') || peek() === '.') consume();
+      // Scientific notation: only consume e/E when followed by digits or +/-digits (preserving 2e^x)
+      if ((peek() === 'e' || peek() === 'E') && src[pos + 1] !== '^') {
+        const rest = src.slice(pos + 1);
+        const expMatch = rest.match(/^[+-]?\d+/);
+        if (expMatch) {
+          pos += 1 + expMatch[0].length;
+        }
+      }
       return Number(src.slice(start, pos));
     }
 
     if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
-      const start = pos;
-      while (
-        (peek() >= 'a' && peek() <= 'z') ||
-        (peek() >= 'A' && peek() <= 'Z') ||
-        (peek() >= '0' && peek() <= '9')
-      ) {
-        consume();
-      }
-      const ident = src.slice(start, pos).toLowerCase();
-      if (ident === 'x' || ident === 't') return xVal;
-      if (ident === 'pi') return Math.PI;
-      if (ident === 'e') return Math.E;
+      const lowerRest = src.slice(pos).toLowerCase();
 
-      // Function call
-      if (peek() === '(') {
-        consume();
-        const args: number[] = [parseExpression()];
-        while (peek() === ',') {
+      // Match known function call longest-first (handles xsin(x), log2(x), etc.)
+      for (const fn of KNOWN_FUNCS) {
+        if (lowerRest.startsWith(`${fn}(`)) {
+          pos += fn.length + 1;
+          const args: number[] = [parseExpression()];
+          while (peek() === ',') {
+            consume();
+            args.push(parseExpression());
+          }
+          if (peek() !== ')') return Number.NaN;
           consume();
-          args.push(parseExpression());
-        }
-        if (peek() === ')') consume();
-        const a = args[0] ?? Number.NaN;
-        const b = args[1] ?? Number.NaN;
-        switch (ident) {
-          case 'sin': return Math.sin(a);
-          case 'cos': return Math.cos(a);
-          case 'tan': return Math.tan(a);
-          case 'asin': return Math.asin(a);
-          case 'acos': return Math.acos(a);
-          case 'atan': return Math.atan(a);
-          case 'sqrt': return a < 0 ? Number.NaN : Math.sqrt(a);
-          case 'abs': return Math.abs(a);
-          case 'ln': return a <= 0 ? Number.NaN : Math.log(a);
-          case 'log': return a <= 0 ? Number.NaN : Math.log10(a);
-          case 'exp': return Math.exp(a);
-          case 'floor': return Math.floor(a);
-          case 'ceil': return Math.ceil(a);
-          case 'min': return Math.min(a, b);
-          case 'max': return Math.max(a, b);
-          default: return Number.NaN;
+          const a = args[0] ?? Number.NaN;
+          const b = args[1] ?? Number.NaN;
+          switch (fn) {
+            case 'sin': return Math.sin(a);
+            case 'cos': return Math.cos(a);
+            case 'tan': return Math.tan(a);
+            case 'asin': return Math.asin(a);
+            case 'acos': return Math.acos(a);
+            case 'atan': return Math.atan(a);
+            case 'sqrt': return a < 0 ? Number.NaN : Math.sqrt(a);
+            case 'abs': return Math.abs(a);
+            case 'ln': return a <= 0 ? Number.NaN : Math.log(a);
+            case 'log':
+            case 'log10': return a <= 0 ? Number.NaN : Math.log10(a);
+            case 'log2': return a <= 0 ? Number.NaN : Math.log2(a);
+            case 'exp': return Math.exp(a);
+            case 'floor': return Math.floor(a);
+            case 'ceil': return Math.ceil(a);
+            case 'min': return Math.min(a, b);
+            case 'max': return Math.max(a, b);
+            default: return Number.NaN;
+          }
         }
       }
+
+      // Match constants/variables longest-first so 2pix -> 2 * pi * x
+      if (lowerRest.startsWith('pi')) {
+        pos += 2;
+        return Math.PI;
+      }
+      if (lowerRest.startsWith('x') || lowerRest.startsWith('t')) {
+        pos += 1;
+        return xVal;
+      }
+      if (lowerRest.startsWith('e')) {
+        pos += 1;
+        return Math.E;
+      }
+
       return Number.NaN;
     }
 
@@ -511,10 +580,26 @@ export function evaluateMathExpr(rawExpr: string, xVal: number): number {
 
   try {
     const out = parseExpression();
+    if (pos !== src.length) return Number.NaN;
     return Number.isFinite(out) ? out : Number.NaN;
   } catch {
     return Number.NaN;
   }
+}
+
+const VALID_ROUTE_VIEWS = new Set(['roadmap', 'lesson', 'labs', 'journal']);
+
+function isValidActionRoute(raw: unknown): raw is AppRoute {
+  if (!raw || typeof raw !== 'object') return false;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.view !== 'string' || !VALID_ROUTE_VIEWS.has(r.view)) return false;
+  if (r.view === 'lesson') {
+    return typeof r.skillId === 'string' && r.skillId.length > 0;
+  }
+  if (r.view === 'labs') {
+    return typeof r.labId === 'string' && r.labId.length > 0;
+  }
+  return true;
 }
 
 /**
@@ -523,8 +608,10 @@ export function evaluateMathExpr(rawExpr: string, xVal: number): number {
  * and navigation actions. Safely hides incomplete trailing <<<... blocks while streaming.
  */
 export function parseTutorSegments(raw: string): TutorSegment[] {
-  const clean = raw.replace(/<<<(?:CANVAS|VISUAL|ACTION|HIGHLIGHT|QUIZ)[\s\S]*$/, (match) =>
-    match.includes('>>>') ? match : ''
+  // Only strip an unclosed trailing block (works even when earlier completed blocks exist!)
+  const clean = raw.replace(
+    /<<<(?:CANVAS|VISUAL|ACTION|HIGHLIGHT|QUIZ)(?![\s\S]*>>>)[\s\S]*$/,
+    ''
   );
 
   const regex = /<<<(CANVAS|VISUAL|ACTION|HIGHLIGHT|QUIZ)\s*([\s\S]*?)>>>/g;
@@ -552,14 +639,14 @@ export function parseTutorSegments(raw: string): TutorSegment[] {
       } else if (
         kind === 'ACTION' &&
         typeof parsed.label === 'string' &&
-        parsed.route &&
-        typeof parsed.route === 'object'
+        parsed.label.trim() &&
+        isValidActionRoute(parsed.route)
       ) {
         segments.push({
           type: 'action',
           action: {
-            label: parsed.label,
-            route: parsed.route as AppRoute,
+            label: parsed.label.trim(),
+            route: parsed.route,
           },
         });
       } else if (
@@ -578,7 +665,11 @@ export function parseTutorSegments(raw: string): TutorSegment[] {
         kind === 'QUIZ' &&
         typeof parsed.prompt === 'string' &&
         Array.isArray(parsed.choices) &&
-        typeof parsed.correctIndex === 'number'
+        parsed.choices.length >= 2 &&
+        typeof parsed.correctIndex === 'number' &&
+        Number.isInteger(parsed.correctIndex) &&
+        parsed.correctIndex >= 0 &&
+        parsed.correctIndex < parsed.choices.length
       ) {
         segments.push({
           type: 'quiz',

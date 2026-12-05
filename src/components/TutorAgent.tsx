@@ -80,9 +80,19 @@ const SOUL_STORAGE_KEY = 'lumina_tutor_soul_v1';
 const TUTOR_SESSION_KEY = 'lumina_tutor_session_v1';
 
 interface PersistedTutorSession {
+  threadId?: string;
   mode: TutorMode;
   messages: ChatMessage[];
   activeCanvas: AgentCanvasSpec | null;
+}
+
+function cleanPlainMathTitle(raw: string): string {
+  return raw
+    .replace(/\\pi\b/g, 'π')
+    .replace(/\\theta\b/g, 'θ')
+    .replace(/\\sigma\b/g, 'σ')
+    .replace(/\\mu\b/g, 'μ')
+    .replace(/\$/g, '');
 }
 
 const MODE_OPTIONS: { id: TutorMode; label: string }[] = [
@@ -254,15 +264,6 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   onNavigate,
   onHighlightOnScreen,
 }) => {
-  const [souls, setSouls] = useState<SoulInfo[]>([]);
-  const [transport, setTransport] = useState<'electron' | 'dev-bridge' | 'offline'>('offline');
-  const [splitBoardOpen, setSplitBoardOpen] = useState(false);
-  const [libraryOpen, setLibraryOpen] = useState(false);
-  const [libraryTab, setLibraryTab] = useState<'threads' | 'boards'>('threads');
-  const [threads, setThreads] = useState<DesktopTutorThread[]>([]);
-  const [savedBoards, setSavedBoards] = useState<DesktopSavedWhiteboard[]>([]);
-  const [activeThreadId, setActiveThreadId] = useState<string>(() => `thread-${Date.now()}`);
-
   const initialSession = useMemo(
     () =>
       loadLocalJson<PersistedTutorSession>(TUTOR_SESSION_KEY, {
@@ -272,10 +273,22 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
       }),
     []
   );
+
+  const [souls, setSouls] = useState<SoulInfo[]>([]);
+  const [transport, setTransport] = useState<'electron' | 'dev-bridge' | 'offline'>('offline');
+  const [splitBoardOpen, setSplitBoardOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryTab, setLibraryTab] = useState<'threads' | 'boards'>('threads');
+  const [threads, setThreads] = useState<DesktopTutorThread[]>([]);
+  const [savedBoards, setSavedBoards] = useState<DesktopSavedWhiteboard[]>([]);
+  const [activeThreadId, setActiveThreadId] = useState<string>(
+    () => initialSession.threadId || `thread-${Date.now()}`
+  );
   const [mode, setMode] = useState<TutorMode>(initialSession.mode);
   const [activeCanvas, setActiveCanvas] = useState<AgentCanvasSpec | null>(
     initialSession.activeCanvas
   );
+  const [activeCanvasKey, setActiveCanvasKey] = useState<string>('initial');
   const [activeSoul, setActiveSoul] = useState<AgentSoulId>(() => {
     try {
       const saved = localStorage.getItem(SOUL_STORAGE_KEY);
@@ -294,6 +307,40 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   const [statusText, setStatusText] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  const cancelRef = useRef<(() => void) | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const firedHighlightsRef = useRef<Set<string>>(new Set());
+  const firedCanvasRef = useRef<Set<string>>(new Set());
+  const hydratedRef = useRef<boolean>(!window.luminaDesktop);
+  const skipPersistRef = useRef<boolean>(false);
+  const loadSeqRef = useRef<number>(0);
+  const activeSkillIdRef = useRef<string | null>(snapshot.skill?.id ?? null);
+  activeSkillIdRef.current = snapshot.skill?.id ?? null;
+
+  const seedHistoricalSideEffects = useCallback((msgs: ChatMessage[]) => {
+    for (const msg of msgs) {
+      if (msg.role !== 'assistant' || !msg.content) continue;
+      const segs = parseTutorSegments(msg.content);
+      segs.forEach((seg, idx) => {
+        if (seg.type === 'highlight') {
+          firedHighlightsRef.current.add(`${msg.id}-${idx}-${seg.highlight.target}`);
+        } else if (seg.type === 'canvas') {
+          firedCanvasRef.current.add(`${msg.id}-${idx}-${seg.canvas.title}`);
+        }
+      });
+    }
+  }, []);
+
+  // Pre-seed already-loaded messages on initial mount so old highlights/whiteboards don't re-fire
+  useEffect(() => {
+    seedHistoricalSideEffects(initialSession.messages);
+    return () => {
+      cancelRef.current?.();
+      cancelRef.current = null;
+    };
+  }, [initialSession.messages, seedHistoricalSideEffects]);
+
   const refreshLibrary = useCallback(async () => {
     const db = window.luminaDesktop?.db;
     if (!db) return;
@@ -306,48 +353,79 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
     }
   }, []);
 
-  // Hydrate persisted threads & whiteboards from SQLite on Electron startup
+  // Hydrate persisted threads & whiteboards from SQLite on Electron startup (gated before writes!)
   useEffect(() => {
+    let active = true;
     const db = window.luminaDesktop?.db;
     if (db) {
       Promise.all([db.listThreads(40), db.listWhiteboards(50)])
         .then(async ([ts, bs]) => {
+          if (!active) return;
           setThreads(ts);
           setSavedBoards(bs);
           if (ts.length > 0 && initialSession.messages.length === 0) {
             const latest = ts[0];
-            setActiveThreadId(latest.id);
             const dbMsgs = await db.getMessages(latest.id);
-            if (dbMsgs.length > 0) {
-              setMessages(
-                dbMsgs.map((m) => ({
-                  id: m.id,
-                  role: m.role,
-                  content: m.content,
-                  displayContent: m.displayContent ?? undefined,
-                  soul: (m.soul as AgentSoulId | undefined) ?? undefined,
-                  pinned: m.pinned ?? null,
-                  error: m.error ?? undefined,
-                }))
-              );
-            }
+            if (!active) return;
+            const mapped: ChatMessage[] = dbMsgs.map((m) => ({
+              id: m.id,
+              role: m.role,
+              content: m.content,
+              displayContent: m.displayContent ?? undefined,
+              soul: (m.soul as AgentSoulId | undefined) ?? undefined,
+              pinned: m.pinned ?? null,
+              error: m.error ?? undefined,
+            }));
+            seedHistoricalSideEffects(mapped);
+            skipPersistRef.current = true;
+            setActiveThreadId(latest.id);
+            setMessages(mapped);
           }
+          hydratedRef.current = true;
         })
-        .catch(() => {});
-      return;
+        .catch(() => {
+          if (active) hydratedRef.current = true;
+        });
+      return () => {
+        active = false;
+      };
     }
 
     hydrateFromDesktopFile<PersistedTutorSession>(TUTOR_SESSION_KEY, (saved) => {
+      if (!active) return;
+      skipPersistRef.current = true;
+      if (saved.threadId) setActiveThreadId(saved.threadId);
       if (saved.mode) setMode(saved.mode);
-      if (Array.isArray(saved.messages)) setMessages(saved.messages);
+      if (Array.isArray(saved.messages)) {
+        seedHistoricalSideEffects(saved.messages);
+        setMessages(saved.messages);
+      }
       if (saved.activeCanvas) setActiveCanvas(saved.activeCanvas);
+    }).finally(() => {
+      if (active) hydratedRef.current = true;
     });
-  }, [initialSession.messages.length]);
+
+    return () => {
+      active = false;
+    };
+  }, [initialSession.messages.length, seedHistoricalSideEffects]);
 
   // Persist current session to localStorage + SQLite tutor_threads / tutor_messages
   useEffect(() => {
-    if (streaming) return;
+    if (streaming || !hydratedRef.current) return;
+    if (skipPersistRef.current) {
+      skipPersistRef.current = false;
+      savePersistedJson<PersistedTutorSession>(TUTOR_SESSION_KEY, {
+        threadId: activeThreadId,
+        mode,
+        messages: messages.slice(-40),
+        activeCanvas,
+      });
+      return;
+    }
+
     savePersistedJson<PersistedTutorSession>(TUTOR_SESSION_KEY, {
+      threadId: activeThreadId,
       mode,
       messages: messages.slice(-40),
       activeCanvas,
@@ -366,7 +444,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
     db.upsertThread({
       id: activeThreadId,
       title: title || 'Math Session',
-      skillId: snapshot.skill?.id ?? null,
+      skillId: activeSkillIdRef.current,
       soul: activeSoul,
       mode,
       createdAt: now,
@@ -391,13 +469,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
       )
       .then(() => refreshLibrary())
       .catch(() => {});
-  }, [mode, messages, activeCanvas, streaming, activeThreadId, activeSoul, snapshot.skill?.id, refreshLibrary]);
-
-  const cancelRef = useRef<(() => void) | null>(null);
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
-  const firedHighlightsRef = useRef<Set<string>>(new Set());
-  const firedCanvasRef = useRef<Set<string>>(new Set());
+  }, [mode, messages, activeCanvas, streaming, activeThreadId, activeSoul, refreshLibrary]);
 
   useEffect(() => {
     let active = true;
@@ -490,6 +562,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
         if (!firedCanvasRef.current.has(key)) {
           firedCanvasRef.current.add(key);
           setActiveCanvas(seg.canvas);
+          setActiveCanvasKey(key);
           // Archive whiteboard durably in SQLite saved_whiteboards
           const db = window.luminaDesktop?.db;
           if (db) {
@@ -498,7 +571,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
               id: `wb-${last.id}-${idx}`,
               title: seg.canvas.title,
               subtitle: seg.canvas.subtitle ?? null,
-              skillId: snapshot.skill?.id ?? null,
+              skillId: activeSkillIdRef.current,
               threadId: activeThreadId,
               specJson: JSON.stringify(seg.canvas),
               strokesJson: null,
@@ -511,34 +584,37 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
         }
       }
     });
-  }, [messages, onHighlightOnScreen, activeThreadId, snapshot.skill?.id, refreshLibrary]);
+  }, [messages, onHighlightOnScreen, activeThreadId, refreshLibrary]);
 
   const startNewThread = useCallback(() => {
     cancelRef.current?.();
     cancelRef.current = null;
+    onConsumePendingPrompt?.();
     setStreaming(false);
     setStatusText('');
     setActiveThreadId(`thread-${Date.now()}`);
     setMessages([]);
     setActiveCanvas(null);
+    setActiveCanvasKey('blank');
     setLibraryOpen(false);
     closeSplitBoard();
-  }, [closeSplitBoard]);
+  }, [closeSplitBoard, onConsumePendingPrompt]);
 
-  const handleLoadThread = useCallback(async (thread: DesktopTutorThread) => {
-    const db = window.luminaDesktop?.db;
-    if (!db) return;
-    cancelRef.current?.();
-    cancelRef.current = null;
-    setStreaming(false);
-    setStatusText('');
-    setActiveThreadId(thread.id);
-    if (thread.mode === 'socratic' || thread.mode === 'explain' || thread.mode === 'quiz') {
-      setMode(thread.mode);
-    }
-    const dbMsgs = await db.getMessages(thread.id);
-    setMessages(
-      dbMsgs.map((m) => ({
+  const handleLoadThread = useCallback(
+    async (thread: DesktopTutorThread) => {
+      const db = window.luminaDesktop?.db;
+      if (!db) return;
+      const mySeq = ++loadSeqRef.current;
+      cancelRef.current?.();
+      cancelRef.current = null;
+      onConsumePendingPrompt?.();
+      setStreaming(false);
+      setStatusText('');
+
+      const dbMsgs = await db.getMessages(thread.id);
+      if (loadSeqRef.current !== mySeq) return;
+
+      const mapped: ChatMessage[] = dbMsgs.map((m) => ({
         id: m.id,
         role: m.role,
         content: m.content,
@@ -546,29 +622,48 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
         soul: (m.soul as AgentSoulId | undefined) ?? undefined,
         pinned: m.pinned ?? null,
         error: m.error ?? undefined,
-      }))
-    );
-    setLibraryOpen(false);
-  }, []);
+      }));
+      seedHistoricalSideEffects(mapped);
+      skipPersistRef.current = true;
+      setActiveThreadId(thread.id);
+      if (thread.mode === 'socratic' || thread.mode === 'explain' || thread.mode === 'quiz') {
+        setMode(thread.mode);
+      }
+      setMessages(mapped);
+      setActiveCanvas(null);
+      setActiveCanvasKey(`thread-${thread.id}`);
+      setLibraryOpen(false);
+    },
+    [onConsumePendingPrompt, seedHistoricalSideEffects]
+  );
 
   const handleDeleteThread = useCallback(
     async (threadId: string) => {
       const db = window.luminaDesktop?.db;
       if (!db) return;
+      if (threadId === activeThreadId) {
+        cancelRef.current?.();
+        cancelRef.current = null;
+        onConsumePendingPrompt?.();
+        setStreaming(false);
+        setStatusText('');
+      }
       await db.deleteThread(threadId);
       if (threadId === activeThreadId) {
         setActiveThreadId(`thread-${Date.now()}`);
         setMessages([]);
+        setActiveCanvas(null);
       }
       refreshLibrary();
     },
-    [activeThreadId, refreshLibrary]
+    [activeThreadId, onConsumePendingPrompt, refreshLibrary]
   );
 
   const handleOpenSavedBoard = useCallback(
     (wb: DesktopSavedWhiteboard) => {
       try {
         const spec = JSON.parse(wb.specJson) as AgentCanvasSpec;
+        setActiveCanvasKey(`saved-${wb.id}`);
         setLibraryOpen(false);
         openSplitBoard(spec);
       } catch {
@@ -698,8 +793,17 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   const handleStop = () => {
     cancelRef.current?.();
     cancelRef.current = null;
+    onConsumePendingPrompt?.();
     setStreaming(false);
     setStatusText('');
+    // Drop empty placeholder assistant turn if stopped before first token arrived
+    setMessages((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.role === 'assistant' && !last.content && !last.error) {
+        return prev.slice(0, -1);
+      }
+      return prev;
+    });
   };
 
   const copyMessage = async (id: string, rawContent: string) => {
@@ -715,7 +819,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
 
   const screenLabel = useMemo(() => {
     if (snapshot.route.view === 'lesson' && snapshot.skill) {
-      const cleanTitle = snapshot.skill.title.replace(/\$/g, '');
+      const cleanTitle = cleanPlainMathTitle(snapshot.skill.title);
       const stepLabel = snapshot.lessonStep
         ? snapshot.lessonStep.charAt(0).toUpperCase() + snapshot.lessonStep.slice(1)
         : 'Lesson';
@@ -792,6 +896,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
         className={`tutor-pane ${open ? 'open' : ''} ${splitBoardOpen ? 'is-split-board' : ''} ${streaming ? 'is-streaming' : ''}`}
         aria-label="Lumina AI Tutor Studio"
         aria-hidden={!open}
+        inert={!open}
       >
         <div className="tutor-drawer-head">
           <div className="tutor-title-row">
@@ -1041,6 +1146,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
             <div className="tutor-split-canvas-col">
               <AgentCanvas
                 spec={activeCanvas}
+                specKey={activeCanvasKey}
                 variant="split"
                 expanded={true}
                 onToggleExpand={closeSplitBoard}
@@ -1067,7 +1173,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                     </div>
                     <h3 className="tutor-studio-hero-title">
                       {snapshot.skill
-                        ? `Let’s explore ${snapshot.skill.title.replace(/\$/g, '')}`
+                        ? `Let’s explore ${cleanPlainMathTitle(snapshot.skill.title)}`
                         : 'Your visual math studio'}
                     </h3>
                     <p className="tutor-studio-hero-sub">
@@ -1155,7 +1261,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                   </div>
                 </div>
               ) : (
-                messages.map((msg) => {
+                messages.map((msg, msgIdx) => {
                   if (msg.role === 'user') {
                     return (
                       <div key={msg.id} className="tutor-msg tutor-msg--user">
@@ -1175,6 +1281,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
 
                   const segments = parseTutorSegments(msg.content);
                   const isCopied = copiedId === msg.id;
+                  const isLastMessage = msgIdx === messages.length - 1;
 
                   return (
                     <article key={msg.id} className="tutor-msg tutor-msg--editorial">
@@ -1216,7 +1323,7 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                         <div className="tutor-error-box">
                           <strong>Could not reach {msg.soul}:</strong> {msg.error}
                         </div>
-                      ) : segments.length === 0 && streaming ? (
+                      ) : segments.length === 0 && streaming && isLastMessage ? (
                         <div className="tutor-thinking">
                           <span className="tutor-pulse" />
                           <span>{statusText || 'Thinking...'}</span>
@@ -1228,15 +1335,19 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                               return <div key={i}>{renderTutorProse(seg.content)}</div>;
                             }
                             if (seg.type === 'canvas') {
+                              const canvasIdKey = `${msg.id}-${i}-${seg.canvas.title}`;
                               // In side-by-side Split Board mode, show a sleek replay chip; in standard reading flow, render the LIVE interactive animated canvas right inline!
                               if (splitBoardOpen) {
-                                const isLoaded = activeCanvas === seg.canvas;
+                                const isLoaded = activeCanvasKey === canvasIdKey;
                                 return (
                                   <button
                                     key={i}
                                     type="button"
                                     className={`tutor-canvas-card ${isLoaded ? 'active' : ''}`}
-                                    onClick={() => setActiveCanvas({ ...seg.canvas })}
+                                    onClick={() => {
+                                      setActiveCanvasKey(canvasIdKey);
+                                      setActiveCanvas({ ...seg.canvas });
+                                    }}
                                   >
                                     <span className="tutor-canvas-card-icon">
                                       <ChalkboardTeacher size={16} weight="duotone" />
@@ -1257,9 +1368,13 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
                                 <div key={i} className="tutor-inline-canvas-wrap">
                                   <AgentCanvas
                                     spec={seg.canvas}
+                                    specKey={canvasIdKey}
                                     variant="inline"
                                     expanded={false}
-                                    onToggleExpand={() => openSplitBoard({ ...seg.canvas })}
+                                    onToggleExpand={() => {
+                                      setActiveCanvasKey(canvasIdKey);
+                                      openSplitBoard({ ...seg.canvas });
+                                    }}
                                     onAskAboutSketch={(pin, autoPrompt) => onPinTarget(pin, autoPrompt)}
                                   />
                                 </div>

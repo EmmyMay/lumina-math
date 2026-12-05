@@ -89,10 +89,12 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
   const [copiedSel, setCopiedSel] = useState(false);
   const selectionPopRef = useRef<SelectionPopoverState | null>(null);
   selectionPopRef.current = selectionPop;
+  const copyDismissTimerRef = useRef<number>(0);
 
   // 1. Live Text-Selection Floating Popover (Ask Tutor / Explain / Copy)
   useEffect(() => {
     const clearSelectionPop = () => {
+      window.clearTimeout(copyDismissTimerRef.current);
       if (selectionPopRef.current !== null) {
         setSelectionPop(null);
       }
@@ -135,6 +137,7 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
         }
         const x = Math.min(Math.max(rect.left + rect.width / 2, 130), window.innerWidth - 130);
         const y = Math.max(rect.top - 12, 62);
+        window.clearTimeout(copyDismissTimerRef.current);
         setCopiedSel(false);
         setSelectionPop({ text: text.slice(0, 320), x, y });
       } catch {
@@ -143,23 +146,34 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
     };
 
     let timerId = 0;
-    const scheduleUpdate = () => {
+    const scheduleUpdate = (e?: Event) => {
+      // Never wipe "Copied" state when releasing click inside the popover itself
+      if (e?.target instanceof HTMLElement && e.target.closest('.selection-popover')) {
+        return;
+      }
       window.clearTimeout(timerId);
       timerId = window.setTimeout(updateSelection, 10);
     };
 
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') clearSelectionPop();
+    };
+
     document.addEventListener('mouseup', scheduleUpdate, { passive: true });
     document.addEventListener('keyup', scheduleUpdate, { passive: true });
+    document.addEventListener('keydown', onKeyDown, { passive: true });
     window.addEventListener('scroll', clearSelectionPop, { capture: true, passive: true });
     return () => {
       window.clearTimeout(timerId);
+      window.clearTimeout(copyDismissTimerRef.current);
       document.removeEventListener('mouseup', scheduleUpdate);
       document.removeEventListener('keyup', scheduleUpdate);
+      document.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('scroll', clearSelectionPop, true);
     };
   }, [pointMode]);
 
-  // 2. Interactive Point-at-Screen Crosshair Mode (rAF-throttled)
+  // 2. Interactive Point-at-Screen Crosshair Mode (rAF-throttled + tracks scroll/resize!)
   useEffect(() => {
     if (!pointMode) {
       setHover(null);
@@ -173,23 +187,32 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
     let lastX = 0;
     let lastY = 0;
     let lastEl: HTMLElement | null = null;
+    let lastRectSig = '';
 
     const flushHover = () => {
       rafId = 0;
       const target = document.elementFromPoint(lastX, lastY) as HTMLElement | null;
       const found = classifyElement(target);
-      if (found?.el !== lastEl) {
+      const nextSig = found
+        ? `${Math.round(found.rect.left)},${Math.round(found.rect.top)},${Math.round(found.rect.width)},${Math.round(found.rect.height)}`
+        : '';
+      if (found?.el !== lastEl || nextSig !== lastRectSig) {
         lastEl = found?.el ?? null;
+        lastRectSig = nextSig;
         setHover(found);
+      }
+    };
+
+    const scheduleFlush = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(flushHover);
       }
     };
 
     const onMove = (e: MouseEvent) => {
       lastX = e.clientX;
       lastY = e.clientY;
-      if (!rafId) {
-        rafId = requestAnimationFrame(flushHover);
-      }
+      scheduleFlush();
     };
 
     const onClick = (e: MouseEvent) => {
@@ -215,12 +238,16 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
     };
 
     window.addEventListener('mousemove', onMove, { capture: true, passive: true });
+    window.addEventListener('scroll', scheduleFlush, { capture: true, passive: true });
+    window.addEventListener('resize', scheduleFlush, { passive: true });
     window.addEventListener('click', onClick, true);
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
       document.body.classList.remove('point-mode-active');
       window.removeEventListener('mousemove', onMove, true);
+      window.removeEventListener('scroll', scheduleFlush, true);
+      window.removeEventListener('resize', scheduleFlush);
       window.removeEventListener('click', onClick, true);
       window.removeEventListener('keydown', onKeyDown, true);
     };
@@ -231,7 +258,8 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
     try {
       await navigator.clipboard.writeText(selectionPop.text);
       setCopiedSel(true);
-      window.setTimeout(() => setSelectionPop(null), 700);
+      window.clearTimeout(copyDismissTimerRef.current);
+      copyDismissTimerRef.current = window.setTimeout(() => setSelectionPop(null), 700);
     } catch {
       // ignore clipboard errors
     }

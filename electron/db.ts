@@ -146,9 +146,9 @@ export class LuminaDatabase {
     const version = Number(row?.user_version ?? 0);
 
     if (version < 1) {
-      this.db.exec(`
-        BEGIN;
-
+      this.db.exec('BEGIN');
+      try {
+        this.db.exec(`
         CREATE TABLE IF NOT EXISTS kv_settings (
           key TEXT PRIMARY KEY,
           value TEXT NOT NULL,
@@ -255,8 +255,16 @@ export class LuminaDatabase {
           ON saved_whiteboards (updated_at DESC);
 
         PRAGMA user_version = 1;
-        COMMIT;
-      `);
+        `);
+        this.db.exec('COMMIT');
+      } catch (err) {
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          // ignore rollback error
+        }
+        throw err;
+      }
     }
   }
 
@@ -370,7 +378,7 @@ export class LuminaDatabase {
       this.setKv('migrated_from_json', '1');
       return true;
     } catch {
-      this.setKv('migrated_from_json', '1');
+      // Do NOT set migrated_from_json on failure so a transient error doesn't permanently skip migration
       return false;
     }
   }
@@ -473,57 +481,112 @@ export class LuminaDatabase {
         })
       );
 
-      this.db.prepare('DELETE FROM skill_progress').run();
+      // Upsert skills atomically without truncating existing rows unnecessarily
       const upsertSkill = this.db.prepare(`
         INSERT INTO skill_progress (
           skill_id, smart_score, attempts, correct, streak, best_streak,
           last_practiced_at, next_review_at, srs_stage, completed_challenges_json,
           aha_note, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(skill_id) DO UPDATE SET
+          smart_score = excluded.smart_score,
+          attempts = excluded.attempts,
+          correct = excluded.correct,
+          streak = excluded.streak,
+          best_streak = excluded.best_streak,
+          last_practiced_at = excluded.last_practiced_at,
+          next_review_at = excluded.next_review_at,
+          srs_stage = excluded.srs_stage,
+          completed_challenges_json = excluded.completed_challenges_json,
+          aha_note = excluded.aha_note,
+          updated_at = excluded.updated_at
       `);
 
-      for (const s of Object.values(snapshot.skills)) {
+      for (const s of Object.values(snapshot.skills ?? {})) {
+        if (!s || typeof s.skillId !== 'string') continue;
         upsertSkill.run(
           s.skillId,
-          s.smartScore,
-          s.attempts,
-          s.correct,
-          s.streak,
-          s.bestStreak,
-          s.lastPracticedAt,
-          s.nextReviewAt,
-          s.srsStage,
-          JSON.stringify(s.completedChallenges ?? []),
-          s.ahaNote ?? '',
+          Number(s.smartScore ?? 0),
+          Number(s.attempts ?? 0),
+          Number(s.correct ?? 0),
+          Number(s.streak ?? 0),
+          Number(s.bestStreak ?? 0),
+          s.lastPracticedAt ?? null,
+          s.nextReviewAt ?? null,
+          Number(s.srsStage ?? 0),
+          JSON.stringify(Array.isArray(s.completedChallenges) ? s.completedChallenges : []),
+          String(s.ahaNote ?? ''),
           now
         );
       }
 
-      this.db.prepare('DELETE FROM mistakes').run();
-      const insertMistake = this.db.prepare(`
+      // Upsert mistakes (preserves older SQLite mistakes beyond in-memory UI slice)
+      const upsertMistake = this.db.prepare(`
         INSERT INTO mistakes (
           id, skill_id, prompt, prompt_latex, user_answer, correct_answer,
           walkthrough_json, timestamp, resolved
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          resolved = excluded.resolved,
+          user_answer = excluded.user_answer,
+          walkthrough_json = excluded.walkthrough_json
       `);
 
-      for (const m of snapshot.mistakes) {
-        insertMistake.run(
+      for (const m of Array.isArray(snapshot.mistakes) ? snapshot.mistakes : []) {
+        if (!m || typeof m.id !== 'string') continue;
+        upsertMistake.run(
           m.id,
-          m.skillId,
-          m.prompt,
+          String(m.skillId ?? ''),
+          String(m.prompt ?? ''),
           m.promptLatex ?? null,
-          m.userAnswer,
-          m.correctAnswer,
-          JSON.stringify(m.walkthroughSteps ?? []),
-          m.timestamp,
+          String(m.userAnswer ?? ''),
+          String(m.correctAnswer ?? ''),
+          JSON.stringify(Array.isArray(m.walkthroughSteps) ? m.walkthroughSteps : []),
+          Number(m.timestamp ?? now),
           m.resolved ? 1 : 0
         );
       }
 
       this.db.exec('COMMIT');
     } catch (err) {
-      this.db.exec('ROLLBACK');
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
+  deleteMistake(mistakeId: string): void {
+    this.db.prepare('DELETE FROM mistakes WHERE id = ?').run(mistakeId);
+  }
+
+  resetAllProgress(): void {
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare('DELETE FROM skill_progress').run();
+      this.db.prepare('DELETE FROM mistakes').run();
+      this.db.prepare('DELETE FROM practice_attempts').run();
+      this.db.prepare('DELETE FROM study_days').run();
+      this.setKv(
+        'progress_meta',
+        JSON.stringify({
+          dailyStreak: 0,
+          lastActiveDate: null,
+          totalMinutes: 0,
+          totalAnswered: 0,
+          placementCompleted: false,
+          recommendedTierId: 'tier-foundations',
+        })
+      );
+      this.db.exec('COMMIT');
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
       throw err;
     }
   }
@@ -531,9 +594,9 @@ export class LuminaDatabase {
   recordAttempt(attempt: DbPracticeAttempt, dateKey: string): void {
     this.db.exec('BEGIN');
     try {
-      this.db
+      const res = this.db
         .prepare(
-          `INSERT OR REPLACE INTO practice_attempts (
+          `INSERT OR IGNORE INTO practice_attempts (
             id, skill_id, tier, kind, prompt, prompt_latex,
             user_answer, correct_answer, is_correct, created_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -551,19 +614,25 @@ export class LuminaDatabase {
           attempt.createdAt
         );
 
-      this.db
-        .prepare(
-          `INSERT INTO study_days (date_key, minutes, answered, correct)
-           VALUES (?, 0, 1, ?)
-           ON CONFLICT(date_key) DO UPDATE SET
-             answered = answered + 1,
-             correct = correct + excluded.correct`
-        )
-        .run(dateKey, attempt.isCorrect ? 1 : 0);
+      if (Number(res.changes) === 1) {
+        this.db
+          .prepare(
+            `INSERT INTO study_days (date_key, minutes, answered, correct)
+             VALUES (?, 0, 1, ?)
+             ON CONFLICT(date_key) DO UPDATE SET
+               answered = answered + 1,
+               correct = correct + excluded.correct`
+          )
+          .run(dateKey, attempt.isCorrect ? 1 : 0);
+      }
 
       this.db.exec('COMMIT');
     } catch (err) {
-      this.db.exec('ROLLBACK');
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
       throw err;
     }
   }

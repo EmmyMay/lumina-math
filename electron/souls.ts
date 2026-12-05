@@ -1,7 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { accessSync, constants, existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 
 export type AgentSoulId = 'antigravity' | 'claude' | 'codex';
 
@@ -54,28 +55,31 @@ const SOUL_DEFS: { id: AgentSoulId; name: string; tagline: string; binary: strin
   },
 ];
 
+function parseSemverParts(name: string): [number, number, number] {
+  const m = name.match(/^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/);
+  if (!m) return [0, 0, 0];
+  return [Number(m[1] || 0), Number(m[2] || 0), Number(m[3] || 0)];
+}
+
 /**
  * macOS GUI Electron apps do not inherit nvm/homebrew/local PATH from ~/.zshrc.
- * Build an enriched PATH list so agy, claude, and codex resolve reliably whether
- * launched from terminal or Finder.
+ * Build an enriched PATH list with newest nvm Node versions first so agy, claude,
+ * and codex resolve reliably whether launched from terminal or Finder.
  */
 export function buildEnrichedPath(): string {
   const home = homedir();
-  const candidates: string[] = [
-    join(home, '.local', 'bin'),
-    '/opt/homebrew/bin',
-    '/usr/local/bin',
-    '/usr/bin',
-    '/bin',
-  ];
+  const nvmBins: string[] = [];
 
-  // Include all installed nvm Node versions (newest first)
   const nvmDir = join(home, '.nvm', 'versions', 'node');
   if (existsSync(nvmDir)) {
     try {
-      const versions = readdirSync(nvmDir).sort().reverse();
+      const versions = readdirSync(nvmDir).sort((a, b) => {
+        const pa = parseSemverParts(a);
+        const pb = parseSemverParts(b);
+        return pb[0] - pa[0] || pb[1] - pa[1] || pb[2] - pa[2];
+      });
       for (const v of versions) {
-        candidates.unshift(join(nvmDir, v, 'bin'));
+        nvmBins.push(join(nvmDir, v, 'bin'));
       }
     } catch {
       // Ignore unreadable nvm directory
@@ -83,14 +87,31 @@ export function buildEnrichedPath(): string {
   }
 
   const current = (process.env.PATH || '').split(':').filter(Boolean);
-  return [...new Set([...candidates, ...current])].join(':');
+  const candidates: string[] = [
+    ...current,
+    join(home, '.local', 'bin'),
+    ...nvmBins,
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+    '/usr/bin',
+    '/bin',
+  ];
+
+  return [...new Set(candidates)].join(':');
 }
 
 export function resolveBinary(binary: string, enrichedPath = buildEnrichedPath()): string | null {
   for (const dir of enrichedPath.split(':')) {
     if (!dir) continue;
     const full = join(dir, binary);
-    if (existsSync(full)) return full;
+    try {
+      if (statSync(full).isFile()) {
+        accessSync(full, constants.X_OK);
+        return full;
+      }
+    } catch {
+      // Not an executable file
+    }
   }
   return null;
 }
@@ -206,24 +227,55 @@ function buildCombinedPrompt(payload: TutorAskPayload, includeSystem: boolean): 
   return sections.join('\n\n');
 }
 
-const activeProcesses = new Map<string, ChildProcess>();
+interface ActiveTutorRun {
+  child: ChildProcess;
+  cancel: () => void;
+}
+
+const activeProcesses = new Map<string, ActiveTutorRun>();
+
+function killWithEscalation(child: ChildProcess): void {
+  try {
+    child.kill('SIGTERM');
+  } catch {
+    return;
+  }
+  const killTimer = setTimeout(() => {
+    try {
+      if (child.exitCode === null && !child.killed) {
+        child.kill('SIGKILL');
+      }
+    } catch {
+      // already exited
+    }
+  }, 2500);
+  killTimer.unref?.();
+}
 
 export function cancelTutorRequest(requestId: string): boolean {
-  const proc = activeProcesses.get(requestId);
-  if (!proc) return false;
+  const entry = activeProcesses.get(requestId);
+  if (!entry) return false;
   activeProcesses.delete(requestId);
-  try {
-    proc.kill('SIGTERM');
-  } catch {
-    // Process may already have exited
-  }
+  entry.cancel();
   return true;
+}
+
+export function cancelAllTutorRequests(): void {
+  const ids = [...activeProcesses.keys()];
+  for (const id of ids) {
+    cancelTutorRequest(id);
+  }
 }
 
 export function runTutorWithSoul(
   payload: TutorAskPayload,
   emit: (event: TutorStreamEvent) => void
 ): void {
+  // Prevent leaking a prior child if the same requestId is reused
+  if (activeProcesses.has(payload.requestId)) {
+    cancelTutorRequest(payload.requestId);
+  }
+
   const enrichedPath = buildEnrichedPath();
   const def = SOUL_DEFS.find((d) => d.id === payload.soul) ?? SOUL_DEFS[0];
   const binPath = resolveBinary(def.binary, enrichedPath);
@@ -246,7 +298,7 @@ export function runTutorWithSoul(
   let args: string[];
   let stdinText: string | null = null;
 
-  if (payload.soul === 'antigravity') {
+  if (def.id === 'antigravity') {
     const prompt = buildCombinedPrompt(payload, true);
     args = [
       '--output-format',
@@ -255,7 +307,7 @@ export function runTutorWithSoul(
       '--sandbox',
       `--print=${prompt}`,
     ];
-  } else if (payload.soul === 'claude') {
+  } else if (def.id === 'claude') {
     stdinText = buildCombinedPrompt(payload, false);
     args = [
       '-p',
@@ -295,47 +347,71 @@ export function runTutorWithSoul(
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 
-  activeProcesses.set(payload.requestId, child);
-
-  if (stdinText !== null) {
-    child.stdin.write(stdinText);
-  }
-  child.stdin.end();
+  // Prevent unhandled EPIPE crashes if child exits before consuming stdin
+  child.stdin.on('error', () => {
+    // ignore broken pipe errors on early exit
+  });
 
   let buffer = '';
   let streamed = '';
   let finalCandidate = '';
   let stderrText = '';
+  let streamError: string | null = null;
   let settled = false;
+  let cancelled = false;
+
+  const stdoutDecoder = new StringDecoder('utf8');
+  const stderrDecoder = new StringDecoder('utf8');
+
+  const cleanupEntry = () => {
+    const cur = activeProcesses.get(payload.requestId);
+    if (cur?.child === child) {
+      activeProcesses.delete(payload.requestId);
+    }
+  };
 
   const finishDone = (text: string) => {
     if (settled) return;
     settled = true;
-    activeProcesses.delete(payload.requestId);
+    clearTimeout(timeoutId);
+    cleanupEntry();
     emit({ requestId: payload.requestId, type: 'done', fullText: text.trim() });
   };
 
   const finishError = (msg: string) => {
     if (settled) return;
     settled = true;
-    activeProcesses.delete(payload.requestId);
+    clearTimeout(timeoutId);
+    cleanupEntry();
     emit({ requestId: payload.requestId, type: 'error', error: msg });
   };
 
   // Safety timeout (75s) so a hung CLI never locks the UI
   const timeoutId = setTimeout(() => {
     if (!settled) {
-      try {
-        child.kill('SIGTERM');
-      } catch {
-        // ignore
-      }
+      killWithEscalation(child);
       finishError(`${def.name} timed out after 75s. Try again or switch souls.`);
     }
   }, 75_000);
 
+  activeProcesses.set(payload.requestId, {
+    child,
+    cancel: () => {
+      cancelled = true;
+      settled = true;
+      clearTimeout(timeoutId);
+      killWithEscalation(child);
+    },
+  });
+
+  if (stdinText !== null) {
+    child.stdin.write(stdinText);
+  }
+  child.stdin.end();
+
   const handleLine = (line: string) => {
-    const parsed = parseSoulStreamLine(payload.soul, line);
+    if (settled) return;
+    const parsed = parseSoulStreamLine(def.id, line);
     if (parsed.delta) {
       streamed += parsed.delta;
       emit({ requestId: payload.requestId, type: 'delta', text: parsed.delta });
@@ -344,12 +420,12 @@ export function runTutorWithSoul(
       finalCandidate = parsed.finalText;
     }
     if (parsed.error) {
-      stderrText = parsed.error;
+      streamError = parsed.error;
     }
   };
 
   child.stdout.on('data', (chunk: Buffer) => {
-    buffer += chunk.toString('utf8');
+    buffer += stdoutDecoder.write(chunk);
     const lines = buffer.split('\n');
     buffer = lines.pop() ?? '';
     for (const line of lines) {
@@ -358,28 +434,37 @@ export function runTutorWithSoul(
   });
 
   child.stderr.on('data', (chunk: Buffer) => {
-    stderrText += chunk.toString('utf8');
+    stderrText += stderrDecoder.write(chunk);
+    if (stderrText.length > 8192) {
+      stderrText = stderrText.slice(-8192);
+    }
   });
 
   child.on('error', (err) => {
-    clearTimeout(timeoutId);
     finishError(`Failed to start ${def.name}: ${err.message}`);
   });
 
   child.on('close', (code, signal) => {
     clearTimeout(timeoutId);
+    buffer += stdoutDecoder.end();
+    stderrText += stderrDecoder.end();
     if (buffer.trim()) {
       handleLine(buffer);
     }
     if (settled) return;
 
-    if (signal === 'SIGTERM' || signal === 'SIGKILL') {
+    if (cancelled) {
       finishDone(streamed || finalCandidate);
       return;
     }
 
+    if (streamError) {
+      finishError(streamError);
+      return;
+    }
+
     const bestText = (streamed || finalCandidate).trim();
-    if (bestText) {
+    if (bestText && !signal) {
       if (!streamed && finalCandidate) {
         emit({ requestId: payload.requestId, type: 'delta', text: finalCandidate });
       }
@@ -390,7 +475,9 @@ export function runTutorWithSoul(
     const cleanErr = stderrText.trim().split('\n').slice(-3).join(' ').slice(0, 260);
     finishError(
       cleanErr ||
-        `${def.name} exited with code ${code ?? 'unknown'} without a response. Check that "${def.binary}" is signed in.`
+        (signal
+          ? `${def.name} was terminated by signal ${signal}.`
+          : `${def.name} exited with code ${code ?? 'unknown'} without a response. Check that "${def.binary}" is signed in.`)
     );
   });
 }

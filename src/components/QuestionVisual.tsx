@@ -239,7 +239,33 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
      3. BALANCE SCALE (Algebra Equations)
      ------------------------------------------------------------------------- */
   if (visual.type === 'balance-scale') {
-    const { leftX, leftUnits, rightX, rightUnits, label } = visual;
+    const { leftX, leftUnits, rightX, rightUnits, rightLabel, label } = visual;
+    const renderXGroup = (count: number, startX: number, panEndX: number, hasUnits: boolean, keyPrefix: string) => {
+      if (count <= 0) return null;
+      const availW = hasUnits ? panEndX - startX - 42 : panEndX - startX - 4;
+      const compact = count > 3 && count * 22 > availW;
+      if (compact) {
+        return (
+          <g key={`${keyPrefix}-compact`}>
+            <rect x={startX} y={44} width="46" height="26" rx="5" fill="#0ea5e9" fillOpacity="0.3" stroke="#38bdf8" strokeWidth="1.5" />
+            <text x={startX + 23} y={61} textAnchor="middle" fill="#e0f2fe" fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="600">
+              {count}x
+            </text>
+          </g>
+        );
+      }
+      const step = Math.min(24, Math.floor(availW / Math.max(1, count)));
+      const boxW = Math.min(20, Math.max(15, step - 3));
+      return Array.from({ length: count }, (_, i) => (
+        <g key={`${keyPrefix}-${i}`}>
+          <rect x={startX + i * step} y={44} width={boxW} height="26" rx="4" fill="#0ea5e9" fillOpacity="0.3" stroke="#38bdf8" strokeWidth="1.5" />
+          <text x={startX + i * step + boxW / 2} y={61} textAnchor="middle" fill="#e0f2fe" fontSize="11" fontFamily="var(--font-mono)" fontWeight="600">x</text>
+        </g>
+      ));
+    };
+    const rightBadgeText = rightLabel ?? (rightUnits > 0 ? `${rightUnits}` : '');
+    const showRightBadge = rightBadgeText.length > 0;
+
     return (
       <div className="q-visual-card">
         <div className="q-visual-top">
@@ -253,30 +279,20 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
           <line x1="252" y1="74" x2="386" y2="74" stroke="#34d399" strokeWidth="2.4" strokeLinecap="round" />
 
           {/* Left x blocks */}
-          {Array.from({ length: Math.min(leftX, 5) }, (_, i) => (
-            <g key={`lx-${i}`}>
-              <rect x={60 + i * 24} y={44} width="20" height="26" rx="4" fill="#0ea5e9" fillOpacity="0.3" stroke="#38bdf8" strokeWidth="1.5" />
-              <text x={70 + i * 24} y={61} textAnchor="middle" fill="#e0f2fe" fontSize="11" fontFamily="var(--font-mono)" fontWeight="600">x</text>
-            </g>
-          ))}
+          {renderXGroup(leftX, 60, 184, leftUnits > 0, 'lx')}
           {leftUnits > 0 && (
             <g>
-              <rect x="148" y="48" width="34" height="22" rx="5" fill="#fbbf24" fillOpacity="0.24" stroke="#fbbf24" strokeWidth="1.4" />
-              <text x="165" y="63" textAnchor="middle" fill="#fde68a" fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="600">+{leftUnits}</text>
+              <rect x="148" y="48" width="36" height="22" rx="5" fill="#fbbf24" fillOpacity="0.24" stroke="#fbbf24" strokeWidth="1.4" />
+              <text x="166" y="63" textAnchor="middle" fill="#fde68a" fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="600">+{leftUnits}</text>
             </g>
           )}
 
           {/* Right x blocks */}
-          {Array.from({ length: Math.min(rightX, 4) }, (_, i) => (
-            <g key={`rx-${i}`}>
-              <rect x={258 + i * 24} y={44} width="20" height="26" rx="4" fill="#0ea5e9" fillOpacity="0.3" stroke="#38bdf8" strokeWidth="1.5" />
-              <text x={268 + i * 24} y={61} textAnchor="middle" fill="#e0f2fe" fontSize="11" fontFamily="var(--font-mono)" fontWeight="600">x</text>
-            </g>
-          ))}
-          {rightUnits > 0 && (
+          {renderXGroup(rightX, 258, 382, showRightBadge, 'rx')}
+          {showRightBadge && (
             <g>
-              <rect x={rightX > 0 ? 336 : 292} y="46" width="44" height="24" rx="5" fill="#34d399" fillOpacity="0.24" stroke="#34d399" strokeWidth="1.5" />
-              <text x={rightX > 0 ? 358 : 314} y="62" textAnchor="middle" fill="#a7f3d0" fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">{rightUnits}</text>
+              <rect x={rightX > 0 ? 338 : 292} y="46" width="44" height="24" rx="5" fill="#34d399" fillOpacity="0.24" stroke="#34d399" strokeWidth="1.5" />
+              <text x={rightX > 0 ? 360 : 314} y="62" textAnchor="middle" fill="#a7f3d0" fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">{rightBadgeText}</text>
             </g>
           )}
         </svg>
@@ -514,7 +530,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
      5. RIGHT TRIANGLE (Geometry & Trig)
      ------------------------------------------------------------------------- */
   if (visual.type === 'right-triangle') {
-    const { aLabel, bLabel, cLabel, angleLabel, aRatio = 4, bRatio = 3 } = visual;
+    const { aLabel, bLabel, cLabel, angleLabel, aRatio = 4, bRatio = 3, hideRightAngle = false } = visual;
     const scale = 135 / Math.max(aRatio, bRatio, 1);
     const w = Math.max(70, Math.min(185, aRatio * scale));
     const h = Math.max(60, Math.min(110, bRatio * scale));
@@ -525,10 +541,12 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
 
     return (
       <div className="q-visual-card">
-        <svg viewBox="0 0 380 156" className="q-visual-svg" role="img" aria-label="Right triangle diagram">
+        <svg viewBox="0 0 380 156" className="q-visual-svg" role="img" aria-label={hideRightAngle ? 'Triangle diagram' : 'Right triangle diagram'}>
           <polygon points={`${x0},${y0} ${xA},${y0} ${x0},${yB}`} fill="#34d399" fillOpacity="0.16" stroke="#34d399" strokeWidth="2.4" strokeLinejoin="round" />
-          {/* Right angle square */}
-          <rect x={x0} y={y0 - 12} width="12" height="12" fill="none" stroke="#94a3b8" strokeWidth="1.4" />
+          {/* Right angle square (only for genuine right triangles) */}
+          {!hideRightAngle && (
+            <rect x={x0} y={y0 - 12} width="12" height="12" fill="none" stroke="#94a3b8" strokeWidth="1.4" />
+          )}
 
           {/* Optional angle arc at bottom-right vertex */}
           {angleLabel && (
@@ -556,57 +574,87 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
   }
 
   /* -------------------------------------------------------------------------
-     6. UNIT CIRCLE (Trigonometry)
+     6. UNIT CIRCLE (Trigonometry & Circle Geometry)
      ------------------------------------------------------------------------- */
   if (visual.type === 'unit-circle') {
-    const { angleDeg, highlight = 'both' } = visual;
+    const { angleDeg, highlight = 'both', radiusLabel } = visual;
     const rad = (angleDeg * Math.PI) / 180;
     const cx = 190;
     const cy = 84;
     const r = 60;
     const px = cx + Math.cos(rad) * r;
     const py = cy - Math.sin(rad) * r;
+    const isCircleGeo = highlight === 'radian';
 
     return (
       <div className="q-visual-card">
-        <svg viewBox="0 0 380 168" className="q-visual-svg" role="img" aria-label={`Unit circle at ${angleDeg} degrees`}>
+        <svg viewBox="0 0 380 168" className="q-visual-svg" role="img" aria-label={isCircleGeo ? 'Circle radius and circumference diagram' : `Unit circle at ${angleDeg} degrees`}>
           <line x1={cx - r - 24} y1={cy} x2={cx + r + 24} y2={cy} stroke="#334155" strokeWidth="1.2" />
           <line x1={cx} y1={cy - r - 18} x2={cx} y2={cy + r + 18} stroke="#334155" strokeWidth="1.2" />
-          <circle cx={cx} cy={cy} r={r} fill="none" stroke="#64748b" strokeWidth="1.8" />
+          <circle
+            cx={cx}
+            cy={cy}
+            r={r}
+            fill={isCircleGeo ? '#38bdf8' : 'none'}
+            fillOpacity={isCircleGeo ? 0.12 : 0}
+            stroke={isCircleGeo ? '#38bdf8' : '#64748b'}
+            strokeWidth={isCircleGeo ? 2.2 : 1.8}
+          />
 
-          {/* Cosine horizontal leg */}
-          <line
-            x1={cx}
-            y1={cy}
-            x2={px}
-            y2={cy}
-            stroke="#38bdf8"
-            strokeWidth={highlight === 'cos' || highlight === 'both' ? 3 : 1.6}
-            strokeOpacity={highlight === 'sin' ? 0.45 : 1}
-          />
-          {/* Sine vertical leg */}
-          <line
-            x1={px}
-            y1={cy}
-            x2={px}
-            y2={py}
-            stroke="#fb7185"
-            strokeWidth={highlight === 'sin' || highlight === 'both' ? 3 : 1.6}
-            strokeOpacity={highlight === 'cos' ? 0.45 : 1}
-          />
+          {!isCircleGeo && (
+            <>
+              {/* Cosine horizontal leg */}
+              <line
+                x1={cx}
+                y1={cy}
+                x2={px}
+                y2={cy}
+                stroke="#38bdf8"
+                strokeWidth={highlight === 'cos' || highlight === 'both' ? 3 : 1.6}
+                strokeOpacity={highlight === 'sin' ? 0.45 : 1}
+              />
+              {/* Sine vertical leg */}
+              <line
+                x1={px}
+                y1={cy}
+                x2={px}
+                y2={py}
+                stroke="#fb7185"
+                strokeWidth={highlight === 'sin' || highlight === 'both' ? 3 : 1.6}
+                strokeOpacity={highlight === 'cos' ? 0.45 : 1}
+              />
+            </>
+          )}
           {/* Radius arm */}
-          <line x1={cx} y1={cy} x2={px} y2={py} stroke="#f8fafc" strokeWidth="2.2" />
-          <circle cx={px} cy={py} r="5.5" fill="#ffffff" stroke="#fb7185" strokeWidth="2" />
+          <line x1={cx} y1={cy} x2={px} y2={py} stroke={isCircleGeo ? '#fbbf24' : '#f8fafc'} strokeWidth="2.4" />
+          <circle cx={cx} cy={cy} r="3.5" fill="#fbbf24" />
+          <circle cx={px} cy={py} r="5" fill="#ffffff" stroke={isCircleGeo ? '#38bdf8' : '#fb7185'} strokeWidth="2" />
 
-          <text x="275" y="64" fill="#fbbf24" fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">
-            θ = {angleDeg}°
-          </text>
-          <text x="275" y="84" fill="#38bdf8" fontSize="11" fontFamily="var(--font-mono)">
-            x = cos(θ)
-          </text>
-          <text x="275" y="102" fill="#fb7185" fontSize="11" fontFamily="var(--font-mono)">
-            y = sin(θ)
-          </text>
+          {isCircleGeo ? (
+            <>
+              <text x="275" y="72" fill="#fbbf24" fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">
+                {radiusLabel || 'r = radius'}
+              </text>
+              <text x="275" y="92" fill="#38bdf8" fontSize="11" fontFamily="var(--font-mono)">
+                C = 2πr
+              </text>
+              <text x="275" y="110" fill="#34d399" fontSize="11" fontFamily="var(--font-mono)">
+                A = πr²
+              </text>
+            </>
+          ) : (
+            <>
+              <text x="275" y="64" fill="#fbbf24" fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">
+                θ = {angleDeg}°
+              </text>
+              <text x="275" y="84" fill="#38bdf8" fontSize="11" fontFamily="var(--font-mono)">
+                x = cos(θ)
+              </text>
+              <text x="275" y="102" fill="#fb7185" fontSize="11" fontFamily="var(--font-mono)">
+                y = sin(θ)
+              </text>
+            </>
+          )}
         </svg>
       </div>
     );
@@ -618,17 +666,29 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
   if (visual.type === 'vector-grid') {
     const { vectors, showParallelogram } = visual;
     const size = 240;
-    const pad = 24;
+    const pad = 26;
     const inner = size - pad * 2;
-    const min = -4;
-    const max = 4;
+    let maxAbs = 4;
+    for (const v of vectors) {
+      maxAbs = Math.max(maxAbs, Math.abs(v.x), Math.abs(v.y));
+    }
+    if (showParallelogram && vectors.length >= 2) {
+      maxAbs = Math.max(
+        maxAbs,
+        Math.abs(vectors[0].x + vectors[1].x),
+        Math.abs(vectors[0].y + vectors[1].y)
+      );
+    }
+    const bound = Math.ceil(maxAbs) + 1;
+    const min = -bound;
+    const max = bound;
     const toX = (x: number) => pad + ((x - min) / (max - min)) * inner;
     const toY = (y: number) => pad + ((max - y) / (max - min)) * inner;
 
     return (
       <div className="q-visual-card">
         <svg viewBox={`0 0 ${size} ${size}`} className="q-visual-svg q-visual-svg--square" role="img" aria-label="2D vector diagram">
-          {Array.from({ length: 9 }, (_, i) => i - 4).map((k) => (
+          {Array.from({ length: max - min + 1 }, (_, i) => min + i).map((k) => (
             <g key={k}>
               <line x1={toX(k)} y1={pad} x2={toX(k)} y2={size - pad} stroke={k === 0 ? '#64748b' : '#1e293b'} strokeWidth={k === 0 ? 1.5 : 1} />
               <line x1={pad} y1={toY(k)} x2={size - pad} y2={toY(k)} stroke={k === 0 ? '#64748b' : '#1e293b'} strokeWidth={k === 0 ? 1.5 : 1} />
@@ -645,15 +705,29 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
             />
           )}
 
-          {vectors.map((v, i) => (
-            <g key={i}>
-              <line x1={toX(0)} y1={toY(0)} x2={toX(v.x)} y2={toY(v.y)} stroke={v.color} strokeWidth="2.6" strokeLinecap="round" />
-              <circle cx={toX(v.x)} cy={toY(v.y)} r="4.5" fill={v.color} />
-              <text x={toX(v.x) + 7} y={toY(v.y) - 5} fill={v.color} fontSize="10.5" fontFamily="var(--font-mono)" fontWeight="600">
-                {v.label}
-              </text>
-            </g>
-          ))}
+          {vectors.map((v, i) => {
+            const vx = toX(v.x);
+            const vy = toY(v.y);
+            const placeLeft = v.x > max * 0.45;
+            const placeBelow = v.y > max * 0.65;
+            return (
+              <g key={i}>
+                <line x1={toX(0)} y1={toY(0)} x2={vx} y2={vy} stroke={v.color} strokeWidth="2.6" strokeLinecap="round" />
+                <circle cx={vx} cy={vy} r="4.5" fill={v.color} />
+                <text
+                  x={placeLeft ? vx - 7 : vx + 7}
+                  y={placeBelow ? vy + 14 : vy - 6}
+                  textAnchor={placeLeft ? 'end' : 'start'}
+                  fill={v.color}
+                  fontSize="10.5"
+                  fontFamily="var(--font-mono)"
+                  fontWeight="600"
+                >
+                  {v.label}
+                </text>
+              </g>
+            );
+          })}
           <circle cx={toX(0)} cy={toY(0)} r="3.5" fill="#ffffff" />
         </svg>
       </div>

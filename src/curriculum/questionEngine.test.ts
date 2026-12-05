@@ -174,10 +174,18 @@ describe('mathEval helpers (parseMathAnswer, checkAnswer, gcd, formatFraction)',
     expect(parseMathAnswer('sqrt(2)')).toBeCloseTo(Math.SQRT2, 8);
     expect(parseMathAnswer('2sqrt(9)')).toBeCloseTo(6, 8);
     expect(parseMathAnswer('2^5')).toBe(32);
+    expect(parseMathAnswer('(-2)')).toBe(-2);
+    expect(parseMathAnswer('(-3)/4')).toBeCloseTo(-0.75, 8);
+    expect(parseMathAnswer('-(1/2)')).toBeCloseTo(-0.5, 8);
+    expect(parseMathAnswer('2/3*pi')).toBeCloseTo((2 / 3) * Math.PI, 8);
+    expect(parseMathAnswer('-2^2')).toBe(-4);
+    expect(parseMathAnswer('.5^2')).toBeCloseTo(0.25, 8);
 
     expect(parseMathAnswer('')).toBeNull();
     expect(parseMathAnswer('1/0')).toBeNull();
     expect(parseMathAnswer('sqrt(-4)')).toBeNull();
+    expect(parseMathAnswer('(-2)^0.5')).toBeNull();
+    expect(parseMathAnswer('10^400')).toBeNull();
     expect(parseMathAnswer('not-a-number')).toBeNull();
   });
 
@@ -187,7 +195,12 @@ describe('mathEval helpers (parseMathAnswer, checkAnswer, gcd, formatFraction)',
     expect(checkAnswer('-3/4', '-0.75', 'number')).toBe(true);
     expect(checkAnswer('3.1416', 'pi', 'number')).toBe(true);
     expect(checkAnswer('2pi/3', '2.094', 'number')).toBe(true);
+    expect(checkAnswer('2/3*pi', '2pi/3', 'fraction')).toBe(true);
+    expect(checkAnswer('(-2)', '-2', 'number')).toBe(true);
     expect(checkAnswer('4', '5', 'number')).toBe(false);
+    // Exact integer/rational targets must NOT pass off-by-1 errors via loose relative tolerance
+    expect(checkAnswer('100', '99', 'number')).toBe(false);
+    expect(checkAnswer('304', '300', 'number')).toBe(false);
     expect(checkAnswer('', '5', 'number')).toBe(false);
 
     expect(checkAnswer('rot90', 'rot90', 'choice')).toBe(true);

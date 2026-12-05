@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ArrowRight,
   CaretRight,
@@ -19,7 +19,11 @@ interface SandboxGalleryViewProps {
   onJumpToTierSkill: (skillId: string) => void;
 }
 
-export function SandboxGalleryView({
+export function SandboxGalleryView(props: SandboxGalleryViewProps) {
+  return <SandboxGalleryInner key={props.activeLabId} {...props} />;
+}
+
+function SandboxGalleryInner({
   activeLabId,
   onSelectLab,
   onJumpToTierSkill,
@@ -35,24 +39,17 @@ export function SandboxGalleryView({
   const [preset3D, setPreset3D] = useState<string | undefined>(
     guide.walkthrough[0]?.preset3D
   );
+  const [preset3DSeq, setPreset3DSeq] = useState(0);
   const [preset2D, setPreset2D] = useState<Record<string, number> | undefined>(
     guide.walkthrough[0]?.preset2D
   );
-
-  // Sync defaults when switching labs
-  useEffect(() => {
-    const nextGuide = LAB_GUIDES[activeLabId];
-    setDimension(nextGuide.has3D ? '3d' : '2d');
-    setActiveStepIdx(0);
-    setPreset3D(nextGuide.walkthrough[0]?.preset3D);
-    setPreset2D(nextGuide.walkthrough[0]?.preset2D);
-  }, [activeLabId]);
 
   const handleSelectStep = (step: LabWalkthroughStep, idx: number) => {
     setActiveStepIdx(idx);
     if (step.preset3D && guide.has3D) {
       setDimension('3d');
       setPreset3D(step.preset3D);
+      setPreset3DSeq((n) => n + 1);
     } else if (step.preset2D) {
       setDimension('2d');
       setPreset2D({ ...step.preset2D });
@@ -157,6 +154,7 @@ export function SandboxGalleryView({
             onDimensionChange={setDimension}
             preset={preset2D}
             externalPresetId={preset3D}
+            externalPresetSeq={preset3DSeq}
             showDimensionToggle={false}
           />
         </section>

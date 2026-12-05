@@ -7,6 +7,15 @@ interface MathFormulaProps {
   className?: string;
 }
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function MathFormula({ latex, display = false, className }: MathFormulaProps) {
   const html = useMemo(() => {
     try {
@@ -16,7 +25,7 @@ export function MathFormula({ latex, display = false, className }: MathFormulaPr
         strict: false,
       });
     } catch {
-      return latex;
+      return escapeHtml(latex);
     }
   }, [latex, display]);
 
@@ -47,7 +56,8 @@ type Token =
 export function MathText({ text, className }: MathTextProps) {
   const parts = useMemo(() => {
     const tokens: Token[] = [];
-    const regex = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|`([^`\n]+?)`|\*\*([^*\n]+?)\*\*|\*([^*\n]+?)\*/g;
+    // Respect escaped \$ and disallow whitespace immediately inside *italic* (preserves "2 * 3 * 4")
+    const regex = /\$\$([\s\S]+?)\$\$|(?<!\\)\$((?:\\\$|[^$\n])+?)(?<!\\)\$|`([^`\n]+?)`|\*\*([^*\n]+?)\*\*|\*(?!\s)([^*\n]+?)(?<!\s)\*/g;
     let lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = regex.exec(text)) !== null) {

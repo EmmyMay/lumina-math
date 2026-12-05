@@ -30,6 +30,8 @@ export interface MathLabRendererProps extends LabProps {
   showDimensionToggle?: boolean;
   /** Optional preset id pushed from the Labs Guided Walkthrough inspector. */
   externalPresetId?: string;
+  /** Monotonic trigger allowing re-applying the same external preset id. */
+  externalPresetSeq?: number;
 }
 
 export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
@@ -42,6 +44,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
   defaultDimension,
   showDimensionToggle = true,
   externalPresetId,
+  externalPresetSeq,
 }) => {
   const guide = LAB_GUIDES[labId];
   const has3D = guide?.has3D ?? false;
@@ -76,6 +79,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
               skillId={skillId}
               onMilestone={onMilestone}
               externalPresetId={externalPresetId}
+              externalPresetSeq={externalPresetSeq}
             />
           );
         case 'trig-wave':
@@ -85,6 +89,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
               skillId={skillId}
               onMilestone={onMilestone}
               externalPresetId={externalPresetId}
+              externalPresetSeq={externalPresetSeq}
             />
           );
         case 'linear-warp':
@@ -94,6 +99,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
               skillId={skillId}
               onMilestone={onMilestone}
               externalPresetId={externalPresetId}
+              externalPresetSeq={externalPresetSeq}
             />
           );
         case 'calculus-zoom':
@@ -103,6 +109,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
               skillId={skillId}
               onMilestone={onMilestone}
               externalPresetId={externalPresetId}
+              externalPresetSeq={externalPresetSeq}
             />
           );
         case 'probability-lab':
@@ -112,6 +119,7 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
               skillId={skillId}
               onMilestone={onMilestone}
               externalPresetId={externalPresetId}
+              externalPresetSeq={externalPresetSeq}
             />
           );
       }

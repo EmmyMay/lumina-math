@@ -19,8 +19,9 @@ function bivariatePdf(x: number, y: number, rho: number, sigma: number): number 
   return norm * Math.exp(exponent) * 11.5; // visually scaled height
 }
 
-export const Probability3D: React.FC<LabProps & { externalPresetId?: string }> = ({
+export const Probability3D: React.FC<LabProps & { externalPresetId?: string; externalPresetSeq?: number }> = ({
   externalPresetId,
+  externalPresetSeq,
 }) => {
   const [rho, setRho] = useState(0.6);
   const [sigma, setSigma] = useState(1.0);
@@ -39,7 +40,7 @@ export const Probability3D: React.FC<LabProps & { externalPresetId?: string }> =
     } else if (externalPresetId === 'negative') {
       setRho(-0.75); setSliceX(1.0); setSigma(1.0);
     }
-  }, [externalPresetId]);
+  }, [externalPresetId, externalPresetSeq]);
 
   const condMeanY = rho * sliceX;
   const condStdY = sigma * Math.sqrt(Math.max(1 - rho * rho, 0.05));
@@ -177,7 +178,13 @@ export const Probability3D: React.FC<LabProps & { externalPresetId?: string }> =
               surfGeo.computeVertexNormals();
 
               // Update slice plane & glowing conditional curve
-              slicePlane.position.x = s.sliceX;
+              const meanY = s.rho * s.sliceX;
+              const peakH = bivariatePdf(s.sliceX, meanY, s.rho, s.sigma);
+              const globalPeakH = bivariatePdf(0, 0, s.rho, s.sigma);
+              const desiredPlaneH = Math.max(2.8, Math.max(peakH, globalPeakH) + 0.5);
+              slicePlane.scale.y = desiredPlaneH / 2.8;
+              slicePlane.position.set(s.sliceX, desiredPlaneH / 2, 0);
+
               const cArr = curveGeo.attributes.position.array as Float32Array;
               for (let i = 0; i < CURVE_PTS; i++) {
                 const y = -SPAN / 2 + (i / (CURVE_PTS - 1)) * SPAN;
@@ -188,8 +195,6 @@ export const Probability3D: React.FC<LabProps & { externalPresetId?: string }> =
               }
               curveGeo.attributes.position.needsUpdate = true;
 
-              const meanY = s.rho * s.sliceX;
-              const peakH = bivariatePdf(s.sliceX, meanY, s.rho, s.sigma);
               peakDot.position.set(s.sliceX, peakH + 0.04, meanY);
             },
           };

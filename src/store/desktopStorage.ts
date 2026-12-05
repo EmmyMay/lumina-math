@@ -14,8 +14,8 @@ export function loadLocalJson<T>(key: string, fallback: T): T {
 }
 
 /**
- * Persists JSON to localStorage immediately and mirrors atomically to Electron's
- * native disk store (~/Library/Application Support/Lumina Math/lumina-state.json).
+ * Persists JSON to localStorage immediately and mirrors to Electron's
+ * SQLite kv_settings store (debounced 220ms).
  */
 export function savePersistedJson<T>(key: string, value: T): void {
   let serialized = '';
@@ -41,27 +41,27 @@ export function savePersistedJson<T>(key: string, value: T): void {
 }
 
 /**
- * On Electron desktop startup, restores state from the native disk store if localStorage
- * was empty or reset (e.g. after an app reinstall or protocol origin change).
+ * On Electron desktop startup, restores state from native SQLite kv_settings
+ * if localStorage was absent BEFORE any mount write occurs. Returns a Promise
+ * that always resolves so callers can gate writes until hydration settles.
  */
-export function hydrateFromDesktopFile<T>(
+export async function hydrateFromDesktopFile<T>(
   key: string,
   onHydrate: (parsed: T) => void
-): void {
+): Promise<boolean> {
   const reader = window.luminaDesktop?.readStateKey;
-  if (!reader) return;
-  reader(key)
-    .then((raw) => {
-      if (!raw) return;
-      const localRaw = localStorage.getItem(key);
-      if (localRaw && localRaw === raw) return;
-      if (!localRaw) {
-        const parsed = JSON.parse(raw) as T;
-        localStorage.setItem(key, raw);
-        onHydrate(parsed);
-      }
-    })
-    .catch(() => {
-      // ignore read failures
-    });
+  if (!reader) return false;
+  const hadLocal = Boolean(localStorage.getItem(key));
+  if (hadLocal) return false;
+
+  try {
+    const raw = await reader(key);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as T;
+    localStorage.setItem(key, raw);
+    onHydrate(parsed);
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -12,6 +12,8 @@ import type { SoulInfo, TutorAskPayload, TutorStreamEvent } from './souls';
 export interface LuminaDesktopDbApi {
   loadProgress: () => Promise<DbProgressSnapshot | null>;
   saveProgress: (snap: DbProgressSnapshot) => Promise<void>;
+  deleteMistake: (mistakeId: string) => Promise<void>;
+  resetProgress: () => Promise<void>;
   recordAttempt: (attempt: DbPracticeAttempt, dateKey: string) => Promise<void>;
   recordStudyMinute: (dateKey: string) => Promise<void>;
   listAttempts: (skillId?: string, limit?: number) => Promise<DbPracticeAttempt[]>;
@@ -58,6 +60,8 @@ const bridge: LuminaDesktopBridge = {
   db: {
     loadProgress: () => ipcRenderer.invoke('db:loadProgress'),
     saveProgress: (snap) => ipcRenderer.invoke('db:saveProgress', snap),
+    deleteMistake: (mistakeId) => ipcRenderer.invoke('db:deleteMistake', mistakeId),
+    resetProgress: () => ipcRenderer.invoke('db:resetProgress'),
     recordAttempt: (attempt, dateKey) => ipcRenderer.invoke('db:recordAttempt', attempt, dateKey),
     recordStudyMinute: (dateKey) => ipcRenderer.invoke('db:recordStudyMinute', dateKey),
     listAttempts: (skillId, limit) => ipcRenderer.invoke('db:listAttempts', skillId, limit),

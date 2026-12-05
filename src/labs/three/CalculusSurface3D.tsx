@@ -35,15 +35,16 @@ function evalGrad(kind: SurfaceKind, x: number, y: number): [number, number] {
 }
 
 const SURFACE_LABELS: { id: SurfaceKind; label: string; formula: string }[] = [
-  { id: 'peak', label: 'Gaussian Peak', formula: 'z = 1.65·e^(-(x²+y²)/3)' },
+  { id: 'peak', label: 'Gaussian Peak', formula: 'z = 1.65·e^(-0.34(x²+y²)) − 0.15' },
   { id: 'saddle', label: 'Saddle Point', formula: 'z = 0.28(x² − y²)' },
-  { id: 'bowl', label: 'Paraboloid Bowl', formula: 'z = 0.24(x² + y²)' },
-  { id: 'ripple', label: 'Wave Ripple', formula: 'z = 1.45·sin(r)/r' },
+  { id: 'bowl', label: 'Paraboloid Bowl', formula: 'z = 0.24(x² + y²) − 0.55' },
+  { id: 'ripple', label: 'Wave Ripple', formula: 'z = 1.45·sin(1.85r)/(1.85r)' },
 ];
 
-export const CalculusSurface3D: React.FC<LabProps & { externalPresetId?: string }> = ({
+export const CalculusSurface3D: React.FC<LabProps & { externalPresetId?: string; externalPresetSeq?: number }> = ({
   onMilestone,
   externalPresetId,
+  externalPresetSeq,
 }) => {
   const [surface, setSurface] = useState<SurfaceKind>('peak');
   const [mode, setMode] = useState<Calc3DMode>('tangent');
@@ -77,7 +78,7 @@ export const CalculusSurface3D: React.FC<LabProps & { externalPresetId?: string 
       setX0(0.7);
       setY0(0.5);
     }
-  }, [externalPresetId]);
+  }, [externalPresetId, externalPresetSeq]);
 
   const z0 = evalSurface(surface, x0, y0);
   const [fx, fy] = evalGrad(surface, x0, y0);
@@ -213,10 +214,11 @@ export const CalculusSurface3D: React.FC<LabProps & { externalPresetId?: string 
           scene.add(gradArrow);
 
           // 3D Riemann columns via InstancedMesh (max 14*14 = 196)
+          // Material color must be white so instanceColor tints cleanly without multiplying against green
           const MAX_INST = 14 * 14;
           const boxGeo = new THREE.BoxGeometry(1, 1, 1);
           const boxMat = new THREE.MeshPhysicalMaterial({
-            color: 0x34d399,
+            color: 0xffffff,
             roughness: 0.28,
             metalness: 0.06,
             transparent: true,
@@ -232,6 +234,8 @@ export const CalculusSurface3D: React.FC<LabProps & { externalPresetId?: string 
           const lowCol = new THREE.Color(0x1d4ed8);
           const midCol = new THREE.Color(0x38bdf8);
           const highCol = new THREE.Color(0xa855f7);
+          const posCol = new THREE.Color(0x34d399);
+          const negCol = new THREE.Color(0xfb7185);
           const tmpCol = new THREE.Color();
 
           const rebuildSurface = (kind: SurfaceKind) => {
@@ -271,10 +275,7 @@ export const CalculusSurface3D: React.FC<LabProps & { externalPresetId?: string 
                 dummy.scale.set(gap, absH, gap);
                 dummy.updateMatrix();
                 riemannInst.setMatrixAt(idx, dummy.matrix);
-                riemannInst.setColorAt(
-                  idx,
-                  h >= 0 ? new THREE.Color(0x34d399) : new THREE.Color(0xfb7185)
-                );
+                riemannInst.setColorAt(idx, h >= 0 ? posCol : negCol);
                 idx++;
               }
             }
