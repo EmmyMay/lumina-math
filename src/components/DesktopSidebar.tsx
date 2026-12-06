@@ -68,6 +68,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
   };
 
   const totalSkills = ALL_SKILLS.length;
+  const pct = Math.round((masteredCount / Math.max(1, totalSkills)) * 100);
 
   return (
     <aside
@@ -234,19 +235,48 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
         </div>
       </div>
 
-      {/* Bottom Footer — Direct Light/Dark Toggle & Settings */}
+      {/* Bottom Footer — Blended Path Progress + Animated Light/Dark Toggle */}
       <div className="sidebar-footer">
+        <div className="sidebar-mastery">
+          <div className="sidebar-mastery-top">
+            <span className="sidebar-mastery-label">Path Mastery</span>
+            <span className="sidebar-mastery-pct tabular">{pct}%</span>
+          </div>
+          <div
+            className="sidebar-mastery-track"
+            role="progressbar"
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div className="sidebar-mastery-fill" style={{ width: `${Math.max(pct, 2)}%` }} />
+          </div>
+        </div>
+
         <div className="sidebar-footer-row">
           <div className="sidebar-theme-toggle" role="radiogroup" aria-label="Theme">
+            <span
+              className="sidebar-theme-thumb"
+              aria-hidden="true"
+              style={{
+                transform: `translateX(${resolvedTheme === 'dark' ? '100%' : '0%'})`,
+              }}
+            />
             <button
               type="button"
               role="radio"
               aria-checked={resolvedTheme === 'light'}
               className={`sidebar-theme-btn ${resolvedTheme === 'light' ? 'active' : ''}`}
-              onClick={() => setScheme('light')}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setScheme('light', {
+                  x: e.clientX || rect.left + rect.width / 2,
+                  y: e.clientY || rect.top + rect.height / 2,
+                });
+              }}
               title="Switch to Light Mode"
             >
-              <Sun size={13} strokeWidth={1.75} />
+              <Sun size={13} strokeWidth={1.75} className="sidebar-theme-icon" />
               <span>Light</span>
             </button>
             <button
@@ -254,10 +284,16 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
               role="radio"
               aria-checked={resolvedTheme === 'dark'}
               className={`sidebar-theme-btn ${resolvedTheme === 'dark' ? 'active' : ''}`}
-              onClick={() => setScheme('dark')}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setScheme('dark', {
+                  x: e.clientX || rect.left + rect.width / 2,
+                  y: e.clientY || rect.top + rect.height / 2,
+                });
+              }}
               title="Switch to Dark Mode"
             >
-              <Moon size={13} strokeWidth={1.75} />
+              <Moon size={13} strokeWidth={1.75} className="sidebar-theme-icon" />
               <span>Dark</span>
             </button>
           </div>

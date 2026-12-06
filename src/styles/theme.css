@@ -836,31 +836,31 @@ dialog::backdrop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 .sidebar-mastery-label {
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   font-weight: 500;
 }
 
 .sidebar-mastery-pct {
-  color: var(--text-primary);
+  color: var(--text-secondary);
   font-weight: 600;
 }
 
 .sidebar-mastery-track {
-  height: 5px;
+  height: 3px;
   border-radius: var(--radius-pill);
-  background: var(--bg-fill-tertiary);
+  background: var(--border-card);
   overflow: hidden;
 }
 
 .sidebar-mastery-fill {
   height: 100%;
   border-radius: var(--radius-pill);
-  background: var(--accent-primary);
-  transition: width 300ms var(--ease-out);
+  background: color-mix(in srgb, var(--text-primary) 55%, transparent);
+  transition: width 320ms var(--ease-out);
 }
 
 .sidebar-footer-row {
@@ -871,17 +871,32 @@ dialog::backdrop {
 }
 
 .sidebar-theme-toggle {
+  position: relative;
   flex: 1;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 2px;
   padding: 2px;
   border-radius: 8px;
   border: 1px solid var(--border-card);
   background: var(--bg-surface);
 }
 
+.sidebar-theme-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc(50% - 2px);
+  border-radius: 6px;
+  background: var(--bg-surface-secondary);
+  box-shadow: var(--shadow-segment);
+  transition: transform 240ms var(--ease-spring);
+  pointer-events: none;
+}
+
 .sidebar-theme-btn {
+  position: relative;
+  z-index: 1;
   height: 26px;
   border: none;
   border-radius: 6px;
@@ -893,9 +908,7 @@ dialog::backdrop {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  transition:
-    background-color var(--duration-fast) ease,
-    color var(--duration-fast) ease;
+  transition: color 200ms ease;
 }
 
 .sidebar-theme-btn:hover {
@@ -903,9 +916,15 @@ dialog::backdrop {
 }
 
 .sidebar-theme-btn.active {
-  background: var(--bg-surface-secondary);
   color: var(--text-primary);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+
+.sidebar-theme-icon {
+  transition: transform 320ms var(--ease-spring);
+}
+
+.sidebar-theme-btn.active .sidebar-theme-icon {
+  transform: rotate(-12deg) scale(1.06);
 }
 
 /* Native macOS Center Toolbar Controls */

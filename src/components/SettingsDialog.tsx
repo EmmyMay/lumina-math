@@ -141,7 +141,13 @@ export function SettingsDialog({
                 role="radio"
                 aria-checked={scheme === opt.id}
                 className={`segmented-btn ${scheme === opt.id ? 'active' : ''}`}
-                onClick={() => selectScheme(opt.id)}
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  selectScheme(opt.id, {
+                    x: e.clientX || rect.left + rect.width / 2,
+                    y: e.clientY || rect.top + rect.height / 2,
+                  });
+                }}
               >
                 {opt.label}
               </button>
