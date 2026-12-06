@@ -16,6 +16,7 @@ import type { LabId, Question } from './types/math';
 import { ALL_SKILLS, getSkillById, getTierById } from './curriculum/roadmap';
 import { useProgressStore } from './store/useProgressStore';
 import { useAppTexture } from './hooks/useAppTexture';
+import { useColorScheme } from './hooks/useColorScheme';
 import { loadLocalJson, savePersistedJson } from './store/desktopStorage';
 import { buildPath, parseRoute, type AppRoute, type LessonStep } from './utils/router';
 import { CommandPalette } from './components/CommandPalette';
@@ -62,6 +63,7 @@ function plainMathTitle(title: string): string {
 
 export default function App() {
   useAppTexture();
+  useColorScheme();
 
   const {
     state,

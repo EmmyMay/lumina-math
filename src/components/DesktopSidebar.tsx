@@ -3,12 +3,14 @@ import {
   BookOpen,
   ChevronRight,
   Compass,
-  Flame,
   FlaskConical,
+  Moon,
   NotebookText,
   PanelLeft,
   Settings,
+  Sun,
 } from 'lucide-react';
+import { useColorScheme } from '../hooks/useColorScheme';
 import type { LabId, SkillProgress, TierId } from '../types/math';
 import type { AppRoute } from '../utils/router';
 import { ALL_SKILLS, ROADMAP } from '../curriculum/roadmap';
@@ -40,7 +42,6 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
   route,
   activeTierId,
   activeSkillId,
-  dailyStreak,
   masteredCount,
   journalBadgeCount,
   getSkillProgress,
@@ -54,6 +55,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
   const [expandedTiers, setExpandedTiers] = useState<Record<string, boolean>>(() => ({
     [activeTierId ?? ROADMAP[0].id]: true,
   }));
+  const { resolvedTheme, setScheme } = useColorScheme();
 
   useEffect(() => {
     if (activeTierId) {
@@ -66,7 +68,6 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
   };
 
   const totalSkills = ALL_SKILLS.length;
-  const pct = Math.round((masteredCount / Math.max(1, totalSkills)) * 100);
 
   return (
     <aside
@@ -233,23 +234,34 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
         </div>
       </div>
 
-      {/* Bottom Native Mastery & Settings Footer */}
+      {/* Bottom Footer — Direct Light/Dark Toggle & Settings */}
       <div className="sidebar-footer">
-        <div className="sidebar-mastery">
-          <div className="sidebar-mastery-top">
-            <span className="sidebar-mastery-label">Path Mastery</span>
-            <span className="sidebar-mastery-pct tabular">{pct}%</span>
-          </div>
-          <div className="sidebar-mastery-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-            <div className="sidebar-mastery-fill" style={{ width: `${Math.max(pct, 2)}%` }} />
-          </div>
-        </div>
-
         <div className="sidebar-footer-row">
-          <span className="sidebar-streak tabular" title="Daily learning streak">
-            <Flame size={14} strokeWidth={1.7} />
-            <span>{dailyStreak > 0 ? `${dailyStreak}d streak` : 'Start streak'}</span>
-          </span>
+          <div className="sidebar-theme-toggle" role="radiogroup" aria-label="Theme">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={resolvedTheme === 'light'}
+              className={`sidebar-theme-btn ${resolvedTheme === 'light' ? 'active' : ''}`}
+              onClick={() => setScheme('light')}
+              title="Switch to Light Mode"
+            >
+              <Sun size={13} strokeWidth={1.75} />
+              <span>Light</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={resolvedTheme === 'dark'}
+              className={`sidebar-theme-btn ${resolvedTheme === 'dark' ? 'active' : ''}`}
+              onClick={() => setScheme('dark')}
+              title="Switch to Dark Mode"
+            >
+              <Moon size={13} strokeWidth={1.75} />
+              <span>Dark</span>
+            </button>
+          </div>
+
           <button
             type="button"
             className="icon-btn"

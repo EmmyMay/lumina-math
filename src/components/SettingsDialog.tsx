@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, RotateCcw, Upload, X } from 'lucide-react';
 import { TEXTURE_SURFACES, useAppTexture } from '../hooks/useAppTexture';
-
-type ColorSchemePref = 'system' | 'light' | 'dark';
+import { useColorScheme, type ColorSchemePref } from '../hooks/useColorScheme';
 
 interface SettingsDialogProps {
   open: boolean;
@@ -12,38 +11,11 @@ interface SettingsDialogProps {
   onResetProgress: () => void;
 }
 
-const SCHEME_KEY = 'lumina-color-scheme';
 const SCHEMES: { id: ColorSchemePref; label: string }[] = [
   { id: 'system', label: 'System' },
   { id: 'light', label: 'Light' },
   { id: 'dark', label: 'Dark' },
 ];
-
-function getStoredScheme(): ColorSchemePref {
-  try {
-    const val = localStorage.getItem(SCHEME_KEY);
-    if (val === 'light' || val === 'dark') return val;
-  } catch {
-    // ignore
-  }
-  return 'system';
-}
-
-function applyScheme(pref: ColorSchemePref) {
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
-  if (meta) {
-    meta.content = pref === 'system' ? 'light dark' : pref;
-  }
-  try {
-    if (pref === 'system') {
-      localStorage.removeItem(SCHEME_KEY);
-    } else {
-      localStorage.setItem(SCHEME_KEY, pref);
-    }
-  } catch {
-    // ignore
-  }
-}
 
 export function SettingsDialog({
   open,
@@ -54,11 +26,8 @@ export function SettingsDialog({
 }: SettingsDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [scheme, setScheme] = useState<ColorSchemePref>(getStoredScheme);
+  const { scheme, systemDark, setScheme: selectScheme } = useColorScheme();
   const { isTextured, allTextured, toggleSurface, setAll } = useAppTexture();
-  const [systemDark, setSystemDark] = useState(() =>
-    window.matchMedia('(prefers-color-scheme: dark)').matches
-  );
   const [statusMsg, setStatusMsg] = useState<{ text: string; isError?: boolean } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [dbStats, setDbStats] = useState<{
@@ -68,25 +37,6 @@ export function SettingsDialog({
     totalWhiteboards: number;
     studyDaysCount: number;
   } | null>(null);
-
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
-    mq.addEventListener('change', onChange);
-
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === SCHEME_KEY) {
-        const next = getStoredScheme();
-        setScheme(next);
-        applyScheme(next);
-      }
-    };
-    window.addEventListener('storage', onStorage);
-    return () => {
-      mq.removeEventListener('change', onChange);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, []);
 
   const refreshDbStats = () => {
     window.luminaDesktop?.db
@@ -107,11 +57,6 @@ export function SettingsDialog({
       dialog.close();
     }
   }, [open]);
-
-  const selectScheme = (next: ColorSchemePref) => {
-    setScheme(next);
-    applyScheme(next);
-  };
 
   const schemeIdx = SCHEMES.findIndex((s) => s.id === scheme);
 
