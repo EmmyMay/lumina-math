@@ -1,48 +1,15 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
-  DbPracticeAttempt,
-  DbProgressSnapshot,
-  DbSavedWhiteboard,
-  DbStatsSummary,
-  DbStudyDay,
-  DbTutorMessage,
-  DbTutorThread,
-} from './db';
-import type { SoulInfo, TutorAskPayload, TutorStreamEvent } from './souls';
+  LuminaDesktopApi,
+  LuminaDesktopBridge,
+  LuminaDesktopDbApi,
+  MenuAction,
+  TutorStreamEvent,
+} from '../shared/ipcTypes';
 
-export interface LuminaDesktopDbApi {
-  loadProgress: () => Promise<DbProgressSnapshot | null>;
-  saveProgress: (snap: DbProgressSnapshot) => Promise<void>;
-  deleteMistake: (mistakeId: string) => Promise<void>;
-  resetProgress: () => Promise<void>;
-  recordAttempt: (attempt: DbPracticeAttempt, dateKey: string) => Promise<void>;
-  recordStudyMinute: (dateKey: string) => Promise<void>;
-  listStudyDays: (limit?: number) => Promise<DbStudyDay[]>;
-  listAttempts: (skillId?: string, limit?: number) => Promise<DbPracticeAttempt[]>;
-  listThreads: (limit?: number) => Promise<DbTutorThread[]>;
-  upsertThread: (thread: DbTutorThread) => Promise<void>;
-  deleteThread: (threadId: string) => Promise<void>;
-  getMessages: (threadId: string) => Promise<DbTutorMessage[]>;
-  upsertMessage: (msg: DbTutorMessage) => Promise<void>;
-  listWhiteboards: (limit?: number) => Promise<DbSavedWhiteboard[]>;
-  saveWhiteboard: (wb: DbSavedWhiteboard) => Promise<void>;
-  deleteWhiteboard: (id: string) => Promise<void>;
-  stats: () => Promise<DbStatsSummary>;
-}
+export type { LuminaDesktopApi, LuminaDesktopBridge, LuminaDesktopDbApi };
 
-export interface LuminaDesktopBridge {
-  isElectron: true;
-  platform: NodeJS.Platform;
-  detectSouls: () => Promise<SoulInfo[]>;
-  askTutor: (payload: TutorAskPayload) => Promise<void>;
-  cancelTutor: (requestId: string) => Promise<boolean>;
-  onTutorEvent: (listener: (event: TutorStreamEvent) => void) => () => void;
-  readStateKey: (key: string) => Promise<string | null>;
-  writeStateKey: (key: string, value: string) => Promise<void>;
-  db: LuminaDesktopDbApi;
-}
-
-const bridge: LuminaDesktopBridge = {
+const bridge: LuminaDesktopApi = {
   isElectron: true,
   platform: process.platform,
   detectSouls: () => ipcRenderer.invoke('tutor:detectSouls'),
@@ -57,11 +24,26 @@ const bridge: LuminaDesktopBridge = {
       ipcRenderer.removeListener('tutor:event', wrapped);
     };
   },
+  onMenuAction: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, action: MenuAction) => {
+      listener(action);
+    };
+    ipcRenderer.on('lumina:menu-action', wrapped);
+    return () => {
+      ipcRenderer.removeListener('lumina:menu-action', wrapped);
+    };
+  },
+  setThemeSource: (source) => ipcRenderer.invoke('theme:setSource', source),
   readStateKey: (key) => ipcRenderer.invoke('state:readKey', key),
   writeStateKey: (key, value) => ipcRenderer.invoke('state:writeKey', key, value),
+  saveFile: (options) => ipcRenderer.invoke('desktop:saveFile', options),
+  openFile: (options) => ipcRenderer.invoke('desktop:openFile', options),
+  revealDb: () => ipcRenderer.invoke('desktop:revealDb'),
+  printToPdf: (options) => ipcRenderer.invoke('desktop:printToPdf', options),
+  getSystemIdleTime: () => ipcRenderer.invoke('desktop:getSystemIdleTime'),
   db: {
     loadProgress: () => ipcRenderer.invoke('db:loadProgress'),
-    saveProgress: (snap) => ipcRenderer.invoke('db:saveProgress', snap),
+    saveProgress: (snap, replaceAll) => ipcRenderer.invoke('db:saveProgress', snap, replaceAll),
     deleteMistake: (mistakeId) => ipcRenderer.invoke('db:deleteMistake', mistakeId),
     resetProgress: () => ipcRenderer.invoke('db:resetProgress'),
     recordAttempt: (attempt, dateKey) => ipcRenderer.invoke('db:recordAttempt', attempt, dateKey),
@@ -73,9 +55,13 @@ const bridge: LuminaDesktopBridge = {
     deleteThread: (threadId) => ipcRenderer.invoke('db:deleteThread', threadId),
     getMessages: (threadId) => ipcRenderer.invoke('db:getMessages', threadId),
     upsertMessage: (msg) => ipcRenderer.invoke('db:upsertMessage', msg),
+    saveThreadMessages: (thread, messages) =>
+      ipcRenderer.invoke('db:saveThreadMessages', thread, messages),
     listWhiteboards: (limit) => ipcRenderer.invoke('db:listWhiteboards', limit),
     saveWhiteboard: (wb) => ipcRenderer.invoke('db:saveWhiteboard', wb),
     deleteWhiteboard: (id) => ipcRenderer.invoke('db:deleteWhiteboard', id),
+    exportFullBackup: () => ipcRenderer.invoke('db:exportFullBackup'),
+    importFullBackup: (backup) => ipcRenderer.invoke('db:importFullBackup', backup),
     stats: () => ipcRenderer.invoke('db:stats'),
   },
 };

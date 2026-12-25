@@ -5,6 +5,7 @@ import type { LabProps } from '../types/math';
 type ProbMode = 0 | 1;
 
 const BIN_COUNT = 24;
+const MAX_SAMPLES = 5000;
 const X_MIN = -5.0;
 const X_MAX = 5.0;
 const BIN_WIDTH = (X_MAX - X_MIN) / BIN_COUNT;
@@ -328,6 +329,7 @@ export const ProbabilityLab: React.FC<LabProps> = ({ preset, skillId, onMileston
   const [z2, setZ2] = useState<number>(1.0);
   const [binCounts, setBinCounts] = useState<number[]>(() => new Array<number>(BIN_COUNT).fill(0));
   const [sampleTotal, setSampleTotal] = useState<number>(0);
+  const [sampleVersion, setSampleVersion] = useState<number>(0);
   const [samplesInInterval, setSamplesInInterval] = useState<number>(0);
   const rawSamplesRef = useRef<number[]>([]);
 
@@ -362,7 +364,7 @@ export const ProbabilityLab: React.FC<LabProps> = ({ preset, skillId, onMileston
     if (typeof preset.fpr === 'number') setFpr(preset.fpr);
   }, [preset, skillId]);
 
-  // Recompute empirical count inside [z1, z2] whenever interval moves
+  // Recompute empirical count inside [z1, z2] whenever interval or samples change
   useEffect(() => {
     const lo = Math.min(z1, z2);
     const hi = Math.max(z1, z2);
@@ -372,31 +374,37 @@ export const ProbabilityLab: React.FC<LabProps> = ({ preset, skillId, onMileston
       if (arr[i] >= lo && arr[i] <= hi) inside++;
     }
     setSamplesInInterval(inside);
-  }, [z1, z2, sampleTotal]);
+  }, [z1, z2, sampleVersion]);
 
   const dropSamples = useCallback(
     (count: number) => {
-      const nextBins = [...binCounts];
       const arr = rawSamplesRef.current;
       for (let i = 0; i < count; i++) {
-        const val = sampleCltNormal(mu, sigma);
-        arr.push(val);
-        const idx = Math.floor((val - X_MIN) / BIN_WIDTH);
+        arr.push(sampleCltNormal(mu, sigma));
+      }
+      if (arr.length > MAX_SAMPLES) {
+        arr.splice(0, arr.length - MAX_SAMPLES);
+      }
+      const nextBins = new Array<number>(BIN_COUNT).fill(0);
+      for (let i = 0; i < arr.length; i++) {
+        const idx = Math.floor((arr[i] - X_MIN) / BIN_WIDTH);
         if (idx >= 0 && idx < BIN_COUNT) {
           nextBins[idx] += 1;
         }
       }
       setBinCounts(nextBins);
       setSampleTotal(arr.length);
+      setSampleVersion((v) => v + 1);
       fireMilestone(0);
     },
-    [binCounts, mu, sigma, fireMilestone]
+    [mu, sigma, fireMilestone]
   );
 
   const resetSamples = useCallback(() => {
     rawSamplesRef.current = [];
     setBinCounts(new Array<number>(BIN_COUNT).fill(0));
     setSampleTotal(0);
+    setSampleVersion((v) => v + 1);
     setSamplesInInterval(0);
   }, []);
 
@@ -443,6 +451,9 @@ export const ProbabilityLab: React.FC<LabProps> = ({ preset, skillId, onMileston
           setZ2(snapped);
         } else if (dragTargetRef.current === 'mu') {
           setMu(Math.max(-2.5, Math.min(2.5, snapped)));
+          if (rawSamplesRef.current.length > 0) {
+            resetSamples();
+          }
         }
       } else {
         const qx = Math.max(0.01, Math.min(0.85, (nx - 0.1) / 0.8));
@@ -456,7 +467,7 @@ export const ProbabilityLab: React.FC<LabProps> = ({ preset, skillId, onMileston
         }
       }
     },
-    [mode]
+    [mode, resetSamples]
   );
 
   const handlePointerUp = useCallback(() => {

@@ -90,7 +90,7 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setClearColor(0x090b10, 1);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
@@ -155,7 +155,7 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
 
     const hooks = onSetupRef.current({ scene, camera, renderer, controls, flyTo }) || {};
 
-    // ResizeObserver for crisp layout adaptation
+    // ResizeObserver for crisp layout adaptation (refresh pixelRatio for Retina <-> external displays)
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;
@@ -163,6 +163,7 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
       const h = Math.max(Math.floor(entry.contentRect.height), 1);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(w, h, false);
     });
     resizeObserver.observe(host);
@@ -260,7 +261,16 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
       controls.dispose();
       hooks.dispose?.();
 
-      // Dispose remaining scene resources safely (including InstancedMesh GPU attributes!)
+      const disposeMaterial = (material: THREE.Material) => {
+        for (const value of Object.values(material)) {
+          if (value instanceof THREE.Texture) {
+            value.dispose();
+          }
+        }
+        material.dispose();
+      };
+
+      // Dispose remaining scene resources safely (including InstancedMesh, textures & Sprites)
       scene.traverse((obj) => {
         if (obj instanceof THREE.InstancedMesh) {
           obj.dispose();
@@ -268,9 +278,13 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
         if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points) {
           obj.geometry?.dispose();
           if (Array.isArray(obj.material)) {
-            obj.material.forEach((m) => m.dispose());
-          } else {
-            obj.material?.dispose();
+            obj.material.forEach(disposeMaterial);
+          } else if (obj.material) {
+            disposeMaterial(obj.material);
+          }
+        } else if (obj instanceof THREE.Sprite) {
+          if (obj.material) {
+            disposeMaterial(obj.material);
           }
         }
       });
@@ -299,7 +313,7 @@ export const ThreeStage: React.FC<ThreeStageProps> = ({
 
       {webglError && (
         <div className="shader-fallback">
-          <p className="type-headline">3D WebGL viewport unavailable</p>
+          <p className="type-title-3">3D WebGL viewport unavailable</p>
           <p className="type-footnote" style={{ color: 'rgba(255,255,255,0.68)', marginTop: '6px' }}>
             Switch to 2D Plane mode above to continue exploring interactively.
           </p>

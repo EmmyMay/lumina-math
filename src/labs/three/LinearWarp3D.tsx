@@ -193,7 +193,9 @@ export const LinearWarp3D: React.FC<
           ghostGroup.add(floorGrid);
 
           // Ghost unit cube outline [0,1]^3
-          const ghostCubeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
+          const tmpGhostBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+          const ghostCubeGeo = new THREE.EdgesGeometry(tmpGhostBoxGeo);
+          tmpGhostBoxGeo.dispose();
           const ghostCubeMat = new THREE.LineBasicMaterial({
             color: 0x475569,
             transparent: true,
@@ -274,7 +276,8 @@ export const LinearWarp3D: React.FC<
               return;
             }
             arrow.visible = true;
-            arrow.setDirection(tmpVec.clone().normalize());
+            tmpVec.divideScalar(len);
+            arrow.setDirection(tmpVec);
             arrow.setLength(len, Math.min(0.24, len * 0.32), Math.min(0.11, len * 0.16));
           };
 
@@ -380,7 +383,7 @@ export const LinearWarp3D: React.FC<
 
         <label className="slider-control">
           <div className="slider-header">
-            <span style={{ color: '#38bdf8' }}>îₓ (X Stretch / Flip)</span>
+            <span style={{ color: 'var(--chart-blue, light-dark(#0284c7, #38bdf8))' }}>îₓ (X Stretch / Flip)</span>
             <span className="slider-val">{targetMat.ix.toFixed(2)}</span>
           </div>
           <input
@@ -398,7 +401,7 @@ export const LinearWarp3D: React.FC<
 
         <label className="slider-control">
           <div className="slider-header">
-            <span style={{ color: '#fbbf24' }}>ĵₓ (XY Shear)</span>
+            <span style={{ color: 'var(--chart-amber, light-dark(#b45309, #fbbf24))' }}>ĵₓ (XY Shear)</span>
             <span className="slider-val">{targetMat.jx.toFixed(2)}</span>
           </div>
           <input
@@ -416,7 +419,7 @@ export const LinearWarp3D: React.FC<
 
         <label className="slider-control">
           <div className="slider-header">
-            <span style={{ color: '#34d399' }}>k̂ (Z Depth Scale)</span>
+            <span style={{ color: 'var(--chart-green, light-dark(#047857, #34d399))' }}>k̂ (Z Depth Scale)</span>
             <span className="slider-val">{targetMat.kz.toFixed(2)}</span>
           </div>
           <input

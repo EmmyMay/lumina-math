@@ -233,6 +233,7 @@ export const TrigHelix3D: React.FC<
           scene.add(mainOrb, sinOrb, cosOrb);
 
           let simTime = 0;
+          let prevSignature = '';
 
           return {
             update: (dt) => {
@@ -240,6 +241,10 @@ export const TrigHelix3D: React.FC<
               const w = freqRef.current;
               const A = ampRef.current;
               const ph = phaseRef.current;
+
+              const signature = `${simTime}|${w}|${A}|${ph}`;
+              if (signature === prevSignature) return;
+              prevSignature = signature;
 
               circleTorus.scale.set(A, A, 1);
 

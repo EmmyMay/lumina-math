@@ -911,12 +911,15 @@ const richT2Systems: RichGen = (tier, interactiveAllowed) => {
     };
   }
 
-  // Real-world break-even word problem with visual intersection
-  const fixedDiff = pick([20, 30, 40, 50]);
-  const rateDiff = pick([2, 5, 10]);
-  const breakEven = fixedDiff / rateDiff;
+  // Real-world break-even word problem with visual intersection matching exact breakEven
+  const breakEven = randInt(2, 8);
+  const rateDiff = pick([3, 4, 5, 6, 8]);
+  const fixedDiff = rateDiff * breakEven;
   const rateA = 15;
   const rateB = rateA - rateDiff;
+  const graphMax = Math.max(6, breakEven + 3);
+  const yBreakVis = Number((graphMax * 0.72).toFixed(2));
+  const yScale = yBreakVis / (rateA * breakEven);
 
   return {
     id: makeId('t2-systems', tier),
@@ -927,12 +930,12 @@ const richT2Systems: RichGen = (tier, interactiveAllowed) => {
     visual: {
       type: 'coordinate-graph',
       min: -1,
-      max: 5,
+      max: graphMax,
       lines: [
-        { m: 1.4, b: 0, color: '#38bdf8' },
-        { m: 0.6, b: 1.6, color: '#fbbf24' },
+        { m: rateA * yScale, b: 0, color: '#38bdf8' },
+        { m: rateB * yScale, b: fixedDiff * yScale, color: '#fbbf24' },
       ],
-      points: [{ x: 2, y: 2.8, label: 'Break-even', color: '#34d399' }],
+      points: [{ x: breakEven, y: yBreakVis, label: 'Break-even', color: '#34d399' }],
       caption: 'Break-even occurs where the two cost lines cross',
     },
     kind: 'number',
@@ -954,12 +957,15 @@ const richT2Quadratics: RichGen = (tier, interactiveAllowed) => {
   const c = h * h + k;
 
   if (interactiveAllowed && Math.random() < 0.55) {
+    const sqTerm = h === 0 ? 'x^2' : `(x ${fmtSigned(-h)})^2`;
+    const kTerm = k === 0 ? '' : ` ${fmtSigned(k)}`;
+    const vertexLatex = `y = ${sqTerm}${kTerm}`;
     return {
       id: makeId('t2-quadratics', tier),
       skillId: 't2-quadratics',
       tier,
-      prompt: `Click on the coordinate plane to plot the **vertex** (lowest point) of the graphed parabola $y = (x ${fmtSigned(-h)})^2 ${fmtSigned(k)}$.`,
-      promptLatex: `y = (x ${fmtSigned(-h)})^2 ${fmtSigned(k)}`,
+      prompt: `Click on the coordinate plane to plot the **vertex** (lowest point) of the graphed parabola $${vertexLatex}$.`,
+      promptLatex: vertexLatex,
       visual: {
         type: 'coordinate-graph',
         min: -5,
@@ -971,16 +977,20 @@ const richT2Quadratics: RichGen = (tier, interactiveAllowed) => {
       displayAnswerLatex: `(${h}, ${k})`,
       visualHint: `In vertex form $y = (x - h)^2 + k$, the turning point sits right at $(h, k)$.`,
       walkthroughSteps: [
-        `The squared term $(x ${fmtSigned(-h)})^2$ hits its minimum $0$ when $x = ${h}$.`,
+        `The squared term $${sqTerm}$ hits its minimum $0$ when $x = ${h}$.`,
         `At $x = ${h}$, the height is $y = ${k}$, so the vertex is $(${h}, ${k})$.`,
       ],
     };
   }
 
-  // Real-world projectile peak height word problem
+  // Real-world projectile peak height word problem with visual peak matching exact tPeak
   const v0 = pick([16, 24, 32, 40]);
-  const tPeak = v0 / 8; // using h(t) = -4t^2 + v0*t for crisp integer peaks
+  const tPeak = v0 / 8; // using h(t) = -4t^2 + v0*t for crisp integer peaks (2, 3, 4, or 5)
   const maxH = -4 * tPeak * tPeak + v0 * tPeak;
+  const graphMax = Math.max(6, 2 * tPeak + 1);
+  const yPeakVis = Number((graphMax * 0.72).toFixed(2));
+  const visA = -yPeakVis / (tPeak * tPeak);
+  const visB = (2 * yPeakVis) / tPeak;
 
   return {
     id: makeId('t2-quadratics', tier),
@@ -991,9 +1001,9 @@ const richT2Quadratics: RichGen = (tier, interactiveAllowed) => {
     visual: {
       type: 'coordinate-graph',
       min: -1,
-      max: 5,
-      parabola: { a: -0.9, b: 3.6, c: 0, color: '#c084fc' },
-      points: [{ x: 2, y: 3.6, label: 'Peak', color: '#fbbf24' }],
+      max: graphMax,
+      parabola: { a: visA, b: visB, c: 0, color: '#c084fc' },
+      points: [{ x: tPeak, y: yPeakVis, label: 'Peak', color: '#fbbf24' }],
       caption: 'The peak sits halfway between the two roots',
     },
     kind: 'number',
@@ -1068,7 +1078,6 @@ const richT3Angles: RichGen = (tier) => {
           aLabel: `${a1}°`,
           bLabel: `${a2}°`,
           cLabel: '?',
-          angleLabel: `${a1}°`,
           hideRightAngle: true,
         },
     kind: 'number',
@@ -1606,48 +1615,138 @@ const richT6ChainRules: RichGen = (tier) => {
 };
 
 const richT6Integrals: RichGen = (tier) => {
-  const b = randInt(2, 4);
-  const isLinear = tier === 1;
-  const m = 2;
-  const useTri = isLinear || (b * b * b) % 3 !== 0;
-  const finalAns = useTri ? b * b : (b * b * b) / 3;
+  if (tier === 1) {
+    const b = randInt(2, 5);
+    const m = 2;
+    const finalAns = b * b;
+    return {
+      id: makeId('t6-integrals', tier),
+      skillId: 't6-integrals',
+      tier,
+      prompt: `Water flows into a tank at rate $r(t) = 2t$ liters/min. Find the **total liters accumulated** (shaded area under $y = 2x$) from $x = 0$ to $x = ${b}$.`,
+      promptLatex: `\\int_0^{${b}} 2x\\,dx`,
+      visual: {
+        type: 'coordinate-graph',
+        min: -1,
+        max: Math.max(6, b * m + 1),
+        lines: [{ m, b: 0, color: '#38bdf8' }],
+        shadeArea: { fn: 'line', m, b: 0, from: 0, to: b },
+        caption: `Shaded area under y = 2x from 0 to ${b}`,
+      },
+      kind: 'number',
+      correctAnswer: `${finalAns}`,
+      displayAnswerLatex: `${finalAns}`,
+      visualHint: `Antiderivative of $2x$ is $x^2$—or simply compute the triangle area $\\frac{1}{2} \\times \\text{base} \\times \\text{height}$.`,
+      walkthroughSteps: [
+        `Antiderivative: $\\int 2x\\,dx = x^2$.`,
+        `Evaluate $[x^2]_0^{${b}} = ${b}^2 - 0 = ${finalAns}$.`,
+      ],
+    };
+  }
 
+  if (tier === 2) {
+    const quadCases = [
+      { coeff: 1, from: 0, to: 3, ans: 9, label: 'x^2', anti: '\\frac{x^3}{3}', maxY: 10 },
+      { coeff: 3, from: 0, to: 2, ans: 8, label: '3x^2', anti: 'x^3', maxY: 13 },
+      { coeff: 3, from: 1, to: 2, ans: 7, label: '3x^2', anti: 'x^3', maxY: 13 },
+      { coeff: 2, from: 0, to: 3, ans: 18, label: '2x^2', anti: '\\frac{2x^3}{3}', maxY: 19 },
+    ];
+    const cfg = pick(quadCases);
+    return {
+      id: makeId('t6-integrals', tier),
+      skillId: 't6-integrals',
+      tier,
+      prompt: `Find the exact shaded area under the parabola $y = ${cfg.label}$ from $x = ${cfg.from}$ to $x = ${cfg.to}$.`,
+      promptLatex: `\\int_{${cfg.from}}^{${cfg.to}} ${cfg.label}\\,dx`,
+      visual: {
+        type: 'coordinate-graph',
+        min: -1,
+        max: cfg.maxY,
+        parabola: { a: cfg.coeff, b: 0, c: 0, color: '#c084fc' },
+        shadeArea: { fn: 'parabola', a: cfg.coeff, from: cfg.from, to: cfg.to },
+        caption: `Shaded area under y = ${cfg.label.replace('^2', '²')} from ${cfg.from} to ${cfg.to}`,
+      },
+      kind: 'number',
+      correctAnswer: `${cfg.ans}`,
+      displayAnswerLatex: `${cfg.ans}`,
+      visualHint: `Use the power rule in reverse: the antiderivative of $${cfg.label}$ is $${cfg.anti}$; evaluate from $${cfg.from}$ to $${cfg.to}$.`,
+      walkthroughSteps: [
+        `Find an antiderivative: $\\int ${cfg.label}\\,dx = ${cfg.anti}$.`,
+        `Apply the Fundamental Theorem of Calculus from $${cfg.from}$ to $${cfg.to}$ to get $${cfg.ans}$.`,
+      ],
+    };
+  }
+
+  // Tier 3: reliably generate cubic & non-zero-bound quadratic integrals
+  const tier3Cases = [
+    {
+      kind: 'cubic' as const,
+      coeff: 4,
+      from: 0,
+      to: 2,
+      ans: 16,
+      label: '4x^3',
+      anti: 'x^4',
+      visA: 2,
+      maxY: 10,
+    },
+    {
+      kind: 'cubic' as const,
+      coeff: 1,
+      from: 0,
+      to: 2,
+      ans: 4,
+      label: 'x^3',
+      anti: '\\frac{x^4}{4}',
+      visA: 2,
+      maxY: 10,
+    },
+    {
+      kind: 'cubic' as const,
+      coeff: 4,
+      from: 1,
+      to: 2,
+      ans: 15,
+      label: '4x^3',
+      anti: 'x^4',
+      visA: 2,
+      maxY: 10,
+    },
+    {
+      kind: 'quad' as const,
+      coeff: 3,
+      from: 1,
+      to: 3,
+      ans: 26,
+      label: '3x^2',
+      anti: 'x^3',
+      visA: 1,
+      maxY: 11,
+    },
+  ];
+  const cfg = pick(tier3Cases);
   return {
     id: makeId('t6-integrals', tier),
     skillId: 't6-integrals',
     tier,
-    prompt: useTri
-      ? `Water flows into a tank at rate $r(t) = 2t$ liters/min. Find the **total liters accumulated** (shaded area under $y = 2x$) from $x = 0$ to $x = ${b}$.`
-      : `Find the exact shaded area under the parabola $y = x^2$ from $x = 0$ to $x = ${b}$.`,
-    promptLatex: useTri ? `\\int_0^{${b}} 2x\\,dx` : `\\int_0^{${b}} x^2\\,dx`,
+    prompt: `Evaluate the exact definite integral (accumulated area under $y = ${cfg.label}$) from $x = ${cfg.from}$ to $x = ${cfg.to}$.`,
+    promptLatex: `\\int_{${cfg.from}}^{${cfg.to}} ${cfg.label}\\,dx`,
     visual: {
       type: 'coordinate-graph',
       min: -1,
-      max: useTri ? Math.max(6, b * m + 1) : Math.max(10, b * b + 1),
-      lines: useTri ? [{ m, b: 0, color: '#38bdf8' }] : undefined,
-      parabola: useTri ? undefined : { a: 1, b: 0, c: 0, color: '#c084fc' },
-      shadeArea: useTri
-        ? { fn: 'line', m, b: 0, from: 0, to: b }
-        : { fn: 'parabola', a: 1, from: 0, to: b },
-      caption: useTri
-        ? `Shaded area under y = 2x from 0 to ${b}`
-        : `Shaded area under y = x² from 0 to ${b}`,
+      max: cfg.maxY,
+      parabola: { a: cfg.visA, b: 0, c: 0, color: '#c084fc' },
+      shadeArea: { fn: 'parabola', a: cfg.visA, from: cfg.from, to: cfg.to },
+      caption: `Shaded area under y = ${cfg.label.replace('^3', '³').replace('^2', '²')} from ${cfg.from} to ${cfg.to}`,
     },
     kind: 'number',
-    correctAnswer: `${finalAns}`,
-    displayAnswerLatex: `${finalAns}`,
-    visualHint: useTri
-      ? `Antiderivative of $2x$ is $x^2$—or simply compute the triangle area $\\frac{1}{2} \\times \\text{base} \\times \\text{height}$.`
-      : `Antiderivative of $x^2$ is $\\frac{x^3}{3}$; evaluate from $0$ to $${b}$.`,
-    walkthroughSteps: useTri
-      ? [
-          `Antiderivative: $\\int 2x\\,dx = x^2$.`,
-          `Evaluate $[x^2]_0^{${b}} = ${b}^2 - 0 = ${finalAns}$.`,
-        ]
-      : [
-          `Antiderivative: $\\int x^2\\,dx = \\frac{x^3}{3}$.`,
-          `Evaluate $\\frac{${b}^3}{3} - 0 = \\frac{${b * b * b}}{3} = ${finalAns}$.`,
-        ],
+    correctAnswer: `${cfg.ans}`,
+    displayAnswerLatex: `${cfg.ans}`,
+    visualHint: `Reverse the power rule: $\\int ${cfg.label}\\,dx = ${cfg.anti}$, then compute $F(${cfg.to}) - F(${cfg.from})$.`,
+    walkthroughSteps: [
+      `Find an antiderivative: $F(x) = ${cfg.anti}$.`,
+      `Evaluate $F(${cfg.to}) - F(${cfg.from}) = ${cfg.ans}$.`,
+    ],
   };
 };
 

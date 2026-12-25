@@ -316,7 +316,19 @@ export const AlgebraFieldLab: React.FC<LabProps> = ({ preset, onMilestone }) => 
   const [eb, setEb] = useState<number>(preset?.base ?? 2);
   const [ex0, setEx0] = useState<number>(1);
 
+  const stageWrapRef = useRef<HTMLDivElement | null>(null);
+  const aspectRef = useRef<number>(1.6);
   const milestoneSentRef = useRef<Set<number>>(new Set());
+
+  const refreshAspect = () => {
+    const el = stageWrapRef.current?.querySelector('canvas') ?? stageWrapRef.current;
+    if (!el) return aspectRef.current;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      aspectRef.current = rect.width / Math.max(1, rect.height);
+    }
+    return aspectRef.current;
+  };
 
   useEffect(() => {
     if (!preset) return;
@@ -347,13 +359,14 @@ export const AlgebraFieldLab: React.FC<LabProps> = ({ preset, onMilestone }) => 
   };
 
   const toWorld = (nx: number, ny: number): [number, number] => {
-    const aspectApprox = 1.6;
-    const wx = (nx * 2 - 1) * aspectApprox * zoom + pan[0];
+    const aspect = aspectRef.current;
+    const wx = (nx * 2 - 1) * aspect * zoom + pan[0];
     const wy = (ny * 2 - 1) * zoom + pan[1];
     return [wx, wy];
   };
 
   const handlePointerDown = (nx: number, ny: number) => {
+    refreshAspect();
     lastPtrRef.current = { x: nx, y: ny };
   };
 
@@ -368,9 +381,9 @@ export const AlgebraFieldLab: React.FC<LabProps> = ({ preset, onMilestone }) => 
       if (lastPtrRef.current) {
         const dx = nx - lastPtrRef.current.x;
         const dy = ny - lastPtrRef.current.y;
-        const aspectApprox = 1.6;
+        const aspect = aspectRef.current;
         setPan(([px, py]) => [
-          Math.max(-12, Math.min(12, px - dx * 2 * aspectApprox * zoom)),
+          Math.max(-12, Math.min(12, px - dx * 2 * aspect * zoom)),
           Math.max(-12, Math.min(12, py - dy * 2 * zoom)),
         ]);
       }
@@ -472,14 +485,15 @@ export const AlgebraFieldLab: React.FC<LabProps> = ({ preset, onMilestone }) => 
 
   return (
     <div>
-      <ShaderCanvas
-        fragmentShader={FRAGMENT_SHADER}
-        uniforms={uniforms}
-        ariaLabel="Interactive WebGL2 signed distance field coordinate plane for algebra"
-        onPointerDownNormalized={handlePointerDown}
-        onPointerMoveNormalized={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onWheelZoom={handleWheelZoom}
+      <div ref={stageWrapRef}>
+        <ShaderCanvas
+          fragmentShader={FRAGMENT_SHADER}
+          uniforms={uniforms}
+          ariaLabel="Interactive WebGL2 signed distance field coordinate plane for algebra"
+          onPointerDownNormalized={handlePointerDown}
+          onPointerMoveNormalized={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onWheelZoom={handleWheelZoom}
         overlay={
           <div className="shader-hud">
             {mode === 0 && (
@@ -542,6 +556,7 @@ export const AlgebraFieldLab: React.FC<LabProps> = ({ preset, onMilestone }) => 
           </div>
         }
       />
+      </div>
 
       <div className="preset-strip" role="tablist" aria-label="Algebra field modes">
         <button

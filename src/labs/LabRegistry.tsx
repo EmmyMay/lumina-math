@@ -1,21 +1,76 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Box, Square } from 'lucide-react';
 import type { LabId, LabProps } from '../types/math';
-import { AlgebraFieldLab } from './AlgebraFieldLab';
-import { ArithmeticStudioLab } from './ArithmeticStudioLab';
-import { BalanceScaleLab } from './BalanceScaleLab';
-import { CalculusZoomLab } from './CalculusZoomLab';
-import { GeometrySdfLab } from './GeometrySdfLab';
-import { LinearWarpLab } from './LinearWarpLab';
-import { NumberSenseLab } from './NumberSenseLab';
-import { ProbabilityLab } from './ProbabilityLab';
-import { TrigWaveLab } from './TrigWaveLab';
-import { CalculusSurface3D } from './three/CalculusSurface3D';
-import { GeometrySolids3D } from './three/GeometrySolids3D';
-import { LinearWarp3D } from './three/LinearWarp3D';
-import { Probability3D } from './three/Probability3D';
-import { TrigHelix3D } from './three/TrigHelix3D';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { LAB_GUIDES } from './labGuideData';
+
+const AlgebraFieldLab = lazy(() =>
+  import('./AlgebraFieldLab').then((m) => ({ default: m.AlgebraFieldLab }))
+);
+const ArithmeticStudioLab = lazy(() =>
+  import('./ArithmeticStudioLab').then((m) => ({ default: m.ArithmeticStudioLab }))
+);
+const BalanceScaleLab = lazy(() =>
+  import('./BalanceScaleLab').then((m) => ({ default: m.BalanceScaleLab }))
+);
+const CalculusZoomLab = lazy(() =>
+  import('./CalculusZoomLab').then((m) => ({ default: m.CalculusZoomLab }))
+);
+const GeometrySdfLab = lazy(() =>
+  import('./GeometrySdfLab').then((m) => ({ default: m.GeometrySdfLab }))
+);
+const LinearWarpLab = lazy(() =>
+  import('./LinearWarpLab').then((m) => ({ default: m.LinearWarpLab }))
+);
+const NumberSenseLab = lazy(() =>
+  import('./NumberSenseLab').then((m) => ({ default: m.NumberSenseLab }))
+);
+const ProbabilityLab = lazy(() =>
+  import('./ProbabilityLab').then((m) => ({ default: m.ProbabilityLab }))
+);
+const TrigWaveLab = lazy(() =>
+  import('./TrigWaveLab').then((m) => ({ default: m.TrigWaveLab }))
+);
+
+const CalculusSurface3D = lazy(() =>
+  import('./three/CalculusSurface3D').then((m) => ({ default: m.CalculusSurface3D }))
+);
+const GeometrySolids3D = lazy(() =>
+  import('./three/GeometrySolids3D').then((m) => ({ default: m.GeometrySolids3D }))
+);
+const LinearWarp3D = lazy(() =>
+  import('./three/LinearWarp3D').then((m) => ({ default: m.LinearWarp3D }))
+);
+const Probability3D = lazy(() =>
+  import('./three/Probability3D').then((m) => ({ default: m.Probability3D }))
+);
+const TrigHelix3D = lazy(() =>
+  import('./three/TrigHelix3D').then((m) => ({ default: m.TrigHelix3D }))
+);
+
+const LabLoadingSkeleton: React.FC<{ dimension: LabDimension }> = ({ dimension }) => (
+  <div
+    role="status"
+    aria-live="polite"
+    style={{
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: '8px',
+      minHeight: '360px',
+      borderRadius: 'var(--radius-lg, 14px)',
+      backgroundColor: 'var(--bg-surface-secondary)',
+      backgroundImage: 'var(--grain-cards, var(--app-grain, none))',
+      border: '1px solid var(--border-card)',
+      color: 'var(--text-tertiary)',
+    }}
+  >
+    <span className="type-footnote" style={{ fontFamily: 'var(--font-mono)' }}>
+      {dimension === '3d' ? 'Loading 3D Studio…' : 'Loading interactive lab…'}
+    </span>
+  </div>
+);
 
 export type LabDimension = '2d' | '3d';
 
@@ -183,7 +238,15 @@ export const MathLabRenderer: React.FC<MathLabRendererProps> = ({
         </div>
       )}
 
-      {renderLab()}
+      <ErrorBoundary
+        resetKey={`${labId}-${activeDim}`}
+        title="Interactive lab unavailable"
+        fallbackMessage="This visualization could not be rendered. Retry below or switch between 2D and 3D modes."
+      >
+        <Suspense fallback={<LabLoadingSkeleton dimension={activeDim} />}>
+          {renderLab()}
+        </Suspense>
+      </ErrorBoundary>
     </div>
   );
 };

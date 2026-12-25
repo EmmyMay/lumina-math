@@ -157,54 +157,59 @@ export const Probability3D: React.FC<
           const cHigh = new THREE.Color(0xfef08a);
           const tmp = new THREE.Color();
 
-          let prevKey = '';
+          let prevSurfKey = '';
+          let prevSliceKey = '';
 
           return {
             update: () => {
               const s = stateRef.current;
-              const key = `${s.rho}|${s.sigma}|${s.sliceX}`;
-              if (key === prevKey) return;
-              prevKey = key;
+              const surfKey = `${s.rho}|${s.sigma}`;
+              if (surfKey !== prevSurfKey) {
+                prevSurfKey = surfKey;
+                const pos = surfGeo.attributes.position as THREE.BufferAttribute;
+                const col = surfGeo.attributes.color as THREE.BufferAttribute;
+                for (let i = 0; i < pos.count; i++) {
+                  const x = pos.getX(i);
+                  const y = pos.getZ(i);
+                  const h = bivariatePdf(x, y, s.rho, s.sigma);
+                  pos.setY(i, h);
 
-              const pos = surfGeo.attributes.position as THREE.BufferAttribute;
-              const col = surfGeo.attributes.color as THREE.BufferAttribute;
-              for (let i = 0; i < pos.count; i++) {
-                const x = pos.getX(i);
-                const y = pos.getZ(i);
-                const h = bivariatePdf(x, y, s.rho, s.sigma);
-                pos.setY(i, h);
-
-                const t = THREE.MathUtils.clamp(h / 2.2, 0, 1);
-                if (t < 0.45) {
-                  tmp.lerpColors(cLow, cMid, t / 0.45);
-                } else {
-                  tmp.lerpColors(cMid, cHigh, (t - 0.45) / 0.55);
+                  const t = THREE.MathUtils.clamp(h / 2.2, 0, 1);
+                  if (t < 0.45) {
+                    tmp.lerpColors(cLow, cMid, t / 0.45);
+                  } else {
+                    tmp.lerpColors(cMid, cHigh, (t - 0.45) / 0.55);
+                  }
+                  col.setXYZ(i, tmp.r, tmp.g, tmp.b);
                 }
-                col.setXYZ(i, tmp.r, tmp.g, tmp.b);
+                pos.needsUpdate = true;
+                col.needsUpdate = true;
+                surfGeo.computeVertexNormals();
               }
-              pos.needsUpdate = true;
-              col.needsUpdate = true;
-              surfGeo.computeVertexNormals();
 
-              // Update slice plane & glowing conditional curve
-              const meanY = s.rho * s.sliceX;
-              const peakH = bivariatePdf(s.sliceX, meanY, s.rho, s.sigma);
-              const globalPeakH = bivariatePdf(0, 0, s.rho, s.sigma);
-              const desiredPlaneH = Math.max(2.8, Math.max(peakH, globalPeakH) + 0.5);
-              slicePlane.scale.y = desiredPlaneH / 2.8;
-              slicePlane.position.set(s.sliceX, desiredPlaneH / 2, 0);
+              const sliceKey = `${surfKey}|${s.sliceX}`;
+              if (sliceKey !== prevSliceKey) {
+                prevSliceKey = sliceKey;
+                // Update slice plane & glowing conditional curve
+                const meanY = s.rho * s.sliceX;
+                const peakH = bivariatePdf(s.sliceX, meanY, s.rho, s.sigma);
+                const globalPeakH = bivariatePdf(0, 0, s.rho, s.sigma);
+                const desiredPlaneH = Math.max(2.8, Math.max(peakH, globalPeakH) + 0.5);
+                slicePlane.scale.y = desiredPlaneH / 2.8;
+                slicePlane.position.set(s.sliceX, desiredPlaneH / 2, 0);
 
-              const cArr = curveGeo.attributes.position.array as Float32Array;
-              for (let i = 0; i < CURVE_PTS; i++) {
-                const y = -SPAN / 2 + (i / (CURVE_PTS - 1)) * SPAN;
-                const h = bivariatePdf(s.sliceX, y, s.rho, s.sigma);
-                cArr[i * 3] = s.sliceX;
-                cArr[i * 3 + 1] = h + 0.02;
-                cArr[i * 3 + 2] = y;
+                const cArr = curveGeo.attributes.position.array as Float32Array;
+                for (let i = 0; i < CURVE_PTS; i++) {
+                  const y = -SPAN / 2 + (i / (CURVE_PTS - 1)) * SPAN;
+                  const h = bivariatePdf(s.sliceX, y, s.rho, s.sigma);
+                  cArr[i * 3] = s.sliceX;
+                  cArr[i * 3 + 1] = h + 0.02;
+                  cArr[i * 3 + 2] = y;
+                }
+                curveGeo.attributes.position.needsUpdate = true;
+
+                peakDot.position.set(s.sliceX, peakH + 0.04, meanY);
               }
-              curveGeo.attributes.position.needsUpdate = true;
-
-              peakDot.position.set(s.sliceX, peakH + 0.04, meanY);
             },
           };
         }}
@@ -257,7 +262,7 @@ export const Probability3D: React.FC<
 
         <label className="slider-control">
           <div className="slider-header">
-            <span style={{ color: '#38bdf8' }}>Condition Slice (X = x₀)</span>
+            <span style={{ color: 'var(--chart-blue, light-dark(#0284c7, #38bdf8))' }}>Condition Slice (X = x₀)</span>
             <span className="slider-val">{sliceX.toFixed(2)}</span>
           </div>
           <input

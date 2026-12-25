@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { DbFullBackup, DbProgressSnapshot } from '../../shared/ipcTypes';
 import type {
   MistakeEntry,
   Question,
@@ -10,6 +11,7 @@ import { hydrateFromDesktopFile, savePersistedJson } from './desktopStorage';
 
 const STORAGE_KEY = 'lumina-math-progress-v1';
 const SRS_INTERVAL_DAYS = [1, 3, 7, 14, 30, 60];
+const MAX_MISTAKES = 200;
 
 function todayKey(): string {
   const now = new Date();
@@ -53,17 +55,28 @@ const DEFAULT_STATE: UserProgressState = {
   recommendedTierId: 'tier-foundations',
 };
 
+function normalizeProgressState(
+  parsed: Partial<UserProgressState> | Partial<DbProgressSnapshot> | Record<string, unknown>
+): UserProgressState {
+  const raw = parsed as Partial<UserProgressState>;
+  return {
+    ...DEFAULT_STATE,
+    ...raw,
+    skills:
+      raw.skills && typeof raw.skills === 'object' && !Array.isArray(raw.skills)
+        ? raw.skills
+        : {},
+    mistakes: Array.isArray(raw.mistakes) ? raw.mistakes.slice(0, MAX_MISTAKES) : [],
+    recommendedTierId: (raw.recommendedTierId as TierId | undefined) ?? 'tier-foundations',
+  };
+}
+
 function loadState(): UserProgressState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
     const parsed = JSON.parse(raw) as Partial<UserProgressState>;
-    return {
-      ...DEFAULT_STATE,
-      ...parsed,
-      skills: parsed.skills ?? {},
-      mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
-    };
+    return normalizeProgressState(parsed);
   } catch {
     return DEFAULT_STATE;
   }
@@ -102,6 +115,9 @@ export function useProgressStore() {
   const hydratedRef = useRef<boolean>(!window.luminaDesktop);
   const skipNextSaveRef = useRef<boolean>(false);
   const saveTimerRef = useRef<number>(0);
+  const hasPendingDbSaveRef = useRef<boolean>(false);
+  const latestStateRef = useRef<UserProgressState>(state);
+  latestStateRef.current = state;
 
   // Hydrate from Electron SQLite BEFORE enabling writes (prevents empty mount state from wiping DB!)
   useEffect(() => {
@@ -112,17 +128,8 @@ export function useProgressStore() {
         .then((loaded) => {
           if (!active) return;
           if (loaded && typeof loaded === 'object') {
-            const parsed = loaded as Partial<UserProgressState>;
             skipNextSaveRef.current = true;
-            setState({
-              ...DEFAULT_STATE,
-              ...parsed,
-              skills:
-                parsed.skills && typeof parsed.skills === 'object' && !Array.isArray(parsed.skills)
-                  ? parsed.skills
-                  : {},
-              mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
-            });
+            setState(normalizeProgressState(loaded));
           }
           hydratedRef.current = true;
         })
@@ -137,15 +144,7 @@ export function useProgressStore() {
     hydrateFromDesktopFile<Partial<UserProgressState>>(STORAGE_KEY, (parsed) => {
       if (!active || !parsed || typeof parsed !== 'object') return;
       skipNextSaveRef.current = true;
-      setState({
-        ...DEFAULT_STATE,
-        ...parsed,
-        skills:
-          parsed.skills && typeof parsed.skills === 'object' && !Array.isArray(parsed.skills)
-            ? parsed.skills
-            : {},
-        mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
-      });
+      setState(normalizeProgressState(parsed));
     }).finally(() => {
       if (active) hydratedRef.current = true;
     });
@@ -155,7 +154,26 @@ export function useProgressStore() {
     };
   }, []);
 
-  // Persist after hydration completes (debounced for SQLite so typing Aha notes doesn't hammer disk)
+  // Flush any pending debounced SQLite write immediately before window close or reload
+  useEffect(() => {
+    const flushDb = () => {
+      if (!hasPendingDbSaveRef.current) return;
+      window.clearTimeout(saveTimerRef.current);
+      hasPendingDbSaveRef.current = false;
+      window.luminaDesktop?.db?.saveProgress(latestStateRef.current).catch(() => {
+        // ignore teardown errors
+      });
+    };
+    window.addEventListener('beforeunload', flushDb);
+    window.addEventListener('pagehide', flushDb);
+    return () => {
+      window.removeEventListener('beforeunload', flushDb);
+      window.removeEventListener('pagehide', flushDb);
+    };
+  }, []);
+
+  // Persist after hydration completes:
+  // On Electron, write localStorage cache + SQLite normalized tables ONLY (eliminates duplicate kv_settings writes).
   useEffect(() => {
     if (!hydratedRef.current) return;
     if (skipNextSaveRef.current) {
@@ -168,31 +186,57 @@ export function useProgressStore() {
       return;
     }
 
-    savePersistedJson(STORAGE_KEY, state);
     const db = window.luminaDesktop?.db;
-    if (!db) return;
+    if (db) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // ignore quota errors
+      }
 
-    window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => {
-      db.saveProgress(state).catch(() => {
-        // ignore sqlite background sync errors cleanly
-      });
-    }, 220);
-
-    return () => {
       window.clearTimeout(saveTimerRef.current);
-    };
+      hasPendingDbSaveRef.current = true;
+      saveTimerRef.current = window.setTimeout(() => {
+        hasPendingDbSaveRef.current = false;
+        db.saveProgress(state).catch(() => {
+          // ignore sqlite background sync errors cleanly
+        });
+      }, 220);
+
+      return () => {
+        window.clearTimeout(saveTimerRef.current);
+      };
+    }
+
+    savePersistedJson(STORAGE_KEY, state);
   }, [state]);
 
-  // Gently accumulate study minutes while tab is active (mirrored to SQLite study_days)
+  // Gently accumulate study minutes only when window is visible, focused, and user is active (<120s idle)
   useEffect(() => {
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        setState((prev) => ({ ...prev, totalMinutes: prev.totalMinutes + 1 }));
-        window.luminaDesktop?.db?.recordStudyMinute(todayKey()).catch(() => {});
+    let cancelled = false;
+    const recordMinuteIfActive = async () => {
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
+      const getIdle = window.luminaDesktop?.getSystemIdleTime;
+      if (getIdle) {
+        try {
+          const idleSec = await getIdle();
+          if (cancelled || idleSec >= 120) return;
+        } catch {
+          // fall back to visibility + focus gate
+        }
       }
+      if (cancelled) return;
+      setState((prev) => ({ ...prev, totalMinutes: prev.totalMinutes + 1 }));
+      window.luminaDesktop?.db?.recordStudyMinute(todayKey()).catch(() => {});
+    };
+
+    const interval = window.setInterval(() => {
+      void recordMinuteIfActive();
     }, 60_000);
-    return () => window.clearInterval(interval);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
   }, []);
 
   const touchActivity = (prev: UserProgressState): Pick<UserProgressState, 'dailyStreak' | 'lastActiveDate'> => {
@@ -279,7 +323,7 @@ export function useProgressStore() {
             timestamp: now,
             resolved: false,
           };
-          nextMistakes = [entry, ...prev.mistakes].slice(0, 80);
+          nextMistakes = [entry, ...prev.mistakes].slice(0, MAX_MISTAKES);
         }
 
         return {
@@ -348,6 +392,16 @@ export function useProgressStore() {
     }));
   }, []);
 
+  /** Idempotently marks a mistake resolved (never toggles back to unresolved). */
+  const markMistakeResolved = useCallback((mistakeId: string) => {
+    setState((prev) => ({
+      ...prev,
+      mistakes: prev.mistakes.map((m) =>
+        m.id === mistakeId ? { ...m, resolved: true } : m
+      ),
+    }));
+  }, []);
+
   const deleteMistake = useCallback((mistakeId: string) => {
     window.luminaDesktop?.db?.deleteMistake(mistakeId).catch(() => {});
     setState((prev) => ({
@@ -386,27 +440,71 @@ export function useProgressStore() {
     return JSON.stringify(state, null, 2);
   }, [state]);
 
+  const exportFullBackupJson = useCallback(async (): Promise<string> => {
+    const db = window.luminaDesktop?.db;
+    if (db?.exportFullBackup) {
+      const full = await db.exportFullBackup();
+      return JSON.stringify(full, null, 2);
+    }
+    return JSON.stringify(state, null, 2);
+  }, [state]);
+
   const importJson = useCallback((raw: string): boolean => {
     try {
-      const parsed = JSON.parse(raw) as Partial<UserProgressState>;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object') return false;
+
+      // Full SQLite backup format (`lumina-full-backup-v1`)
       if (
-        !parsed ||
-        typeof parsed !== 'object' ||
-        !parsed.skills ||
-        typeof parsed.skills !== 'object' ||
-        Array.isArray(parsed.skills)
+        parsed.format === 'lumina-full-backup-v1' &&
+        parsed.progress &&
+        typeof parsed.progress === 'object'
+      ) {
+        const prog = parsed.progress as Partial<UserProgressState>;
+        if (!prog.skills || typeof prog.skills !== 'object' || Array.isArray(prog.skills)) {
+          return false;
+        }
+        const next = normalizeProgressState(prog);
+        hydratedRef.current = true;
+        window.clearTimeout(saveTimerRef.current);
+        hasPendingDbSaveRef.current = false;
+        skipNextSaveRef.current = true;
+        setState(next);
+
+        const db = window.luminaDesktop?.db;
+        if (db?.importFullBackup) {
+          db.importFullBackup(parsed as unknown as DbFullBackup).catch(() => {});
+        } else if (db?.saveProgress) {
+          db.saveProgress(next, true).catch(() => {});
+        } else {
+          savePersistedJson(STORAGE_KEY, next);
+        }
+        return true;
+      }
+
+      // Progress-only JSON snapshot format
+      const snap = parsed as Partial<UserProgressState>;
+      if (
+        !snap.skills ||
+        typeof snap.skills !== 'object' ||
+        Array.isArray(snap.skills)
       ) {
         return false;
       }
-      const next: UserProgressState = {
-        ...DEFAULT_STATE,
-        ...parsed,
-        skills: parsed.skills,
-        mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
-      };
+      const next = normalizeProgressState(snap);
       hydratedRef.current = true;
+      window.clearTimeout(saveTimerRef.current);
+      hasPendingDbSaveRef.current = false;
+      skipNextSaveRef.current = true;
       setState(next);
-      window.luminaDesktop?.db?.saveProgress(next).catch(() => {});
+
+      const db = window.luminaDesktop?.db;
+      if (db?.saveProgress) {
+        // replaceAll = true prevents stale SQLite skills/mistakes from resurrecting
+        db.saveProgress(next, true).catch(() => {});
+      } else {
+        savePersistedJson(STORAGE_KEY, next);
+      }
       return true;
     } catch {
       return false;
@@ -416,11 +514,22 @@ export function useProgressStore() {
   const resetProgress = useCallback(() => {
     hydratedRef.current = true;
     window.clearTimeout(saveTimerRef.current);
+    hasPendingDbSaveRef.current = false;
     const fresh: UserProgressState = { ...DEFAULT_STATE, skills: {}, mistakes: [] };
     skipNextSaveRef.current = true;
     setState(fresh);
-    savePersistedJson(STORAGE_KEY, fresh);
-    window.luminaDesktop?.db?.resetProgress().catch(() => {});
+
+    const db = window.luminaDesktop?.db;
+    if (db) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+      } catch {
+        // ignore quota errors
+      }
+      db.resetProgress().catch(() => {});
+    } else {
+      savePersistedJson(STORAGE_KEY, fresh);
+    }
   }, []);
 
   const dueReviewSkillIds = Object.values(state.skills)
@@ -435,9 +544,11 @@ export function useProgressStore() {
     toggleChallenge,
     setAhaNote,
     resolveMistake,
+    markMistakeResolved,
     deleteMistake,
     completePlacement,
     exportJson,
+    exportFullBackupJson,
     importJson,
     resetProgress,
     dueReviewSkillIds,

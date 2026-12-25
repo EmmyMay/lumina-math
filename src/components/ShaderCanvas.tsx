@@ -105,6 +105,8 @@ export function ShaderCanvas({
     }
 
     let program: WebGLProgram | null = null;
+    let vs: WebGLShader | null = null;
+    let fs: WebGLShader | null = null;
     let vao: WebGLVertexArrayObject | null = null;
     let vbo: WebGLBuffer | null = null;
     let rafId = 0;
@@ -113,18 +115,22 @@ export function ShaderCanvas({
     let disposed = false;
 
     try {
-      const vs = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER_ES300);
-      const fs = compileShader(gl, gl.FRAGMENT_SHADER, fragmentShader);
+      vs = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER_ES300);
+      fs = compileShader(gl, gl.FRAGMENT_SHADER, fragmentShader);
       program = gl.createProgram();
       if (!program) throw new Error('Unable to create WebGL2 program');
       gl.attachShader(program, vs);
       gl.attachShader(program, fs);
       gl.linkProgram(program);
       gl.deleteShader(vs);
+      vs = null;
       gl.deleteShader(fs);
+      fs = null;
 
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
         const info = gl.getProgramInfoLog(program) || 'Program link failed';
+        gl.deleteProgram(program);
+        program = null;
         throw new Error(info);
       }
 
@@ -292,6 +298,13 @@ export function ShaderCanvas({
         }
       };
     } catch (err) {
+      if (!gl.isContextLost()) {
+        if (vs) gl.deleteShader(vs);
+        if (fs) gl.deleteShader(fs);
+        if (vbo) gl.deleteBuffer(vbo);
+        if (vao) gl.deleteVertexArray(vao);
+        if (program) gl.deleteProgram(program);
+      }
       setError(err instanceof Error ? err.message : 'Shader initialization error');
       return () => {
         disposed = true;

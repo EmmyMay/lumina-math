@@ -317,6 +317,9 @@ export const LinearWarpLab: React.FC<LabProps> = ({ preset, skillId, onMilestone
   const [activeHandle, setActiveHandle] = useState<0 | 1 | 2>(0);
 
   const stageWrapRef = useRef<HTMLDivElement | null>(null);
+  const matRef = useRef<Matrix2>(mat);
+  matRef.current = mat;
+  const cachedAspectRef = useRef<number>(1.6);
   const dragHandleRef = useRef<0 | 1 | 2>(0);
   const animRafRef = useRef<number>(0);
   const milestonesFiredRef = useRef<Set<number>>(new Set());
@@ -349,20 +352,17 @@ export const LinearWarpLab: React.FC<LabProps> = ({ preset, skillId, onMilestone
     cancelAnimationFrame(animRafRef.current);
     const startTime = performance.now();
     const duration = 360;
-    let startMat: Matrix2 | null = null;
+    const startMat: Matrix2 = { ...matRef.current };
 
     const step = (now: number) => {
       const t = Math.min(1, (now - startTime) / duration);
       // Cubic ease-out
       const ease = 1 - Math.pow(1 - t, 3);
-      setMat((curr) => {
-        if (!startMat) startMat = curr;
-        return {
-          a: startMat.a + (target.a - startMat.a) * ease,
-          b: startMat.b + (target.b - startMat.b) * ease,
-          c: startMat.c + (target.c - startMat.c) * ease,
-          d: startMat.d + (target.d - startMat.d) * ease,
-        };
+      setMat({
+        a: startMat.a + (target.a - startMat.a) * ease,
+        b: startMat.b + (target.b - startMat.b) * ease,
+        c: startMat.c + (target.c - startMat.c) * ease,
+        d: startMat.d + (target.d - startMat.d) * ease,
       });
       if (t < 1) {
         animRafRef.current = requestAnimationFrame(step);
@@ -374,9 +374,7 @@ export const LinearWarpLab: React.FC<LabProps> = ({ preset, skillId, onMilestone
   }, []);
 
   const toWorld = (nx: number, ny: number): [number, number] => {
-    const el = stageWrapRef.current;
-    const aspect = el ? el.getBoundingClientRect().width / Math.max(1, el.getBoundingClientRect().height) : 1.6;
-    const halfW = WORLD_HALF_H * aspect;
+    const halfW = WORLD_HALF_H * cachedAspectRef.current;
     return [(nx * 2 - 1) * halfW, (ny * 2 - 1) * WORLD_HALF_H];
   };
 
@@ -388,15 +386,23 @@ export const LinearWarpLab: React.FC<LabProps> = ({ preset, skillId, onMilestone
   const handlePointerDown = useCallback(
     (nx: number, ny: number) => {
       cancelAnimationFrame(animRafRef.current);
+      const el = stageWrapRef.current?.querySelector('canvas') ?? stageWrapRef.current;
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          cachedAspectRef.current = rect.width / Math.max(1, rect.height);
+        }
+      }
       const [wx, wy] = toWorld(nx, ny);
-      const di = Math.hypot(wx - mat.a, wy - mat.c);
-      const dj = Math.hypot(wx - mat.b, wy - mat.d);
+      const curr = matRef.current;
+      const di = Math.hypot(wx - curr.a, wy - curr.c);
+      const dj = Math.hypot(wx - curr.b, wy - curr.d);
       const chosen: 1 | 2 = di <= dj ? 1 : 2;
       dragHandleRef.current = chosen;
       setActiveHandle(chosen);
       fireMilestone(0);
     },
-    [mat, fireMilestone]
+    [fireMilestone]
   );
 
   const handlePointerMove = useCallback(
@@ -531,7 +537,7 @@ export const LinearWarpLab: React.FC<LabProps> = ({ preset, skillId, onMilestone
 
         <label className="slider-control">
           <div className="slider-header">
-            <span style={{ color: 'var(--accent-warm)' }}>ĵₓ (b)</span>
+            <span style={{ color: 'var(--accent-orange)' }}>ĵₓ (b)</span>
             <span className="slider-val">{mat.b.toFixed(2)}</span>
           </div>
           <input
@@ -546,7 +552,7 @@ export const LinearWarpLab: React.FC<LabProps> = ({ preset, skillId, onMilestone
 
         <label className="slider-control">
           <div className="slider-header">
-            <span style={{ color: 'var(--accent-warm)' }}>ĵᵧ (d)</span>
+            <span style={{ color: 'var(--accent-orange)' }}>ĵᵧ (d)</span>
             <span className="slider-val">{mat.d.toFixed(2)}</span>
           </div>
           <input

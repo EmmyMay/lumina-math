@@ -197,10 +197,12 @@ export const CalculusSurface3D: React.FC<
             })
           );
           planeMesh.rotation.x = -Math.PI / 2;
+          const tmpPlaneGeo = new THREE.PlaneGeometry(1.55, 1.55);
           const planeBorder = new THREE.LineSegments(
-            new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.55, 1.55)),
+            new THREE.EdgesGeometry(tmpPlaneGeo),
             new THREE.LineBasicMaterial({ color: 0xfde68a })
           );
+          tmpPlaneGeo.dispose();
           planeBorder.rotation.x = -Math.PI / 2;
           tangentGroup.add(planeMesh, planeBorder);
 
@@ -295,6 +297,7 @@ export const CalculusSurface3D: React.FC<
 
           const up = new THREE.Vector3(0, 1, 0);
           const normal = new THREE.Vector3();
+          const gradDir = new THREE.Vector3();
           const quat = new THREE.Quaternion();
 
           return {
@@ -333,8 +336,8 @@ export const CalculusSurface3D: React.FC<
                 } else {
                   gradArrow.visible = true;
                   gradArrow.position.set(s.x0, h + 0.03, s.y0);
-                  const dir = new THREE.Vector3(gx, gx * gx + gy * gy, gy).normalize();
-                  gradArrow.setDirection(dir);
+                  gradDir.set(gx, gx * gx + gy * gy, gy).normalize();
+                  gradArrow.setDirection(gradDir);
                   gradArrow.setLength(Math.min(1.35, 0.35 + gMag * 0.55), 0.2, 0.11);
                 }
               }
@@ -419,7 +422,7 @@ export const CalculusSurface3D: React.FC<
               </div>
               <div className="slider-header" style={{ marginTop: '2px' }}>
                 <span>Steepness |∇f|</span>
-                <span className="slider-val" style={{ color: '#fbbf24' }}>
+                <span className="slider-val" style={{ color: 'var(--chart-amber, light-dark(#b45309, #fbbf24))' }}>
                   {gradMag.toFixed(2)}
                 </span>
               </div>

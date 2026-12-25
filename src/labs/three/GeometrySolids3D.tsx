@@ -199,10 +199,12 @@ export const GeometrySolids3D: React.FC<
             })
           );
           slicePlaneMesh.rotation.x = -Math.PI / 2;
+          const tmpSlicePlaneGeo = new THREE.PlaneGeometry(4.4, 4.4);
           const sliceBorder = new THREE.LineSegments(
-            new THREE.EdgesGeometry(new THREE.PlaneGeometry(4.4, 4.4)),
+            new THREE.EdgesGeometry(tmpSlicePlaneGeo),
             new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.8 })
           );
+          tmpSlicePlaneGeo.dispose();
           sliceBorder.rotation.x = -Math.PI / 2;
           slicePlaneGroup.add(slicePlaneMesh, sliceBorder);
           conicGroup.add(slicePlaneGroup);
@@ -231,10 +233,12 @@ export const GeometrySolids3D: React.FC<
               depthWrite: false,
             })
           );
+          const tmpBoxGeo = new THREE.BoxGeometry(1, 1, 1);
           const boxEdges = new THREE.LineSegments(
-            new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+            new THREE.EdgesGeometry(tmpBoxGeo),
             new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.7 })
           );
+          tmpBoxGeo.dispose();
           pythGroup.add(boxMesh, boxEdges);
 
           const floorTriGeo = new THREE.BufferGeometry();
@@ -477,7 +481,7 @@ export const GeometrySolids3D: React.FC<
           <>
             <label className="slider-control">
               <div className="slider-header">
-                <span style={{ color: '#38bdf8' }}>Width a</span>
+                <span style={{ color: 'var(--chart-blue, light-dark(#0284c7, #38bdf8))' }}>Width a</span>
                 <span className="slider-val">{a.toFixed(1)}</span>
               </div>
               <input
@@ -492,7 +496,7 @@ export const GeometrySolids3D: React.FC<
 
             <label className="slider-control">
               <div className="slider-header">
-                <span style={{ color: '#fbbf24' }}>Depth b</span>
+                <span style={{ color: 'var(--chart-amber, light-dark(#b45309, #fbbf24))' }}>Depth b</span>
                 <span className="slider-val">{b.toFixed(1)}</span>
               </div>
               <input
@@ -507,7 +511,7 @@ export const GeometrySolids3D: React.FC<
 
             <label className="slider-control">
               <div className="slider-header">
-                <span style={{ color: '#c084fc' }}>Height c</span>
+                <span style={{ color: 'var(--chart-purple, light-dark(#7e22ce, #c084fc))' }}>Height c</span>
                 <span className="slider-val">{c.toFixed(1)}</span>
               </div>
               <input

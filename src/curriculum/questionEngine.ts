@@ -509,7 +509,7 @@ const genT0PrimesMod: SkillGenerator = (tier) => {
 const genT1Variables: SkillGenerator = (tier) => {
   if (tier === 1) {
     const a = randInt(2, 6);
-    const b = randInt(-7, 9);
+    const b = randInt(-7, 9) || 3;
     const x = randInt(1, 6);
     const ans = a * x + b;
     return {
@@ -533,7 +533,7 @@ const genT1Variables: SkillGenerator = (tier) => {
 
   if (tier === 2) {
     const a = randInt(2, 5);
-    const b = randInt(-4, 6);
+    const b = randInt(-4, 6) || 2;
     const c = randInt(1, 8);
     const x = randInt(-3, 5);
     const ans = a * (x + b) - c;
@@ -1085,6 +1085,7 @@ const genT2Quadratics: SkillGenerator = (tier) => {
     const c = r1 * r2;
     const bPart = b === 0 ? '' : b > 0 ? `+ ${b === 1 ? '' : b}x` : `- ${Math.abs(b) === 1 ? '' : Math.abs(b)}x`;
     const cPart = c === 0 ? '' : fmtSigned(c);
+    const fmtRootFactor = (r: number) => (r === 0 ? 'x' : `(x ${fmtSigned(-r)})`);
     return {
       id: makeId('t2-quadratics', tier),
       skillId: 't2-quadratics',
@@ -1097,7 +1098,7 @@ const genT2Quadratics: SkillGenerator = (tier) => {
       displayAnswerLatex: `${r2}`,
       visualHint: `Look for two numbers that multiply to $${c}$ and add to $${b}$, then flip their signs to read the roots!`,
       walkthroughSteps: [
-        `Factor the quadratic: $(x ${fmtSigned(-r1)})(x ${fmtSigned(-r2)}) = 0$.`,
+        `Factor the quadratic: $${fmtRootFactor(r1)}${fmtRootFactor(r2)} = 0$.`,
         `The two roots are $x = ${r1}$ and $x = ${r2}$.`,
         `The larger root is $${r2}$.`,
       ],
@@ -3075,7 +3076,7 @@ const genT7Distributions: SkillGenerator = (tier) => {
 };
 
 // ---------------------------------------------------------------------------
-// Registry of all 32 skill generators
+// Registry of all 36 skill generators
 // ---------------------------------------------------------------------------
 
 const GENERATORS: Record<string, SkillGenerator> = {

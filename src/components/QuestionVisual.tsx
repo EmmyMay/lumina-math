@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import type { QuestionKind, QuestionVisual as QuestionVisualSpec } from '../types/math';
 import { parsePointPair } from '../utils/mathEval';
 
@@ -12,6 +12,62 @@ interface QuestionVisualProps {
   onChangeValue?: (val: string) => void;
 }
 
+/**
+ * Theme-aware palette for QuestionVisual SVGs using CSS custom properties & light-dark()
+ * so diagrams read cleanly in both Light and Dark modes.
+ */
+const VIS = {
+  bg: 'var(--vis-bg, light-dark(#ffffff, #0b0d13))',
+  border: 'var(--border-control, light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.09)))',
+  grid: 'var(--vis-grid, light-dark(#e2e8f0, #1e293b))',
+  axis: 'var(--vis-axis, light-dark(#64748b, #64748b))',
+  tick: 'var(--vis-tick, light-dark(#475569, #94a3b8))',
+  ink: 'var(--text-primary, light-dark(#1d1d1f, #f5f5f7))',
+  muted: 'var(--text-secondary, light-dark(#475569, #94a3b8))',
+  blue: 'var(--vis-blue, light-dark(#0284c7, #38bdf8))',
+  blueText: 'var(--vis-blue-text, light-dark(#0369a1, #e0f2fe))',
+  green: 'var(--vis-green, light-dark(#059669, #34d399))',
+  greenText: 'var(--vis-green-text, light-dark(#065f46, #a7f3d0))',
+  amber: 'var(--vis-amber, light-dark(#d97706, #fbbf24))',
+  amberText: 'var(--vis-amber-text, light-dark(#92400e, #fde68a))',
+  rose: 'var(--vis-rose, light-dark(#e11d48, #fb7185))',
+  purple: 'var(--vis-purple, light-dark(#7c3aed, #c084fc))',
+  accent: 'var(--accent-primary, light-dark(#007aff, #0a84ff))',
+  pinStroke: 'var(--vis-pin-stroke, light-dark(#ffffff, #ffffff))',
+  panelA: 'var(--vis-panel-a, light-dark(#e2e8f0, #1e293b))',
+  panelB: 'var(--vis-panel-b, light-dark(#f1f5f9, #111827))',
+} as const;
+
+const SVG_SURFACE_STYLE: React.CSSProperties = {
+  background: VIS.bg,
+  borderColor: VIS.border,
+};
+
+function computeNumberLineSteps(span: number, isInteractive: boolean): { tickStep: number; labelStep: number } {
+  if (isInteractive || span <= 16) {
+    return { tickStep: 1, labelStep: 1 };
+  }
+  if (span <= 20) {
+    return { tickStep: 1, labelStep: 2 };
+  }
+  if (span <= 40) {
+    return { tickStep: 2, labelStep: 5 };
+  }
+  if (span <= 100) {
+    return { tickStep: 5, labelStep: 10 };
+  }
+  if (span <= 200) {
+    // e.g. 0..180 degrees -> ticks every 15°, labels at 0, 30, 60, 90, 120, 150, 180 (zero overlap!)
+    return { tickStep: 15, labelStep: 30 };
+  }
+  const rawStep = span / 10;
+  const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const norm = rawStep / mag;
+  const nice = norm <= 1.5 ? 1 : norm <= 3.5 ? 2 : norm <= 7.5 ? 5 : 10;
+  const tickStep = nice * mag;
+  return { tickStep, labelStep: tickStep * 2 };
+}
+
 export const QuestionVisual: React.FC<QuestionVisualProps> = ({
   visual,
   kind,
@@ -21,6 +77,9 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
   showSolution = false,
   onChangeValue,
 }) => {
+  // Unique per-instance clipPath ID so multiple coordinate graphs never collide
+  const graphClipId = useId();
+
   // Interactive tile state for shade-grid questions
   const [shadedTiles, setShadedTiles] = useState<number[]>([]);
   const [hoverPt, setHoverPt] = useState<[number, number] | null>(null);
@@ -51,9 +110,14 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
         ? Number(correctAnswer)
         : null;
 
+    const { tickStep, labelStep } = computeNumberLineSteps(span, isInteractive);
     const ticks: number[] = [];
-    for (let n = min; n <= max; n += 1) ticks.push(n);
-    const labelStep = span > 16 ? 2 : 1;
+    const firstTick = Math.ceil(min / tickStep) * tickStep;
+    for (let n = firstTick; n <= max + 1e-9; n += tickStep) {
+      ticks.push(Math.round(n * 1e6) / 1e6);
+    }
+    if (ticks[0] !== min) ticks.unshift(min);
+    if (ticks[ticks.length - 1] !== max) ticks.push(max);
 
     return (
       <div className="q-visual-card">
@@ -68,7 +132,13 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
           )}
         </div>
 
-        <svg viewBox="0 0 460 106" className="q-visual-svg" role="img" aria-label={label || 'Number line diagram'}>
+        <svg
+          viewBox="0 0 460 106"
+          className="q-visual-svg"
+          style={SVG_SURFACE_STYLE}
+          role="img"
+          aria-label={label || 'Number line diagram'}
+        >
           {/* Zero reference guide */}
           {min <= 0 && max >= 0 && (
             <line
@@ -76,15 +146,15 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
               y1="14"
               x2={toX(0)}
               y2="92"
-              stroke="#fbbf24"
-              strokeOpacity="0.28"
+              stroke={VIS.amber}
+              strokeOpacity="0.32"
               strokeDasharray="3 3"
               strokeWidth="1.4"
             />
           )}
 
           {/* Main axis */}
-          <line x1="14" y1={axisY} x2="446" y2={axisY} stroke="#64748b" strokeWidth="1.8" />
+          <line x1="14" y1={axisY} x2="446" y2={axisY} stroke={VIS.axis} strokeWidth="1.8" />
 
           {/* Optional directed jump arc */}
           {start !== undefined && jump !== undefined && !isInteractive && (
@@ -98,12 +168,19 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
                   <path
                     d={`M ${sx} ${axisY} Q ${midX} ${peakY} ${ex} ${axisY}`}
                     fill="none"
-                    stroke={jump >= 0 ? '#38bdf8' : '#fb7185'}
+                    stroke={jump >= 0 ? VIS.blue : VIS.rose}
                     strokeWidth="2.4"
                     strokeLinecap="round"
                   />
-                  <circle cx={sx} cy={axisY} r="5" fill="#fbbf24" />
-                  <circle cx={ex} cy={axisY} r="5.5" fill={jump >= 0 ? '#38bdf8' : '#fb7185'} stroke="#ffffff" strokeWidth="1.5" />
+                  <circle cx={sx} cy={axisY} r="5" fill={VIS.amber} />
+                  <circle
+                    cx={ex}
+                    cy={axisY}
+                    r="5.5"
+                    fill={jump >= 0 ? VIS.blue : VIS.rose}
+                    stroke={VIS.pinStroke}
+                    strokeWidth="1.5"
+                  />
                 </g>
               );
             })()
@@ -112,8 +189,8 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
           {/* Start pin when interactive & start provided */}
           {isInteractive && start !== undefined && (
             <g>
-              <circle cx={toX(start)} cy={axisY} r="5" fill="#fbbf24" />
-              <text x={toX(start)} y={axisY - 14} textAnchor="middle" fill="#fbbf24" fontSize="10.5" fontFamily="var(--font-mono)">
+              <circle cx={toX(start)} cy={axisY} r="5" fill={VIS.amber} />
+              <text x={toX(start)} y={axisY - 14} textAnchor="middle" fill={VIS.amber} fontSize="10.5" fontFamily="var(--font-mono)">
                 start ({start})
               </text>
             </g>
@@ -121,13 +198,17 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
 
           {/* Static highlight dot */}
           {highlight !== undefined && !isInteractive && (
-            <circle cx={toX(highlight)} cy={axisY} r="6.5" fill="#34d399" stroke="#ffffff" strokeWidth="1.8" />
+            <circle cx={toX(highlight)} cy={axisY} r="6.5" fill={VIS.green} stroke={VIS.pinStroke} strokeWidth="1.8" />
           )}
 
-          {/* Integer ticks */}
+          {/* Ticks */}
           {ticks.map((n) => {
             const x = toX(n);
-            const showLbl = n === 0 || (n - min) % labelStep === 0;
+            const showLbl =
+              n === 0 ||
+              n === min ||
+              n === max ||
+              Math.abs(n % labelStep) < 1e-6;
             const isSel = isInteractive && selectedNum === n;
             const isTarget = isInteractive && targetNum === n;
             return (
@@ -146,7 +227,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
                   y1={n === 0 ? axisY - 9 : axisY - 5}
                   x2={x}
                   y2={n === 0 ? axisY + 9 : axisY + 5}
-                  stroke={n === 0 ? '#fbbf24' : '#94a3b8'}
+                  stroke={n === 0 ? VIS.amber : VIS.tick}
                   strokeWidth={n === 0 ? 2 : 1.3}
                 />
                 {showLbl && (
@@ -154,7 +235,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
                     x={x}
                     y={axisY + 24}
                     textAnchor="middle"
-                    fill={isSel ? '#38bdf8' : n === 0 ? '#fbbf24' : '#94a3b8'}
+                    fill={isSel ? VIS.blue : n === 0 ? VIS.amber : VIS.muted}
                     fontSize="10.5"
                     fontWeight={isSel || n === 0 ? 600 : 400}
                     fontFamily="var(--font-mono)"
@@ -163,10 +244,10 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
                   </text>
                 )}
                 {isTarget && (
-                  <circle cx={x} cy={axisY} r="8" fill="#34d399" fillOpacity="0.28" stroke="#34d399" strokeWidth="2" />
+                  <circle cx={x} cy={axisY} r="8" fill={VIS.green} fillOpacity="0.28" stroke={VIS.green} strokeWidth="2" />
                 )}
                 {isSel && (
-                  <circle cx={x} cy={axisY} r="6.5" fill="#0a84ff" stroke="#ffffff" strokeWidth="2" />
+                  <circle cx={x} cy={axisY} r="6.5" fill={VIS.accent} stroke={VIS.pinStroke} strokeWidth="2" />
                 )}
               </g>
             );
@@ -247,8 +328,8 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
       if (compact) {
         return (
           <g key={`${keyPrefix}-compact`}>
-            <rect x={startX} y={44} width="46" height="26" rx="5" fill="#0ea5e9" fillOpacity="0.3" stroke="#38bdf8" strokeWidth="1.5" />
-            <text x={startX + 23} y={61} textAnchor="middle" fill="#e0f2fe" fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="600">
+            <rect x={startX} y={44} width="46" height="26" rx="5" fill={VIS.blue} fillOpacity="0.22" stroke={VIS.blue} strokeWidth="1.5" />
+            <text x={startX + 23} y={61} textAnchor="middle" fill={VIS.blueText} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="600">
               {count}x
             </text>
           </g>
@@ -258,8 +339,8 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
       const boxW = Math.min(20, Math.max(15, step - 3));
       return Array.from({ length: count }, (_, i) => (
         <g key={`${keyPrefix}-${i}`}>
-          <rect x={startX + i * step} y={44} width={boxW} height="26" rx="4" fill="#0ea5e9" fillOpacity="0.3" stroke="#38bdf8" strokeWidth="1.5" />
-          <text x={startX + i * step + boxW / 2} y={61} textAnchor="middle" fill="#e0f2fe" fontSize="11" fontFamily="var(--font-mono)" fontWeight="600">x</text>
+          <rect x={startX + i * step} y={44} width={boxW} height="26" rx="4" fill={VIS.blue} fillOpacity="0.22" stroke={VIS.blue} strokeWidth="1.5" />
+          <text x={startX + i * step + boxW / 2} y={61} textAnchor="middle" fill={VIS.blueText} fontSize="11" fontFamily="var(--font-mono)" fontWeight="600">x</text>
         </g>
       ));
     };
@@ -272,18 +353,18 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
           <span className="q-visual-badge">{label || 'Balanced equation scale'}</span>
           <span className="q-visual-readout tabular">Both pans are equal</span>
         </div>
-        <svg viewBox="0 0 440 112" className="q-visual-svg" role="img" aria-label="Equation balance scale">
-          <polygon points="220,82 204,104 236,104" fill="#fbbf24" fillOpacity="0.25" stroke="#fbbf24" strokeWidth="1.6" />
-          <line x1="64" y1="80" x2="376" y2="80" stroke="#94a3b8" strokeWidth="3" strokeLinecap="round" />
-          <line x1="54" y1="74" x2="188" y2="74" stroke="#38bdf8" strokeWidth="2.4" strokeLinecap="round" />
-          <line x1="252" y1="74" x2="386" y2="74" stroke="#34d399" strokeWidth="2.4" strokeLinecap="round" />
+        <svg viewBox="0 0 440 112" className="q-visual-svg" style={SVG_SURFACE_STYLE} role="img" aria-label="Equation balance scale">
+          <polygon points="220,82 204,104 236,104" fill={VIS.amber} fillOpacity="0.24" stroke={VIS.amber} strokeWidth="1.6" />
+          <line x1="64" y1="80" x2="376" y2="80" stroke={VIS.tick} strokeWidth="3" strokeLinecap="round" />
+          <line x1="54" y1="74" x2="188" y2="74" stroke={VIS.blue} strokeWidth="2.4" strokeLinecap="round" />
+          <line x1="252" y1="74" x2="386" y2="74" stroke={VIS.green} strokeWidth="2.4" strokeLinecap="round" />
 
           {/* Left x blocks */}
           {renderXGroup(leftX, 60, 184, leftUnits > 0, 'lx')}
           {leftUnits > 0 && (
             <g>
-              <rect x="148" y="48" width="36" height="22" rx="5" fill="#fbbf24" fillOpacity="0.24" stroke="#fbbf24" strokeWidth="1.4" />
-              <text x="166" y="63" textAnchor="middle" fill="#fde68a" fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="600">+{leftUnits}</text>
+              <rect x="148" y="48" width="36" height="22" rx="5" fill={VIS.amber} fillOpacity="0.22" stroke={VIS.amber} strokeWidth="1.4" />
+              <text x="166" y="63" textAnchor="middle" fill={VIS.amberText} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="600">+{leftUnits}</text>
             </g>
           )}
 
@@ -291,8 +372,8 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
           {renderXGroup(rightX, 258, 382, showRightBadge, 'rx')}
           {showRightBadge && (
             <g>
-              <rect x={rightX > 0 ? 338 : 292} y="46" width="44" height="24" rx="5" fill="#34d399" fillOpacity="0.24" stroke="#34d399" strokeWidth="1.5" />
-              <text x={rightX > 0 ? 360 : 314} y="62" textAnchor="middle" fill="#a7f3d0" fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">{rightBadgeText}</text>
+              <rect x={rightX > 0 ? 338 : 292} y="46" width="44" height="24" rx="5" fill={VIS.green} fillOpacity="0.22" stroke={VIS.green} strokeWidth="1.5" />
+              <text x={rightX > 0 ? 360 : 314} y="62" textAnchor="middle" fill={VIS.greenText} fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">{rightBadgeText}</text>
             </g>
           )}
         </svg>
@@ -344,7 +425,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
 
     const gridTicks: number[] = [];
     for (let k = min; k <= max; k += 1) gridTicks.push(k);
-    const labelEvery = span > 10 ? 2 : 1;
+    const labelEvery = span > 16 ? 4 : span > 10 ? 2 : 1;
 
     const buildParabolaPath = (a: number, b: number, c: number) => {
       const segs: string[] = [];
@@ -413,6 +494,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
         <svg
           viewBox={`0 0 ${size} ${size}`}
           className={`q-visual-svg q-visual-svg--square ${isInteractive && !disabled ? 'clickable' : ''}`}
+          style={SVG_SURFACE_STYLE}
           role="img"
           aria-label={caption || 'Coordinate plane graph'}
           onClick={handleSvgClick}
@@ -420,7 +502,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
           onMouseLeave={() => setHoverPt(null)}
         >
           <defs>
-            <clipPath id="q-graph-clip">
+            <clipPath id={graphClipId}>
               <rect x={pad} y={pad} width={inner} height={inner} />
             </clipPath>
           </defs>
@@ -428,21 +510,21 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
           {/* Grid lines */}
           {gridTicks.map((k) => (
             <g key={k}>
-              <line x1={toX(k)} y1={pad} x2={toX(k)} y2={size - pad} stroke={k === 0 ? '#64748b' : '#1e293b'} strokeWidth={k === 0 ? 1.6 : 1} />
-              <line x1={pad} y1={toY(k)} x2={size - pad} y2={toY(k)} stroke={k === 0 ? '#64748b' : '#1e293b'} strokeWidth={k === 0 ? 1.6 : 1} />
+              <line x1={toX(k)} y1={pad} x2={toX(k)} y2={size - pad} stroke={k === 0 ? VIS.axis : VIS.grid} strokeWidth={k === 0 ? 1.6 : 1} />
+              <line x1={pad} y1={toY(k)} x2={size - pad} y2={toY(k)} stroke={k === 0 ? VIS.axis : VIS.grid} strokeWidth={k === 0 ? 1.6 : 1} />
               {k !== 0 && k % labelEvery === 0 && (
                 <>
-                  <text x={toX(k)} y={toY(0) + 12} textAnchor="middle" fill="#64748b" fontSize="8.5" fontFamily="var(--font-mono)">{k}</text>
-                  <text x={toX(0) - 7} y={toY(k) + 3} textAnchor="end" fill="#64748b" fontSize="8.5" fontFamily="var(--font-mono)">{k}</text>
+                  <text x={toX(k)} y={toY(0) + 12} textAnchor="middle" fill={VIS.muted} fontSize="8.5" fontFamily="var(--font-mono)">{k}</text>
+                  <text x={toX(0) - 7} y={toY(k) + 3} textAnchor="end" fill={VIS.muted} fontSize="8.5" fontFamily="var(--font-mono)">{k}</text>
                 </>
               )}
             </g>
           ))}
 
           {/* Clipped mathematical objects */}
-          <g clipPath="url(#q-graph-clip)">
+          <g clipPath={`url(#${graphClipId})`}>
             {shadeArea && (
-              <polygon points={buildShadePoly()} fill="#34d399" fillOpacity="0.26" stroke="#34d399" strokeWidth="1.2" />
+              <polygon points={buildShadePoly()} fill={VIS.green} fillOpacity="0.26" stroke={VIS.green} strokeWidth="1.2" />
             )}
 
             {lines?.map((ln, idx) => (
@@ -452,7 +534,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
                 y1={toY(ln.m * min + ln.b)}
                 x2={toX(max)}
                 y2={toY(ln.m * max + ln.b)}
-                stroke={ln.color || (idx === 0 ? '#38bdf8' : '#fbbf24')}
+                stroke={ln.color || (idx === 0 ? VIS.blue : VIS.amber)}
                 strokeWidth="2.4"
               />
             ))}
@@ -461,7 +543,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
               <path
                 d={buildParabolaPath(parabola.a, parabola.b, parabola.c)}
                 fill="none"
-                stroke={parabola.color || '#c084fc'}
+                stroke={parabola.color || VIS.purple}
                 strokeWidth="2.4"
               />
             )}
@@ -470,7 +552,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
               <path
                 d={buildExpPath(expCurve.base, expCurve.scale ?? 1)}
                 fill="none"
-                stroke={expCurve.color || '#34d399'}
+                stroke={expCurve.color || VIS.green}
                 strokeWidth="2.4"
               />
             )}
@@ -482,7 +564,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
                   y1={toY(riseRun.y1)}
                   x2={toX(riseRun.x2)}
                   y2={toY(riseRun.y1)}
-                  stroke="#fbbf24"
+                  stroke={VIS.amber}
                   strokeWidth="1.8"
                   strokeDasharray="3 3"
                 />
@@ -491,7 +573,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
                   y1={toY(riseRun.y1)}
                   x2={toX(riseRun.x2)}
                   y2={toY(riseRun.y2)}
-                  stroke="#34d399"
+                  stroke={VIS.green}
                   strokeWidth="1.8"
                   strokeDasharray="3 3"
                 />
@@ -502,9 +584,9 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
           {/* Static points */}
           {points?.map((pt, idx) => (
             <g key={idx}>
-              <circle cx={toX(pt.x)} cy={toY(pt.y)} r="4.8" fill={pt.color || '#fbbf24'} stroke="#ffffff" strokeWidth="1.4" />
+              <circle cx={toX(pt.x)} cy={toY(pt.y)} r="4.8" fill={pt.color || VIS.amber} stroke={VIS.pinStroke} strokeWidth="1.4" />
               {pt.label && (
-                <text x={toX(pt.x) + 8} y={toY(pt.y) - 6} fill="#e2e8f0" fontSize="10" fontFamily="var(--font-mono)">
+                <text x={toX(pt.x) + 8} y={toY(pt.y) - 6} fill={VIS.ink} fontSize="10" fontFamily="var(--font-mono)" fontWeight="500">
                   {pt.label}
                 </text>
               )}
@@ -513,13 +595,13 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
 
           {/* Interactive hover ghost & selected / target pins */}
           {isInteractive && hoverPt && !disabled && (
-            <circle cx={toX(hoverPt[0])} cy={toY(hoverPt[1])} r="6" fill="#0a84ff" fillOpacity="0.28" stroke="#38bdf8" strokeWidth="1.2" />
+            <circle cx={toX(hoverPt[0])} cy={toY(hoverPt[1])} r="6" fill={VIS.accent} fillOpacity="0.28" stroke={VIS.blue} strokeWidth="1.2" />
           )}
           {targetPt && (
-            <circle cx={toX(targetPt[0])} cy={toY(targetPt[1])} r="8" fill="#34d399" fillOpacity="0.3" stroke="#34d399" strokeWidth="2" />
+            <circle cx={toX(targetPt[0])} cy={toY(targetPt[1])} r="8" fill={VIS.green} fillOpacity="0.3" stroke={VIS.green} strokeWidth="2" />
           )}
           {selectedPt && (
-            <circle cx={toX(selectedPt[0])} cy={toY(selectedPt[1])} r="5.5" fill="#0a84ff" stroke="#ffffff" strokeWidth="1.8" />
+            <circle cx={toX(selectedPt[0])} cy={toY(selectedPt[1])} r="5.5" fill={VIS.accent} stroke={VIS.pinStroke} strokeWidth="1.8" />
           )}
         </svg>
       </div>
@@ -527,10 +609,62 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
   }
 
   /* -------------------------------------------------------------------------
-     5. RIGHT TRIANGLE (Geometry & Trig)
+     5. TRIANGLE (Right triangle OR oblique interior-angles triangle)
      ------------------------------------------------------------------------- */
   if (visual.type === 'right-triangle') {
     const { aLabel, bLabel, cLabel, angleLabel, aRatio = 4, bRatio = 3, hideRightAngle = false } = visual;
+
+    // When hideRightAngle is set (e.g. interior-angle sum questions), draw a true
+    // non-right oblique triangle with interior vertex angle arcs and labels rather
+    // than placing degree measures on the sides of a 90° triangle.
+    if (hideRightAngle) {
+      const blX = 92;
+      const blY = 132;
+      const brX = 292;
+      const brY = 132;
+      const topX = 166;
+      const topY = 24;
+
+      return (
+        <div className="q-visual-card">
+          <svg
+            viewBox="0 0 380 156"
+            className="q-visual-svg"
+            style={SVG_SURFACE_STYLE}
+            role="img"
+            aria-label="Triangle interior angles diagram"
+          >
+            <polygon
+              points={`${blX},${blY} ${brX},${brY} ${topX},${topY}`}
+              fill={VIS.green}
+              fillOpacity="0.14"
+              stroke={VIS.green}
+              strokeWidth="2.4"
+              strokeLinejoin="round"
+            />
+
+            {/* Interior arc at bottom-left vertex */}
+            <path d={`M ${blX + 24} ${blY} A 24 24 0 0 0 ${blX + 13} ${blY - 20}`} fill="none" stroke={VIS.blue} strokeWidth="1.8" />
+            <text x={blX + 34} y={blY - 8} textAnchor="start" fill={VIS.blue} fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">
+              {aLabel}
+            </text>
+
+            {/* Interior arc at bottom-right vertex */}
+            <path d={`M ${brX - 24} ${brY} A 24 24 0 0 1 ${brX - 18} ${blY - 16}`} fill="none" stroke={VIS.amber} strokeWidth="1.8" />
+            <text x={brX - 34} y={brY - 8} textAnchor="end" fill={VIS.amber} fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">
+              {bLabel}
+            </text>
+
+            {/* Interior arc at top apex vertex */}
+            <path d={`M ${topX - 13} ${topY + 20} A 22 22 0 0 0 ${topX + 16} ${topY + 15}`} fill="none" stroke={VIS.rose} strokeWidth="1.8" />
+            <text x={topX + 3} y={topY + 38} textAnchor="middle" fill={VIS.rose} fontSize="12.5" fontFamily="var(--font-mono)" fontWeight="700">
+              {cLabel}
+            </text>
+          </svg>
+        </div>
+      );
+    }
+
     const scale = 135 / Math.max(aRatio, bRatio, 1);
     const w = Math.max(70, Math.min(185, aRatio * scale));
     const h = Math.max(60, Math.min(110, bRatio * scale));
@@ -541,31 +675,29 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
 
     return (
       <div className="q-visual-card">
-        <svg viewBox="0 0 380 156" className="q-visual-svg" role="img" aria-label={hideRightAngle ? 'Triangle diagram' : 'Right triangle diagram'}>
-          <polygon points={`${x0},${y0} ${xA},${y0} ${x0},${yB}`} fill="#34d399" fillOpacity="0.16" stroke="#34d399" strokeWidth="2.4" strokeLinejoin="round" />
-          {/* Right angle square (only for genuine right triangles) */}
-          {!hideRightAngle && (
-            <rect x={x0} y={y0 - 12} width="12" height="12" fill="none" stroke="#94a3b8" strokeWidth="1.4" />
-          )}
+        <svg viewBox="0 0 380 156" className="q-visual-svg" style={SVG_SURFACE_STYLE} role="img" aria-label="Right triangle diagram">
+          <polygon points={`${x0},${y0} ${xA},${y0} ${x0},${yB}`} fill={VIS.green} fillOpacity="0.14" stroke={VIS.green} strokeWidth="2.4" strokeLinejoin="round" />
+          {/* Right angle square */}
+          <rect x={x0} y={y0 - 12} width="12" height="12" fill="none" stroke={VIS.tick} strokeWidth="1.4" />
 
           {/* Optional angle arc at bottom-right vertex */}
           {angleLabel && (
             <g>
-              <path d={`M ${xA - 24} ${y0} A 24 24 0 0 0 ${xA - 20} ${y0 - 14}`} fill="none" stroke="#fbbf24" strokeWidth="1.8" />
-              <text x={xA - 42} y={y0 - 8} fill="#fbbf24" fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="600">
+              <path d={`M ${xA - 24} ${y0} A 24 24 0 0 0 ${xA - 20} ${y0 - 14}`} fill="none" stroke={VIS.amber} strokeWidth="1.8" />
+              <text x={xA - 42} y={y0 - 8} fill={VIS.amber} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="600">
                 {angleLabel}
               </text>
             </g>
           )}
 
           {/* Side labels */}
-          <text x={(x0 + xA) / 2} y={y0 + 18} textAnchor="middle" fill="#38bdf8" fontSize="12.5" fontFamily="var(--font-mono)" fontWeight="600">
+          <text x={(x0 + xA) / 2} y={y0 + 18} textAnchor="middle" fill={VIS.blue} fontSize="12.5" fontFamily="var(--font-mono)" fontWeight="600">
             {aLabel}
           </text>
-          <text x={x0 - 12} y={(y0 + yB) / 2 + 4} textAnchor="end" fill="#fbbf24" fontSize="12.5" fontFamily="var(--font-mono)" fontWeight="600">
+          <text x={x0 - 12} y={(y0 + yB) / 2 + 4} textAnchor="end" fill={VIS.amber} fontSize="12.5" fontFamily="var(--font-mono)" fontWeight="600">
             {bLabel}
           </text>
-          <text x={(x0 + xA) / 2 + 16} y={(y0 + yB) / 2 - 8} textAnchor="start" fill="#34d399" fontSize="12.5" fontFamily="var(--font-mono)" fontWeight="600">
+          <text x={(x0 + xA) / 2 + 16} y={(y0 + yB) / 2 - 8} textAnchor="start" fill={VIS.green} fontSize="12.5" fontFamily="var(--font-mono)" fontWeight="600">
             {cLabel}
           </text>
         </svg>
@@ -588,16 +720,22 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
 
     return (
       <div className="q-visual-card">
-        <svg viewBox="0 0 380 168" className="q-visual-svg" role="img" aria-label={isCircleGeo ? 'Circle radius and circumference diagram' : `Unit circle at ${angleDeg} degrees`}>
-          <line x1={cx - r - 24} y1={cy} x2={cx + r + 24} y2={cy} stroke="#334155" strokeWidth="1.2" />
-          <line x1={cx} y1={cy - r - 18} x2={cx} y2={cy + r + 18} stroke="#334155" strokeWidth="1.2" />
+        <svg
+          viewBox="0 0 380 168"
+          className="q-visual-svg"
+          style={SVG_SURFACE_STYLE}
+          role="img"
+          aria-label={isCircleGeo ? 'Circle radius and circumference diagram' : `Unit circle at ${angleDeg} degrees`}
+        >
+          <line x1={cx - r - 24} y1={cy} x2={cx + r + 24} y2={cy} stroke={VIS.grid} strokeWidth="1.2" />
+          <line x1={cx} y1={cy - r - 18} x2={cx} y2={cy + r + 18} stroke={VIS.grid} strokeWidth="1.2" />
           <circle
             cx={cx}
             cy={cy}
             r={r}
-            fill={isCircleGeo ? '#38bdf8' : 'none'}
+            fill={isCircleGeo ? VIS.blue : 'none'}
             fillOpacity={isCircleGeo ? 0.12 : 0}
-            stroke={isCircleGeo ? '#38bdf8' : '#64748b'}
+            stroke={isCircleGeo ? VIS.blue : VIS.axis}
             strokeWidth={isCircleGeo ? 2.2 : 1.8}
           />
 
@@ -609,7 +747,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
                 y1={cy}
                 x2={px}
                 y2={cy}
-                stroke="#38bdf8"
+                stroke={VIS.blue}
                 strokeWidth={highlight === 'cos' || highlight === 'both' ? 3 : 1.6}
                 strokeOpacity={highlight === 'sin' ? 0.45 : 1}
               />
@@ -619,38 +757,38 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
                 y1={cy}
                 x2={px}
                 y2={py}
-                stroke="#fb7185"
+                stroke={VIS.rose}
                 strokeWidth={highlight === 'sin' || highlight === 'both' ? 3 : 1.6}
                 strokeOpacity={highlight === 'cos' ? 0.45 : 1}
               />
             </>
           )}
           {/* Radius arm */}
-          <line x1={cx} y1={cy} x2={px} y2={py} stroke={isCircleGeo ? '#fbbf24' : '#f8fafc'} strokeWidth="2.4" />
-          <circle cx={cx} cy={cy} r="3.5" fill="#fbbf24" />
-          <circle cx={px} cy={py} r="5" fill="#ffffff" stroke={isCircleGeo ? '#38bdf8' : '#fb7185'} strokeWidth="2" />
+          <line x1={cx} y1={cy} x2={px} y2={py} stroke={isCircleGeo ? VIS.amber : VIS.ink} strokeWidth="2.4" />
+          <circle cx={cx} cy={cy} r="3.5" fill={VIS.amber} />
+          <circle cx={px} cy={py} r="5" fill={VIS.pinStroke} stroke={isCircleGeo ? VIS.blue : VIS.rose} strokeWidth="2" />
 
           {isCircleGeo ? (
             <>
-              <text x="275" y="72" fill="#fbbf24" fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">
+              <text x="275" y="72" fill={VIS.amber} fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">
                 {radiusLabel || 'r = radius'}
               </text>
-              <text x="275" y="92" fill="#38bdf8" fontSize="11" fontFamily="var(--font-mono)">
+              <text x="275" y="92" fill={VIS.blue} fontSize="11" fontFamily="var(--font-mono)">
                 C = 2πr
               </text>
-              <text x="275" y="110" fill="#34d399" fontSize="11" fontFamily="var(--font-mono)">
+              <text x="275" y="110" fill={VIS.green} fontSize="11" fontFamily="var(--font-mono)">
                 A = πr²
               </text>
             </>
           ) : (
             <>
-              <text x="275" y="64" fill="#fbbf24" fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">
+              <text x="275" y="64" fill={VIS.amber} fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">
                 θ = {angleDeg}°
               </text>
-              <text x="275" y="84" fill="#38bdf8" fontSize="11" fontFamily="var(--font-mono)">
+              <text x="275" y="84" fill={VIS.blue} fontSize="11" fontFamily="var(--font-mono)">
                 x = cos(θ)
               </text>
-              <text x="275" y="102" fill="#fb7185" fontSize="11" fontFamily="var(--font-mono)">
+              <text x="275" y="102" fill={VIS.rose} fontSize="11" fontFamily="var(--font-mono)">
                 y = sin(θ)
               </text>
             </>
@@ -687,20 +825,20 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
 
     return (
       <div className="q-visual-card">
-        <svg viewBox={`0 0 ${size} ${size}`} className="q-visual-svg q-visual-svg--square" role="img" aria-label="2D vector diagram">
+        <svg viewBox={`0 0 ${size} ${size}`} className="q-visual-svg q-visual-svg--square" style={SVG_SURFACE_STYLE} role="img" aria-label="2D vector diagram">
           {Array.from({ length: max - min + 1 }, (_, i) => min + i).map((k) => (
             <g key={k}>
-              <line x1={toX(k)} y1={pad} x2={toX(k)} y2={size - pad} stroke={k === 0 ? '#64748b' : '#1e293b'} strokeWidth={k === 0 ? 1.5 : 1} />
-              <line x1={pad} y1={toY(k)} x2={size - pad} y2={toY(k)} stroke={k === 0 ? '#64748b' : '#1e293b'} strokeWidth={k === 0 ? 1.5 : 1} />
+              <line x1={toX(k)} y1={pad} x2={toX(k)} y2={size - pad} stroke={k === 0 ? VIS.axis : VIS.grid} strokeWidth={k === 0 ? 1.5 : 1} />
+              <line x1={pad} y1={toY(k)} x2={size - pad} y2={toY(k)} stroke={k === 0 ? VIS.axis : VIS.grid} strokeWidth={k === 0 ? 1.5 : 1} />
             </g>
           ))}
 
           {showParallelogram && vectors.length >= 2 && (
             <polygon
               points={`${toX(0)},${toY(0)} ${toX(vectors[0].x)},${toY(vectors[0].y)} ${toX(vectors[0].x + vectors[1].x)},${toY(vectors[0].y + vectors[1].y)} ${toX(vectors[1].x)},${toY(vectors[1].y)}`}
-              fill="#34d399"
+              fill={VIS.green}
               fillOpacity="0.22"
-              stroke="#34d399"
+              stroke={VIS.green}
               strokeWidth="1.4"
             />
           )}
@@ -728,7 +866,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
               </g>
             );
           })}
-          <circle cx={toX(0)} cy={toY(0)} r="3.5" fill="#ffffff" />
+          <circle cx={toX(0)} cy={toY(0)} r="3.5" fill={VIS.ink} />
         </svg>
       </div>
     );
@@ -762,14 +900,14 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
           <span className="q-visual-badge">{caption || 'Normal distribution'}</span>
           <span className="q-visual-readout tabular">μ = {mean}, σ = {std}</span>
         </div>
-        <svg viewBox="0 0 440 138" className="q-visual-svg" role="img" aria-label="Normal bell curve diagram">
-          <line x1="26" y1="114" x2="414" y2="114" stroke="#475569" strokeWidth="1.4" />
-          <polygon points={shadePts.join(' ')} fill="#fbbf24" fillOpacity="0.32" />
-          <path d={curvePath} fill="none" stroke="#fbbf24" strokeWidth="2.4" />
+        <svg viewBox="0 0 440 138" className="q-visual-svg" style={SVG_SURFACE_STYLE} role="img" aria-label="Normal bell curve diagram">
+          <line x1="26" y1="114" x2="414" y2="114" stroke={VIS.axis} strokeWidth="1.4" />
+          <polygon points={shadePts.join(' ')} fill={VIS.amber} fillOpacity="0.28" />
+          <path d={curvePath} fill="none" stroke={VIS.amber} strokeWidth="2.4" />
           {[-2, -1, 0, 1, 2].map((z) => (
             <g key={z}>
-              <line x1={toX(z)} y1="110" x2={toX(z)} y2="118" stroke="#64748b" strokeWidth="1.2" />
-              <text x={toX(z)} y="131" textAnchor="middle" fill={z === 0 ? '#fbbf24' : '#94a3b8'} fontSize="10" fontFamily="var(--font-mono)">
+              <line x1={toX(z)} y1="110" x2={toX(z)} y2="118" stroke={VIS.axis} strokeWidth="1.2" />
+              <text x={toX(z)} y="131" textAnchor="middle" fill={z === 0 ? VIS.amber : VIS.muted} fontSize="10" fontFamily="var(--font-mono)">
                 {mean + z * std}
               </text>
             </g>
@@ -836,7 +974,7 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
                       {marker ? (
                         <span
                           className="letter-grid-marker"
-                          style={{ color: marker.color || '#fbbf24' }}
+                          style={{ color: marker.color || VIS.amber }}
                         >
                           {marker.label}
                         </span>
@@ -879,15 +1017,15 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
         <span className="q-visual-badge">{caption || 'Probability area model'}</span>
         <span className="q-visual-readout tabular">Green = True +, Pink = False +</span>
       </div>
-      <svg viewBox="0 0 440 112" className="q-visual-svg" role="img" aria-label="Bayes probability area partition">
-        <rect x={ox} y="16" width={sickW} height="76" fill="#1e293b" stroke="#475569" strokeWidth="1" />
-        <rect x={ox} y={16 + (76 - tpH)} width={sickW} height={tpH} fill="#34d399" fillOpacity="0.82" />
-        <rect x={ox + sickW} y="16" width={healthyW} height="76" fill="#111827" stroke="#475569" strokeWidth="1" />
-        <rect x={ox + sickW} y={16 + (76 - fpH)} width={healthyW} height={fpH} fill="#fb7185" fillOpacity="0.72" />
-        <text x={ox + sickW / 2} y="106" textAnchor="middle" fill="#34d399" fontSize="10" fontFamily="var(--font-mono)">
+      <svg viewBox="0 0 440 112" className="q-visual-svg" style={SVG_SURFACE_STYLE} role="img" aria-label="Bayes probability area partition">
+        <rect x={ox} y="16" width={sickW} height="76" fill={VIS.panelA} stroke={VIS.axis} strokeWidth="1" />
+        <rect x={ox} y={16 + (76 - tpH)} width={sickW} height={tpH} fill={VIS.green} fillOpacity="0.82" />
+        <rect x={ox + sickW} y="16" width={healthyW} height="76" fill={VIS.panelB} stroke={VIS.axis} strokeWidth="1" />
+        <rect x={ox + sickW} y={16 + (76 - fpH)} width={healthyW} height={fpH} fill={VIS.rose} fillOpacity="0.72" />
+        <text x={ox + sickW / 2} y="106" textAnchor="middle" fill={VIS.green} fontSize="10" fontFamily="var(--font-mono)" fontWeight="600">
           {(baseRate * 100).toFixed(0)}% Base
         </text>
-        <text x={ox + sickW + healthyW / 2} y="106" textAnchor="middle" fill="#94a3b8" fontSize="10" fontFamily="var(--font-mono)">
+        <text x={ox + sickW + healthyW / 2} y="106" textAnchor="middle" fill={VIS.muted} fontSize="10" fontFamily="var(--font-mono)">
           {((1 - baseRate) * 100).toFixed(0)}% Other
         </text>
       </svg>

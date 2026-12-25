@@ -1,4 +1,32 @@
 const pendingTimers = new Map<string, number>();
+const pendingPayloads = new Map<string, string>();
+let flushListenersAttached = false;
+
+/**
+ * Immediately flushes all pending debounced kv_settings writes to Electron IPC
+ * so closing or reloading the window never loses recent edits.
+ */
+export function flushPendingWrites(): void {
+  const writer = typeof window !== 'undefined' ? window.luminaDesktop?.writeStateKey : undefined;
+  for (const [key, timer] of pendingTimers.entries()) {
+    window.clearTimeout(timer);
+    pendingTimers.delete(key);
+    const serialized = pendingPayloads.get(key);
+    pendingPayloads.delete(key);
+    if (writer && typeof serialized === 'string') {
+      writer(key, serialized).catch(() => {
+        // ignore disk sync failures on teardown
+      });
+    }
+  }
+}
+
+function ensureFlushListeners(): void {
+  if (flushListenersAttached || typeof window === 'undefined') return;
+  flushListenersAttached = true;
+  window.addEventListener('beforeunload', flushPendingWrites);
+  window.addEventListener('pagehide', flushPendingWrites);
+}
 
 /**
  * Synchronously reads persisted JSON from localStorage for instant frame-0 hydration.
@@ -15,7 +43,7 @@ export function loadLocalJson<T>(key: string, fallback: T): T {
 
 /**
  * Persists JSON to localStorage immediately and mirrors to Electron's
- * SQLite kv_settings store (debounced 220ms).
+ * SQLite kv_settings store (debounced 220ms, flushed immediately on unload).
  */
 export function savePersistedJson<T>(key: string, value: T): void {
   let serialized = '';
@@ -29,13 +57,20 @@ export function savePersistedJson<T>(key: string, value: T): void {
   const writer = window.luminaDesktop?.writeStateKey;
   if (!writer) return;
 
+  ensureFlushListeners();
   const existing = pendingTimers.get(key);
   if (existing) window.clearTimeout(existing);
+  pendingPayloads.set(key, serialized);
+
   const timer = window.setTimeout(() => {
     pendingTimers.delete(key);
-    writer(key, serialized).catch(() => {
-      // ignore disk sync failures cleanly
-    });
+    const payload = pendingPayloads.get(key);
+    pendingPayloads.delete(key);
+    if (typeof payload === 'string') {
+      writer(key, payload).catch(() => {
+        // ignore disk sync failures cleanly
+      });
+    }
   }, 220);
   pendingTimers.set(key, timer);
 }

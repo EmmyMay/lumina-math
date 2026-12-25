@@ -334,7 +334,19 @@ export const BalanceScaleLab: React.FC<LabProps> = ({ preset, onMilestone }) => 
   const [expX, setExpX] = useState<number>(preset?.exp ?? 1.5);
   const [zoom, setZoom] = useState<number>(5.5);
 
+  const stageWrapRef = useRef<HTMLDivElement | null>(null);
+  const aspectRef = useRef<number>(1.6);
   const milestoneSentRef = useRef<Set<number>>(new Set());
+
+  const refreshAspect = () => {
+    const el = stageWrapRef.current?.querySelector('canvas') ?? stageWrapRef.current;
+    if (!el) return aspectRef.current;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      aspectRef.current = rect.width / Math.max(1, rect.height);
+    }
+    return aspectRef.current;
+  };
 
   useEffect(() => {
     if (!preset) return;
@@ -408,8 +420,8 @@ export const BalanceScaleLab: React.FC<LabProps> = ({ preset, onMilestone }) => 
       const snapped = Math.abs(rawX - nearestHalf) < 0.16 ? nearestHalf : Math.round(rawX * 10) / 10;
       setXVal(Math.max(-2, Math.min(10, snapped)));
     } else {
-      const aspectApprox = 1.6;
-      const wx = (nx * 2 - 1) * aspectApprox * zoom;
+      const aspect = aspectRef.current;
+      const wx = (nx * 2 - 1) * aspect * zoom;
       const nextX = Math.max(-2.5, Math.min(3.5, Math.round(wx * 20) / 20));
       setExpX(nextX);
       const nextBase = Math.max(0.35, Math.min(4, Math.round((0.4 + ny * 3.2) * 20) / 20));
@@ -451,16 +463,20 @@ export const BalanceScaleLab: React.FC<LabProps> = ({ preset, onMilestone }) => 
 
   return (
     <div>
-      <ShaderCanvas
-        fragmentShader={FRAGMENT_SHADER}
-        uniforms={uniforms}
-        ariaLabel={
-          mode === 0
-            ? 'Interactive equation balance scale WebGL2 shader'
-            : 'Interactive powers, exponential growth and logarithm mirror WebGL2 shader'
-        }
-        onPointerMoveNormalized={handlePointer}
-        onWheelZoom={handleWheelZoom}
+      <div ref={stageWrapRef}>
+        <ShaderCanvas
+          fragmentShader={FRAGMENT_SHADER}
+          uniforms={uniforms}
+          ariaLabel={
+            mode === 0
+              ? 'Interactive equation balance scale WebGL2 shader'
+              : 'Interactive powers, exponential growth and logarithm mirror WebGL2 shader'
+          }
+          onPointerDownNormalized={() => {
+            refreshAspect();
+          }}
+          onPointerMoveNormalized={handlePointer}
+          onWheelZoom={handleWheelZoom}
         overlay={
           <div className="shader-hud">
             {mode === 0 ? (
@@ -504,6 +520,7 @@ export const BalanceScaleLab: React.FC<LabProps> = ({ preset, onMilestone }) => 
           </div>
         }
       />
+      </div>
 
       <div className="preset-strip" role="tablist" aria-label="Balance scale modes">
         <button

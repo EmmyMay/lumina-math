@@ -121,7 +121,7 @@ describe('ROADMAP curriculum structure', () => {
   });
 });
 
-describe('Parametric Question Engine (all 32 skills × 3 tiers × 15 samples = 1,440 questions)', () => {
+describe('Parametric Question Engine (all 36 skills × 3 tiers × 15 samples = 1,620 questions)', () => {
   const tiers: QuestionTier[] = [1, 2, 3];
 
   for (const skill of ALL_SKILLS) {
@@ -131,6 +131,11 @@ describe('Parametric Question Engine (all 32 skills × 3 tiers × 15 samples = 1
           const q = generateQuestion(skill.id, tier);
           expect(q.tier).toBe(tier);
           assertValidQuestion(q, skill.id);
+          expect(q.prompt).not.toContain('(x + 0)');
+          expect(q.promptLatex ?? '').not.toContain('(x + 0)');
+          for (const step of q.walkthroughSteps) {
+            expect(step).not.toContain('(x + 0)');
+          }
         }
       }
     });
@@ -233,6 +238,26 @@ describe('mathEval helpers (parseMathAnswer, checkAnswer, gcd, formatFraction)',
         expect(ex.kind).not.toBe('plot-point');
         expect(ex.kind).not.toBe('plot-letter-grid');
         assertValidQuestion(ex, skill.id);
+      }
+    }
+
+    // Verify richT6Integrals Tiers 2-3 reliably produce quadratic/cubic integrals (never linear)
+    for (let i = 0; i < 20; i += 1) {
+      const q2 = generateRichQuestion('t6-integrals', 2, false)!;
+      expect(q2.promptLatex).toMatch(/x\^2/);
+      const q3 = generateRichQuestion('t6-integrals', 3, false)!;
+      expect(q3.promptLatex).toMatch(/x\^[23]/);
+    }
+
+    // Verify richT2Quadratics peak & richT2Systems break-even match their visual point x-coordinates
+    for (let i = 0; i < 15; i += 1) {
+      const qQuad = generateRichQuestion('t2-quadratics', 2, false)!;
+      if (qQuad.visual?.type === 'coordinate-graph' && qQuad.visual.points?.[0]) {
+        expect(qQuad.visual.points[0].x).toBe(Number(qQuad.correctAnswer));
+      }
+      const qSys = generateRichQuestion('t2-systems', 2, false)!;
+      if (qSys.visual?.type === 'coordinate-graph' && qSys.visual.points?.[0]) {
+        expect(qSys.visual.points[0].x).toBe(Number(qSys.correctAnswer));
       }
     }
   });

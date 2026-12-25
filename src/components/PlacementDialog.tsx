@@ -6,6 +6,7 @@ import { ROADMAP } from '../curriculum/roadmap';
 import { checkAnswer } from '../utils/mathEval';
 import { ChapterIcon } from './ChapterIcon';
 import { MathFormula, MathText } from './MathText';
+import { QuestionVisual } from './QuestionVisual';
 
 interface PlacementDialogProps {
   open: boolean;
@@ -150,6 +151,14 @@ export function PlacementDialog({
                 <div className="question-latex">
                   <MathFormula latex={currentItem.question.promptLatex} display />
                 </div>
+              )}
+              {currentItem.question.visual && (
+                <QuestionVisual
+                  visual={currentItem.question.visual}
+                  kind={currentItem.question.kind}
+                  value={input}
+                  onChangeValue={setInput}
+                />
               )}
             </div>
 

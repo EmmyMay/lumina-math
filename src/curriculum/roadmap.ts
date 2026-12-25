@@ -190,7 +190,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Negative Numbers & Direction',
         shortDesc: 'See signs as direction flips and movement on a continuous line.',
         labId: 'number-sense',
-        labPreset: { mode: 0, a: -3, b: 5 },
+        labPreset: { mode: 3, start: -3, step: 5 },
         discoveryChallenges: [
           {
             id: 1,
@@ -228,7 +228,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Fractions as Scaling & Area',
         shortDesc: 'See fractions as stretch-and-shrink ratios and parts of a whole.',
         labId: 'number-sense',
-        labPreset: { mode: 1, num: 3, den: 4 },
+        labPreset: { mode: 0, num: 3, den: 4 },
         discoveryChallenges: [
           {
             id: 1,
@@ -266,7 +266,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Ratios & Percentages',
         shortDesc: 'Use percentages as clean multipliers for discounts, interest, and change.',
         labId: 'number-sense',
-        labPreset: { mode: 2, pct: 25, base: 80 },
+        labPreset: { mode: 0, num: 1, den: 4, scale: 2 },
         discoveryChallenges: [
           {
             id: 1,
@@ -304,7 +304,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Factors, Primes & Modular Math',
         shortDesc: 'Break numbers into prime building blocks and work with wrap-around remainders.',
         labId: 'number-sense',
-        labPreset: { mode: 3, modulus: 12, value: 17 },
+        labPreset: { mode: 1, modulus: 12, multiplier: 2, probeN: 17 },
         discoveryChallenges: [
           {
             id: 1,
@@ -394,7 +394,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Balancing Linear Equations',
         shortDesc: 'Solve equations by peeling off operations symmetrically from both sides.',
         labId: 'balance-scale',
-        labPreset: { mode: 1, leftX: 3, leftC: 4, rightX: 1, rightC: 12 },
+        labPreset: { mode: 0, a: 3, b: 4, c: 1, d: 12 },
         discoveryChallenges: [
           {
             id: 1,
@@ -432,7 +432,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Exponents & Powers',
         shortDesc: 'Work with positive, zero, and negative exponents as repeated scaling.',
         labId: 'balance-scale',
-        labPreset: { mode: 2, base: 2, exp: 4 },
+        labPreset: { mode: 1, base: 2, exp: 3 },
         discoveryChallenges: [
           {
             id: 1,
@@ -470,7 +470,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Roots & Scientific Notation',
         shortDesc: 'Reverse powers with roots and compare very large or tiny scales.',
         labId: 'balance-scale',
-        labPreset: { mode: 3, value: 50, power10: 6 },
+        labPreset: { mode: 1, base: 4, exp: 0.5 },
         discoveryChallenges: [
           {
             id: 1,
@@ -560,7 +560,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Systems of Equations',
         shortDesc: 'Solve two equations together by finding where their paths cross.',
         labId: 'algebra-field',
-        labPreset: { mode: 1, m1: 1, b1: 1, m2: -1, b2: 5 },
+        labPreset: { mode: 2, m1: 1, b1: 1, m2: -1, b2: 5 },
         discoveryChallenges: [
           {
             id: 1,
@@ -598,7 +598,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Quadratics & Parabolas',
         shortDesc: 'Read parabolas from their vertex, symmetry, and x-intercepts.',
         labId: 'algebra-field',
-        labPreset: { mode: 2, a: 1, h: 2, k: -4 },
+        labPreset: { mode: 1, a: 1, h: 2, k: -4 },
         discoveryChallenges: [
           {
             id: 1,
@@ -636,7 +636,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Exponentials & Logarithms',
         shortDesc: 'Compare exponential growth with logarithms as their exact inverse.',
         labId: 'algebra-field',
-        labPreset: { mode: 3, base: 2, scale: 1 },
+        labPreset: { mode: 3, base: 2, a: 1 },
         discoveryChallenges: [
           {
             id: 1,
@@ -688,7 +688,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Angles, Symmetry & Parallel Lines',
         shortDesc: 'Trace how turns add up across straight lines, triangles, and parallel tracks.',
         labId: 'geometry-sdf',
-        labPreset: { mode: 0, angle: 55 },
+        labPreset: { mode: 1, radius: 1, angle: 0.96 },
         discoveryChallenges: [
           {
             id: 1,
@@ -726,7 +726,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Pythagorean Theorem & Distance',
         shortDesc: 'Measure straight-line distance in any coordinate grid using right triangles.',
         labId: 'geometry-sdf',
-        labPreset: { mode: 1, a: 3, b: 4 },
+        labPreset: { mode: 0, a: 3, b: 4, contours: 1 },
         discoveryChallenges: [
           {
             id: 1,
@@ -764,7 +764,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Circles, $\\pi$ & Radians',
         shortDesc: 'Measure circular arcs with $\\pi$ and natural radian angles.',
         labId: 'geometry-sdf',
-        labPreset: { mode: 2, radius: 3, angleRad: 1 },
+        labPreset: { mode: 1, radius: 1, angle: 1 },
         discoveryChallenges: [
           {
             id: 1,
@@ -802,7 +802,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Area, Scaling & Volume',
         shortDesc: 'See why area scales by $k^2$ and volume scales by $k^3$.',
         labId: 'geometry-sdf',
-        labPreset: { mode: 3, scale: 2 },
+        labPreset: { mode: 0, a: 4, b: 3, contours: 1 },
         discoveryChallenges: [
           {
             id: 1,
@@ -854,7 +854,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'The Unit Circle',
         shortDesc: 'Track cosine as horizontal position and sine as vertical height on a circle.',
         labId: 'trig-wave',
-        labPreset: { mode: 0, angleDeg: 30 },
+        labPreset: { mode: 0, theta: 0.5236 },
         discoveryChallenges: [
           {
             id: 1,
@@ -892,7 +892,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Right-Triangle Trigonometry',
         shortDesc: 'Scale the unit circle to any right triangle and read tangent as slope.',
         labId: 'trig-wave',
-        labPreset: { mode: 1, angleDeg: 45, hyp: 10 },
+        labPreset: { mode: 0, theta: 0.7854, amp: 1 },
         discoveryChallenges: [
           {
             id: 1,
@@ -930,7 +930,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Amplitude, Frequency & Phase',
         shortDesc: 'Shape sine and cosine waves by height, speed, and horizontal shift.',
         labId: 'trig-wave',
-        labPreset: { mode: 2, amp: 1.5, freq: 2, phase: 0 },
+        labPreset: { mode: 1, amp: 1.5, freq: 2, phase: 0 },
         discoveryChallenges: [
           {
             id: 1,
@@ -968,7 +968,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Core Identities & Polar Coordinates',
         shortDesc: 'Use Pythagoras on the circle to simplify waves and navigate by radius and angle.',
         labId: 'trig-wave',
-        labPreset: { mode: 3, r: 4, angleDeg: 60 },
+        labPreset: { mode: 2, subMode: 0, freq: 3, phase: 0 },
         discoveryChallenges: [
           {
             id: 1,
@@ -1020,7 +1020,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Vectors & Linear Combinations',
         shortDesc: 'Add directional arrows tip-to-tail and scale them across the plane.',
         labId: 'linear-warp',
-        labPreset: { mode: 0, vx: 3, vy: 1, wx: 1, wy: 2 },
+        labPreset: { a: 3, b: 1, c: 1, d: 2 },
         discoveryChallenges: [
           {
             id: 1,
@@ -1058,7 +1058,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Dot Product & Projections',
         shortDesc: 'Measure how closely two vectors align using a single scalar product.',
         labId: 'linear-warp',
-        labPreset: { mode: 1, vx: 3, vy: 1, wx: 1, wy: 3 },
+        labPreset: { a: 3, b: 1, c: 1, d: 3 },
         discoveryChallenges: [
           {
             id: 1,
@@ -1096,7 +1096,7 @@ export const ROADMAP: TierDefinition[] = [
         title: '2×2 Matrix Transformations',
         shortDesc: 'Read any matrix by seeing where it moves the two unit basis vectors.',
         labId: 'linear-warp',
-        labPreset: { mode: 2, a: 1, b: 1, c: 0, d: 1 },
+        labPreset: { a: 1, b: 1, c: 0, d: 1 },
         discoveryChallenges: [
           {
             id: 1,
@@ -1134,7 +1134,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Determinants & Eigenvectors',
         shortDesc: 'Measure area scaling with determinants and find invariant directions.',
         labId: 'linear-warp',
-        labPreset: { mode: 3, a: 2, b: 1, c: 0, d: 3 },
+        labPreset: { a: 2, b: 1, c: 0, d: 3 },
         discoveryChallenges: [
           {
             id: 1,
@@ -1224,7 +1224,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Derivatives & Instantaneous Slope',
         shortDesc: 'Find the exact slope of a curve at any point using derivative rules.',
         labId: 'calculus-zoom',
-        labPreset: { mode: 1, x0: 1.5, power: 2 },
+        labPreset: { mode: 0, fn: 0, x0: 1.5, zoom: 2 },
         discoveryChallenges: [
           {
             id: 1,
@@ -1300,7 +1300,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Integrals & Area',
         shortDesc: 'Sum thin slices into exact area and connect integration to derivatives.',
         labId: 'calculus-zoom',
-        labPreset: { mode: 3, slices: 12, upper: 3 },
+        labPreset: { mode: 1, fn: 0, a: 0, b: 3, n: 12 },
         discoveryChallenges: [
           {
             id: 1,
@@ -1352,7 +1352,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Counting & Combinatorics',
         shortDesc: 'Count permutations and combinations based on whether order matters.',
         labId: 'probability-lab',
-        labPreset: { mode: 0, n: 6, k: 2 },
+        labPreset: { mode: 0, mu: 0, sigma: 1, z1: -1, z2: 1 },
         discoveryChallenges: [
           {
             id: 1,
@@ -1390,7 +1390,7 @@ export const ROADMAP: TierDefinition[] = [
         title: "Bayes' Theorem",
         shortDesc: 'Update probabilities accurately when new evidence arrives.',
         labId: 'probability-lab',
-        labPreset: { mode: 1, prior: 0.05, sensitivity: 0.9, falsePos: 0.1 },
+        labPreset: { mode: 1, prior: 0.05, sens: 0.9, fpr: 0.1 },
         discoveryChallenges: [
           {
             id: 1,
@@ -1428,7 +1428,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Expected Value & Variance',
         shortDesc: 'Balance average long-run outcomes against spread and risk.',
         labId: 'probability-lab',
-        labPreset: { mode: 2, p: 0.5, spread: 1 },
+        labPreset: { mode: 0, mu: 0, sigma: 1.5, z1: -1, z2: 1 },
         discoveryChallenges: [
           {
             id: 1,
@@ -1466,7 +1466,7 @@ export const ROADMAP: TierDefinition[] = [
         title: 'Normal Distributions & CLT',
         shortDesc: 'See why sums of independent random events form a bell curve.',
         labId: 'probability-lab',
-        labPreset: { mode: 3, mu: 0, sigma: 1, nSamples: 20 },
+        labPreset: { mode: 0, mu: 0, sigma: 1, z1: -2, z2: 2 },
         discoveryChallenges: [
           {
             id: 1,

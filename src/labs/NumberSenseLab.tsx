@@ -483,7 +483,19 @@ export const NumberSenseLab: React.FC<LabProps> = ({ preset, skillId, onMileston
   const [spiralMax, setSpiralMax] = useState<number>(preset?.spiralMax ?? 625);
   const [spiralCursor, setSpiralCursor] = useState<[number, number]>([0.22, 0.16]);
 
+  const stageWrapRef = useRef<HTMLDivElement | null>(null);
+  const aspectRef = useRef<number>(1.6);
   const milestoneSentRef = useRef<Set<number>>(new Set());
+
+  const refreshAspect = () => {
+    const el = stageWrapRef.current?.querySelector('canvas') ?? stageWrapRef.current;
+    if (!el) return aspectRef.current;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      aspectRef.current = rect.width / Math.max(1, rect.height);
+    }
+    return aspectRef.current;
+  };
 
   useEffect(() => {
     if (skillId === 't0-negatives') {
@@ -564,9 +576,8 @@ export const NumberSenseLab: React.FC<LabProps> = ({ preset, skillId, onMileston
 
   const handlePointer = (nx: number, ny: number, isDown: boolean) => {
     if (!isDown) return;
-    // Map normalized [0,1] into approx aspect coords (assume 1.6 aspect for comfortable control feel)
-    const aspectApprox = 1.6;
-    const px = (nx * 2 - 1) * aspectApprox;
+    const aspect = aspectRef.current;
+    const px = (nx * 2 - 1) * aspect;
     const py = ny * 2 - 1;
 
     if (mode === 0) {
@@ -606,17 +617,21 @@ export const NumberSenseLab: React.FC<LabProps> = ({ preset, skillId, onMileston
 
   return (
     <div>
-      <ShaderCanvas
-        fragmentShader={FRAGMENT_SHADER}
-        uniforms={uniforms}
-        ariaLabel={
-          mode === 0
-            ? 'Interactive fraction and ratio area field WebGL2 shader'
-            : mode === 1
-              ? 'Interactive modular arithmetic clock web WebGL2 shader'
-              : 'Interactive Sacks prime number spiral WebGL2 shader'
-        }
-        onPointerMoveNormalized={handlePointer}
+      <div ref={stageWrapRef}>
+        <ShaderCanvas
+          fragmentShader={FRAGMENT_SHADER}
+          uniforms={uniforms}
+          ariaLabel={
+            mode === 0
+              ? 'Interactive fraction and ratio area field WebGL2 shader'
+              : mode === 1
+                ? 'Interactive modular arithmetic clock web WebGL2 shader'
+                : 'Interactive Sacks prime number spiral WebGL2 shader'
+          }
+          onPointerDownNormalized={() => {
+            refreshAspect();
+          }}
+          onPointerMoveNormalized={handlePointer}
         overlay={
           <div className="shader-hud">
             {mode === 0 && (
@@ -684,6 +699,7 @@ export const NumberSenseLab: React.FC<LabProps> = ({ preset, skillId, onMileston
           </div>
         }
       />
+      </div>
 
       <div className="preset-strip" role="tablist" aria-label="Number sense modes">
         <button

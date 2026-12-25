@@ -4,13 +4,13 @@
     "module": "CommonJS",
     "moduleResolution": "Node",
     "outDir": "dist-electron",
-    "rootDir": "electron",
+    "rootDir": ".",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "sourceMap": false
   },
-  "include": ["electron/**/*.ts"],
+  "include": ["electron/**/*.ts", "shared/**/*.ts"],
   "exclude": ["electron/**/*.test.ts"]
 }

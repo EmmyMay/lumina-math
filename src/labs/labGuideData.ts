@@ -65,7 +65,7 @@ export const LAB_GUIDES: Record<LabId, LabGuideMeta> = {
         summary:
           'Think of zero as home base. Adding a positive steps east; subtracting a negative undoes a westward step, sending you east.',
         formula: 'a - (-b) = a + b',
-        preset2D: { mode: 3, start: -3, delta: 5 },
+        preset2D: { mode: 3, start: -3, step: 5 },
       },
       {
         id: 'fractions',
@@ -73,7 +73,7 @@ export const LAB_GUIDES: Record<LabId, LabGuideMeta> = {
         summary:
           'When you take 2/3 of 3/4, you are carving out a smaller rectangle inside the unit square—overlap area is literally the product.',
         formula: '\\frac{a}{b} \\times \\frac{c}{d} = \\frac{ac}{bd}',
-        preset2D: { mode: 0, numA: 2, denA: 3, numB: 3, denB: 4 },
+        preset2D: { mode: 0, num: 2, den: 3, num2: 3, den2: 4, multiply: 1 },
       },
       {
         id: 'modular',
@@ -81,7 +81,7 @@ export const LAB_GUIDES: Record<LabId, LabGuideMeta> = {
         summary:
           'Multiplying numbers around a circle and wrapping by a modulus turns simple multiplication tables into luminous cardioid webs.',
         formula: 'a \\equiv b \\pmod{m}',
-        preset2D: { mode: 1, modulus: 48, mult: 2 },
+        preset2D: { mode: 1, modulus: 48, multiplier: 2 },
       },
       {
         id: 'primes',
@@ -146,7 +146,7 @@ export const LAB_GUIDES: Record<LabId, LabGuideMeta> = {
         summary:
           'Drag the constant c up and down: when the vertex lifts above the x-axis, real roots vanish because the curve never touches y = 0.',
         formula: 'y = ax^2 + bx + c',
-        preset2D: { mode: 1, a: 1, b: -2, c: -1 },
+        preset2D: { mode: 1, a: 1, h: 1, k: -2 },
       },
       {
         id: 'systems',
