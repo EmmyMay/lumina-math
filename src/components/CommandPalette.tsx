@@ -172,7 +172,7 @@ export function CommandPalette({
         id: 'act-roadmap',
         group: 'Actions',
         title: 'Go to Learning Path Overview',
-        subtitle: 'All 9 chapters and 36 skills',
+        subtitle: `All ${ROADMAP.length} chapters and ${ALL_SKILLS.length} skills`,
         searchText: 'overview home roadmap curriculum path',
         badge: '⌘1',
         icon: 'action',
@@ -394,7 +394,7 @@ export function CommandPalette({
           placeholder={
             tab === 'jump'
               ? 'Jump to any lesson, 3D lab, saved board, or action...'
-              : 'Search 36 formulas, theorems, and intuitions...'
+              : `Search ${ALL_SKILLS.length} formulas, theorems, and intuitions...`
           }
           aria-label="Search Lumina Math"
         />

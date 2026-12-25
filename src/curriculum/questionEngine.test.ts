@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Question, QuestionTier, TierId } from '../types/math';
 import { checkAnswer, formatFraction, gcd, parseMathAnswer } from '../utils/mathEval';
 import { ALL_SKILLS, getSkillById, getTierById, ROADMAP } from './roadmap';
-import { generateQuestion, generateWorkedExample, PLACEMENT_QUESTIONS } from './questionEngine';
-import { generateRichQuestion } from './richQuestionBank';
+import {
+  generateQuestion,
+  generateRichQuestion,
+  generateWorkedExample,
+  PLACEMENT_QUESTIONS,
+} from './questionEngine';
 
 function assertBalancedLatex(text: string) {
   const dollarCount = (text.match(/\$/g) ?? []).length;
@@ -71,9 +75,9 @@ function assertValidQuestion(q: Question, expectedSkillId: string) {
 }
 
 describe('ROADMAP curriculum structure', () => {
-  it('defines all 9 tiers (tier-foundations through tier-7) and 36 unique skills', () => {
+  it('defines all 9 tiers (tier-foundations through tier-7) and 40 unique skills', () => {
     expect(ROADMAP).toHaveLength(9);
-    expect(ALL_SKILLS).toHaveLength(36);
+    expect(ALL_SKILLS).toHaveLength(40);
 
     const expectedTierIds: TierId[] = [
       'tier-foundations',
@@ -89,11 +93,16 @@ describe('ROADMAP curriculum structure', () => {
     expect(ROADMAP.map((t) => t.id)).toEqual(expectedTierIds);
 
     const uniqueSkillIds = new Set(ALL_SKILLS.map((s) => s.id));
-    expect(uniqueSkillIds.size).toBe(36);
+    expect(uniqueSkillIds.size).toBe(40);
+
+    // Ensure the 4 high-impact Zero-to-Hero additions are registered
+    for (const id of ['tf-order-ops', 't1-inequalities', 't2-sequences', 't4-complex-euler']) {
+      expect(getSkillById(id)).toBeDefined();
+    }
 
     ROADMAP.forEach((tier, idx) => {
       expect(tier.index).toBe(idx);
-      expect(tier.skills).toHaveLength(4);
+      expect(tier.skills.length).toBeGreaterThanOrEqual(4);
       expect(getTierById(tier.id)).toBe(tier);
       for (const skill of tier.skills) {
         expect(skill.tierId).toBe(tier.id);
@@ -121,7 +130,7 @@ describe('ROADMAP curriculum structure', () => {
   });
 });
 
-describe('Parametric Question Engine (all 36 skills × 3 tiers × 15 samples = 1,620 questions)', () => {
+describe('Parametric Question Engine (all 40 skills × 3 tiers × 15 samples = 1,800 questions)', () => {
   const tiers: QuestionTier[] = [1, 2, 3];
 
   for (const skill of ALL_SKILLS) {
@@ -223,7 +232,7 @@ describe('mathEval helpers (parseMathAnswer, checkAnswer, gcd, formatFraction)',
     expect(checkAnswer('(B, 4)', '(C, 4)', 'plot-letter-grid')).toBe(false);
   });
 
-  it('generates valid rich visual questions and worked examples across all 36 skills', () => {
+  it('generates valid rich visual questions and worked examples across all 40 skills', () => {
     const tiers: QuestionTier[] = [1, 2, 3];
     for (const skill of ALL_SKILLS) {
       for (const tier of tiers) {

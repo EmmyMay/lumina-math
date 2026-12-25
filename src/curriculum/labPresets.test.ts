@@ -129,8 +129,8 @@ function assertValidPresetForLab(
 }
 
 describe('Lab preset integrity across ROADMAP and LAB_GUIDES', () => {
-  it('validates every skill labPreset across all 36 skills in ROADMAP', () => {
-    expect(ALL_SKILLS).toHaveLength(36);
+  it('validates every skill labPreset across all 40 skills in ROADMAP', () => {
+    expect(ALL_SKILLS).toHaveLength(40);
     for (const tier of ROADMAP) {
       for (const skill of tier.skills) {
         expect(skill.labPreset, `Skill ${skill.id} should define a labPreset`).toBeDefined();

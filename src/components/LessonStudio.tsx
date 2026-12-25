@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Check,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -14,19 +13,20 @@ import {
   Target,
   type LucideIcon,
 } from 'lucide-react';
-import type { Question, SkillDefinition, SkillProgress, TierDefinition } from '../types/math';
-import type { LessonStep } from '../utils/router';
-import { ROADMAP } from '../curriculum/roadmap';
 import { MathLabRenderer, type LabDimension } from '../labs/LabRegistry';
 import { LAB_GUIDES } from '../labs/labGuideData';
-import { ChapterIcon } from './ChapterIcon';
-import { ConceptShaderIllustration } from './ConceptShaderIllustration';
-import { InteractiveExplainer } from './InteractiveExplainer';
-import { MathFormula, MathText } from './MathText';
-import { PracticePanel } from './PracticePanel';
+import type { Question, SkillDefinition, SkillProgress, TierDefinition } from '../types/math';
+import type { LessonStep } from '../utils/router';
 import type { ActivePracticeSnapshot, TutorLabControlSpec } from '../utils/tutorProtocol';
+import { ChapterIcon } from './ChapterIcon';
+import { MathText } from './MathText';
+import { PracticePanel } from './PracticePanel';
+import { ExploreStep } from './lesson/ExploreStep';
+import { IntuitionStep } from './lesson/IntuitionStep';
+import { ReflectStep } from './lesson/ReflectStep';
+import { WhyStep } from './lesson/WhyStep';
 
-interface LessonStudioProps {
+export interface LessonStudioProps {
   tier: TierDefinition;
   skill: SkillDefinition;
   step: LessonStep;
@@ -79,10 +79,6 @@ export function LessonStudio({
   injectedPractice,
 }: LessonStudioProps) {
   const [stepDir, setStepDir] = useState<'next' | 'prev'>('next');
-  const [beatIndex, setBeatIndex] = useState(0);
-  const [beatDir, setBeatDir] = useState<'next' | 'prev'>('next');
-  const [showAllBeats, setShowAllBeats] = useState(false);
-  const [experimentIdx, setExperimentIdx] = useState(0);
   const [peekLab, setPeekLab] = useState(false);
   const [agentLabDim, setAgentLabDim] = useState<LabDimension | undefined>(undefined);
   const [appliedLabCmd, setAppliedLabCmd] = useState<{
@@ -90,6 +86,7 @@ export function LessonStudio({
     seq: number;
   } | null>(null);
   const prevStepIdxRef = useRef(STEPS.findIndex((s) => s.id === step));
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const matchingLabCmd =
     labCommand && (!labCommand.spec.labId || labCommand.spec.labId === skill.labId)
@@ -119,6 +116,12 @@ export function LessonStudio({
     }
   }, [step]);
 
+  useEffect(() => {
+    setPeekLab(false);
+    setAgentLabDim(undefined);
+    setAppliedLabCmd(null);
+  }, [skill.id]);
+
   const goToStep = (nextStep: LessonStep) => {
     const currIdx = STEPS.findIndex((s) => s.id === step);
     const nextIdx = STEPS.findIndex((s) => s.id === nextStep);
@@ -127,87 +130,37 @@ export function LessonStudio({
     onChangeStep(nextStep);
   };
 
-  const goToBeat = (nextIdx: number) => {
-    setBeatDir(nextIdx >= beatIndex ? 'next' : 'prev');
-    setBeatIndex(nextIdx);
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % STEPS.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + STEPS.length) % STEPS.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = STEPS.length - 1;
+    if (nextIdx !== null) {
+      e.preventDefault();
+      goToStep(STEPS[nextIdx].id);
+      tabRefs.current[nextIdx]?.focus();
+    }
   };
 
-  useEffect(() => {
-    setBeatIndex(0);
-    setShowAllBeats(false);
-    setExperimentIdx(0);
-    setPeekLab(false);
-    setAgentLabDim(undefined);
-    setAppliedLabCmd(null);
-  }, [skill.id]);
-
   const stepIndex = STEPS.findIndex((s) => s.id === step);
-  const nextChapter = ROADMAP[tier.index + 1] ?? null;
-
-  const beats = [
-    {
-      label: 'First, a reassurance',
-      heading: 'Why this often feels strange at first',
-      body: skill.story.whyItFeelsWeird,
-    },
-    {
-      label: 'The core picture',
-      heading: 'What is actually happening',
-      body: skill.story.intuition,
-    },
-    {
-      label: 'Naming the pattern',
-      heading: 'The shorthand behind what you just pictured',
-      body: skill.story.keyIdeaCaption,
-      latex: skill.story.keyIdeaLatex,
-      trap: skill.story.commonTrap,
-    },
-  ];
-
-  const activeBeat = beats[beatIndex] ?? beats[0];
-  const activeExperiment =
-    skill.discoveryChallenges[experimentIdx] ?? skill.discoveryChallenges[0];
-  const experimentDone = activeExperiment
-    ? progress.completedChallenges.includes(activeExperiment.id)
-    : false;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* Unified 680px Rail: Sub-Nav + Header + Segmented Control */}
       <div className="lesson-rail" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-          }}
-        >
-          <button
-            type="button"
-            className="btn-link"
-            onClick={onBack}
-            style={{ paddingLeft: 0 }}
-          >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+          <button type="button" className="btn-link" onClick={onBack} style={{ paddingLeft: 0 }}>
             <ChevronLeft size={15} strokeWidth={1.8} /> The Path
           </button>
-
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
             {prevSkill && (
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => onSelectSkill(prevSkill.id)}
-              >
+              <button type="button" className="btn-ghost" onClick={() => onSelectSkill(prevSkill.id)}>
                 Previous
               </button>
             )}
             {nextSkill && (
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => onSelectSkill(nextSkill.id)}
-              >
+              <button type="button" className="btn-ghost" onClick={() => onSelectSkill(nextSkill.id)}>
                 Next <ChevronRight size={14} strokeWidth={1.8} />
               </button>
             )}
@@ -217,36 +170,33 @@ export function LessonStudio({
         <header style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div className="focus-eyebrow">
             <ChapterIcon tierId={tier.id} size="sm" />
-            <span>
-              Chapter {tier.index + 1} · {tier.title}
-            </span>
+            <span>Chapter {tier.index + 1} · {tier.title}</span>
           </div>
-          <h1 className="type-large-title">
-            <MathText text={skill.title} />
-          </h1>
+          <h1 className="type-large-title"><MathText text={skill.title} /></h1>
         </header>
 
-        <div
-          className="segmented-control segmented-control--5"
-          role="tablist"
-          aria-label="Lesson stages"
-        >
+        <div className="segmented-control segmented-control--5" role="tablist" aria-label="Lesson stages">
           <span
             className="segmented-thumb"
             aria-hidden="true"
             style={{ transform: `translateX(${stepIndex * 100}%)` }}
           />
-          {STEPS.map((s) => {
+          {STEPS.map((s, idx) => {
             const Icon = s.icon;
             const isActive = s.id === step;
             return (
               <button
                 key={s.id}
+                ref={(el) => { tabRefs.current[idx] = el; }}
+                id={`lesson-tab-${s.id}`}
                 type="button"
                 role="tab"
                 aria-selected={isActive}
+                aria-controls={`lesson-panel-${s.id}`}
+                tabIndex={isActive ? 0 : -1}
                 className={`segmented-btn ${isActive ? 'active' : ''}`}
                 onClick={() => goToStep(s.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
               >
                 <Icon size={15} strokeWidth={1.65} />
                 <span className="segmented-label">{s.label}</span>
@@ -256,391 +206,40 @@ export function LessonStudio({
         </div>
       </div>
 
-      {/* STEP 0: WHY THIS MATTERS */}
       {step === 'why' && (
-        <div className={`lesson-rail ${stepDir === 'next' ? 'step-stage-next' : 'step-stage-prev'}`}>
-          <article className="surface-card beat-card">
-            <ConceptShaderIllustration tierId={tier.id} beat={0} variant="banner" />
-
-            <div>
-              <span className="type-footnote" style={{ color: 'var(--text-tertiary)', display: 'block', marginBottom: '6px' }}>
-                Before any rules or symbols
-              </span>
-              <h2 className="type-title-2">Why this is worth learning</h2>
-            </div>
-
-            <p className="beat-prose">
-              <MathText text={skill.story.realWorld} />
-            </p>
-
-            <div className="why-grid">
-              <div className="why-well">
-                <span className="why-well-label">Why {tier.title} matters</span>
-                <p className="why-well-body">
-                  <MathText text={tier.whyItChangesLife} />
-                </p>
-              </div>
-
-              <div className="why-well">
-                <span className="why-well-label">What this unlocks next</span>
-                <p className="why-well-body">
-                  {nextSkill ? (
-                    <>
-                      Directly prepares you for{' '}
-                      <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
-                        <MathText text={nextSkill.title} />
-                      </strong>
-                      {nextChapter
-                        ? ` and later opens the door to ${nextChapter.title}.`
-                        : '.'}
-                    </>
-                  ) : (
-                    'Brings together everything across the syllabus so you can reason calmly under uncertainty.'
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '12px',
-                paddingTop: '14px',
-                borderTop: '1px solid var(--separator)',
-                flexWrap: 'wrap',
-              }}
-            >
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => goToStep('explore')}
-              >
-                Jump straight to visual lab
-              </button>
-
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => goToStep('intuition')}
-              >
-                Build the intuition <ArrowRight size={15} strokeWidth={1.85} />
-              </button>
-            </div>
-          </article>
-        </div>
+        <WhyStep tier={tier} skill={skill} nextSkill={nextSkill} stepDir={stepDir} onGoToStep={goToStep} />
       )}
 
-      {/* STEP 1: INTUITION */}
       {step === 'intuition' && (
-        <div className={`lesson-rail ${stepDir === 'next' ? 'step-stage-next' : 'step-stage-prev'}`}>
-          {!showAllBeats ? (
-            <article className="surface-card beat-card">
-              {beatIndex === 0 ? (
-                <ConceptShaderIllustration
-                  tierId={tier.id}
-                  beat={beatIndex}
-                  variant="banner"
-                />
-              ) : (
-                <InteractiveExplainer tierId={tier.id} skillId={skill.id} />
-              )}
-
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '12px',
-                }}
-              >
-                <span className="type-footnote tabular" style={{ color: 'var(--text-tertiary)' }}>
-                  {activeBeat.label} · {beatIndex + 1} of {beats.length}
-                </span>
-                <button
-                  type="button"
-                  className="btn-link"
-                  onClick={() => setShowAllBeats(true)}
-                >
-                  Read all
-                </button>
-              </div>
-
-              <div
-                key={`beat-${skill.id}-${beatIndex}`}
-                className={beatDir === 'next' ? 'beat-stage-next' : 'beat-stage-prev'}
-                style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
-              >
-                <h2 className="type-title-2">{activeBeat.heading}</h2>
-
-                {activeBeat.latex && (
-                  <div className="formula-banner">
-                    <div style={{ fontSize: '1.25rem', overflowX: 'auto' }}>
-                      <MathFormula latex={activeBeat.latex} display />
-                    </div>
-                  </div>
-                )}
-
-                <p className="beat-prose">
-                  <MathText text={activeBeat.body} />
-                </p>
-
-                {activeBeat.trap && (
-                  <div className="trap-callout">
-                    <div
-                      className="type-footnote"
-                      style={{ color: 'var(--accent-orange)', fontWeight: 600, marginBottom: '4px' }}
-                    >
-                      One gentle heads-up
-                    </div>
-                    <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.58 }}>
-                      <MathText text={activeBeat.trap} />
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '12px',
-                  paddingTop: '14px',
-                  borderTop: '1px solid var(--separator)',
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div className="beat-dots" aria-label="Intuition progress">
-                  {beats.map((b, i) => (
-                    <button
-                      key={b.label}
-                      type="button"
-                      className={`beat-dot ${i === beatIndex ? 'active' : ''}`}
-                      aria-label={`Jump to thought ${i + 1}`}
-                      onClick={() => goToBeat(i)}
-                    />
-                  ))}
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {beatIndex > 0 && (
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={() => goToBeat(beatIndex - 1)}
-                    >
-                      Back
-                    </button>
-                  )}
-                  {beatIndex < beats.length - 1 ? (
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      onClick={() => goToBeat(beatIndex + 1)}
-                    >
-                      Next thought <ArrowRight size={15} strokeWidth={1.85} />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      onClick={() => goToStep('explore')}
-                    >
-                      Explore visually <ArrowRight size={15} strokeWidth={1.85} />
-                    </button>
-                  )}
-                </div>
-              </div>
-            </article>
-          ) : (
-            <div className="surface-card beat-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="type-footnote" style={{ color: 'var(--text-tertiary)' }}>
-                  Full lesson overview
-                </span>
-                <button
-                  type="button"
-                  className="btn-link"
-                  onClick={() => setShowAllBeats(false)}
-                >
-                  One step at a time
-                </button>
-              </div>
-              {beats.map((b, i) => (
-                <div key={b.label} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <h2 className="type-title-3">{b.heading}</h2>
-                  {i === 1 && <InteractiveExplainer tierId={tier.id} skillId={skill.id} />}
-                  {b.latex && (
-                    <div className="formula-banner">
-                      <MathFormula latex={b.latex} display />
-                    </div>
-                  )}
-                  <p className="beat-prose">
-                    <MathText text={b.body} />
-                  </p>
-                  {b.trap && (
-                    <div className="trap-callout">
-                      <MathText text={b.trap} />
-                    </div>
-                  )}
-                </div>
-              ))}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '8px' }}>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => goToStep('explore')}
-                >
-                  Explore visually <ArrowRight size={15} strokeWidth={1.85} />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        <IntuitionStep tier={tier} skill={skill} stepDir={stepDir} onGoToStep={goToStep} />
       )}
 
-      {/* STEP 2: EXPLORE — Unified 760px Rail */}
       {step === 'explore' && (
-        <div
-          className={`lesson-rail ${stepDir === 'next' ? 'step-stage-next' : 'step-stage-prev'}`}
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '14px',
-          }}
-        >
-          {activeExperiment && (
-            <div
-              className="surface-card"
-              style={{
-                padding: '16px 20px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '16px',
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ maxWidth: '58ch' }}>
-                <div className="type-footnote tabular" style={{ color: 'var(--text-tertiary)', marginBottom: '3px' }}>
-                  Experiment {experimentIdx + 1} of {skill.discoveryChallenges.length}
-                </div>
-                <div style={{ fontWeight: 500, fontSize: '15px', color: 'var(--text-primary)' }}>
-                  <MathText text={activeExperiment.prompt} />
-                </div>
-                <div className="type-footnote" style={{ color: 'var(--text-secondary)', marginTop: '3px' }}>
-                  Tip: <MathText text={activeExperiment.hint} />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  style={
-                    experimentDone
-                      ? {
-                          background: 'var(--accent-green-soft)',
-                          color: 'var(--accent-green)',
-                        }
-                      : undefined
-                  }
-                  onClick={() => onToggleChallenge(skill.id, activeExperiment.id)}
-                >
-                  <Check size={14} strokeWidth={2} />
-                  {experimentDone ? 'Tried it' : 'Mark tried'}
-                </button>
-
-                {skill.discoveryChallenges.length > 1 && (
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={() =>
-                      setExperimentIdx((i) => (i + 1) % skill.discoveryChallenges.length)
-                    }
-                  >
-                    Next prompt <ChevronRight size={14} strokeWidth={1.8} />
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          <section className="surface-card shader-wrapper" aria-label="Interactive math lab">
-            <MathLabRenderer
-              labId={skill.labId}
-              dimension={agentLabDim}
-              onDimensionChange={setAgentLabDim}
-              preset={
-                appliedLabCmd?.spec.preset2D
-                  ? { ...(skill.labPreset ?? {}), ...appliedLabCmd.spec.preset2D }
-                  : skill.labPreset
-              }
-              externalPresetId={appliedLabCmd?.spec.preset3D}
-              externalCameraPreset={appliedLabCmd?.spec.cameraPreset}
-              externalPresetSeq={appliedLabCmd?.seq}
-              skillId={skill.id}
-              onMilestone={(idx) => {
-                const challenge = skill.discoveryChallenges[idx];
-                if (challenge && !progress.completedChallenges.includes(challenge.id)) {
-                  onToggleChallenge(skill.id, challenge.id);
-                }
-              }}
-            />
-          </section>
-
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '12px',
-            }}
-          >
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => goToStep('intuition')}
-            >
-              <ArrowLeft size={14} strokeWidth={1.85} /> Intuition
-            </button>
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => goToStep('practice')}
-            >
-              Practice <ArrowRight size={15} strokeWidth={1.85} />
-            </button>
-          </div>
-        </div>
+        <ExploreStep
+          skill={skill}
+          progress={progress}
+          stepDir={stepDir}
+          agentLabDim={agentLabDim}
+          onDimensionChange={setAgentLabDim}
+          appliedLabCmd={appliedLabCmd}
+          onToggleChallenge={onToggleChallenge}
+          onGoToStep={goToStep}
+        />
       )}
 
-      {/* STEP 3: PRACTICE */}
       {step === 'practice' && (
         <div
+          id="lesson-panel-practice"
+          role="tabpanel"
+          aria-labelledby="lesson-tab-practice"
           className={`lesson-rail ${stepDir === 'next' ? 'step-stage-next' : 'step-stage-prev'}`}
           style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
         >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '8px',
-            }}
-          >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
             <span className="type-footnote" style={{ color: 'var(--text-secondary)' }}>
               Wrong answers never reset you—they walk through the idea step by step.
             </span>
-            <button
-              type="button"
-              className="btn-link"
-              onClick={() => setPeekLab((v) => !v)}
-            >
+            <button type="button" className="btn-link" onClick={() => setPeekLab((v) => !v)}>
               {peekLab ? <EyeOff size={15} strokeWidth={1.65} /> : <Eye size={15} strokeWidth={1.65} />}
               {peekLab ? 'Hide visual lab' : 'Peek at visual lab'}
             </button>
@@ -648,11 +247,7 @@ export function LessonStudio({
 
           {peekLab && (
             <section className="surface-card shader-wrapper">
-              <MathLabRenderer
-                labId={skill.labId}
-                preset={skill.labPreset}
-                skillId={skill.id}
-              />
+              <MathLabRenderer labId={skill.labId} preset={skill.labPreset} skillId={skill.id} />
             </section>
           )}
 
@@ -665,89 +260,27 @@ export function LessonStudio({
             injectedQuestion={injectedPractice}
           />
 
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '12px',
-            }}
-          >
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => goToStep('explore')}
-            >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+            <button type="button" className="btn-secondary" onClick={() => goToStep('explore')}>
               <ArrowLeft size={14} strokeWidth={1.85} /> Explore
             </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => goToStep('reflect')}
-            >
+            <button type="button" className="btn-secondary" onClick={() => goToStep('reflect')}>
               Reflect <ArrowRight size={14} strokeWidth={1.85} />
             </button>
           </div>
         </div>
       )}
 
-      {/* STEP 4: REFLECT */}
       {step === 'reflect' && (
-        <div className={`lesson-rail ${stepDir === 'next' ? 'step-stage-next' : 'step-stage-prev'}`}>
-          <div className="surface-card beat-card">
-            <span className="type-footnote" style={{ color: 'var(--text-tertiary)' }}>
-              Make it permanent
-            </span>
-            <h2 className="type-title-2">
-              How would you explain this in one sentence?
-            </h2>
-            <p className="type-subheadline" style={{ margin: 0, color: 'var(--text-secondary)' }}>
-              Putting an idea into your own casual words locks it in. Your notes save automatically to your Journal.
-            </p>
-
-            <textarea
-              id="aha-note-input"
-              name="aha-note"
-              rows={4}
-              value={progress.ahaNote}
-              onChange={(e) => onSaveAhaNote(skill.id, e.target.value)}
-              placeholder="Write whatever clicked for you—plain, informal, just for yourself..."
-              className="reflect-textarea"
-            />
-
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '12px',
-                flexWrap: 'wrap',
-                paddingTop: '14px',
-                borderTop: '1px solid var(--separator)',
-              }}
-            >
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={onBack}
-              >
-                Back to Path
-              </button>
-
-              {nextSkill && (
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => onSelectSkill(nextSkill.id)}
-                >
-                  Next: <MathText text={nextSkill.title} />{' '}
-                  <ArrowRight size={15} strokeWidth={1.85} />
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
+        <ReflectStep
+          skill={skill}
+          progress={progress}
+          nextSkill={nextSkill}
+          stepDir={stepDir}
+          onSaveAhaNote={onSaveAhaNote}
+          onBack={onBack}
+          onSelectSkill={onSelectSkill}
+        />
       )}
     </div>
   );
