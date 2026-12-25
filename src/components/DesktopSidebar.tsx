@@ -24,7 +24,7 @@ interface DesktopSidebarProps {
   route: AppRoute;
   activeTierId?: TierId;
   activeSkillId?: string;
-  dailyStreak: number;
+  dailyStreak?: number;
   masteredCount: number;
   journalBadgeCount: number;
   getSkillProgress: (skillId: string) => SkillProgress;
@@ -245,6 +245,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
           <div
             className="sidebar-mastery-track"
             role="progressbar"
+            aria-label="Overall path mastery"
             aria-valuenow={pct}
             aria-valuemin={0}
             aria-valuemax={100}

@@ -19,6 +19,7 @@ interface SandboxGalleryViewProps {
   onSelectLab: (labId: LabId) => void;
   onJumpToTierSkill: (skillId: string) => void;
   labCommand?: { spec: TutorLabControlSpec; seq: number } | null;
+  onConsumeLabCommand?: () => void;
 }
 
 export function SandboxGalleryView(props: SandboxGalleryViewProps) {
@@ -30,6 +31,7 @@ function SandboxGalleryInner({
   onSelectLab,
   onJumpToTierSkill,
   labCommand,
+  onConsumeLabCommand,
 }: SandboxGalleryViewProps) {
   const activeTier =
     ROADMAP.find((t) => t.labId === activeLabId) ?? ROADMAP[0];
@@ -70,7 +72,8 @@ function SandboxGalleryInner({
       setPreset2D({ ...spec.preset2D });
     }
     setPreset3DSeq((n) => n + 1);
-  }, [labCommand, activeLabId, guide.has3D]);
+    onConsumeLabCommand?.();
+  }, [labCommand, activeLabId, guide.has3D, onConsumeLabCommand]);
 
   const handleSelectStep = (step: LabWalkthroughStep, idx: number) => {
     setActiveStepIdx(idx);

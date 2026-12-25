@@ -748,7 +748,11 @@ function registerIpcHandlers(): void {
     if (result.canceled || !result.filePath) {
       return { canceled: true };
     }
-    writeFileSync(result.filePath, options.content, 'utf8');
+    if (options.encoding === 'base64') {
+      writeFileSync(result.filePath, Buffer.from(options.content, 'base64'));
+    } else {
+      writeFileSync(result.filePath, options.content, 'utf8');
+    }
     return { canceled: false, filePath: result.filePath };
   });
 

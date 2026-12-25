@@ -1,0 +1,405 @@
+/* ============================================================================
+   Live Agent Math Whiteboard Canvas (Inline Reading Flow + Full-Height Split)
+   ============================================================================ */
+.tutor-inline-canvas-wrap {
+  margin: 4px 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--separator);
+}
+
+.agent-canvas-dock {
+  display: flex;
+  flex-direction: column;
+  background: #0b0c10;
+  animation: canvas-dock-in 220ms var(--ease-spring) both;
+}
+
+.agent-canvas-dock--split {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.agent-canvas-dock--split .agent-canvas-stage {
+  flex: 1;
+  height: auto;
+  min-height: 280px;
+}
+
+.agent-canvas-dock--inline .agent-canvas-stage {
+  height: 255px;
+}
+
+@keyframes canvas-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.agent-canvas-head {
+  padding: 8px 10px 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #14151a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.agent-canvas-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.agent-canvas-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  flex-shrink: 0;
+}
+
+.agent-canvas-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f5f5f7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-canvas-sub {
+  margin: 1px 0 0;
+  font-size: 11px;
+  color: rgba(245, 245, 247, 0.56);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-canvas-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.canvas-tool-btn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(245, 245, 247, 0.8);
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    transform var(--duration-press) ease-out;
+}
+
+.canvas-tool-btn:active {
+  transform: scale(0.94);
+}
+
+.canvas-tool-btn.active {
+  background: var(--accent-primary);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.canvas-icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: rgba(245, 245, 247, 0.68);
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    transform var(--duration-press) ease-out;
+}
+
+.canvas-icon-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.canvas-icon-btn:disabled {
+  opacity: 0.3;
+}
+
+.agent-canvas-stage {
+  position: relative;
+  width: 100%;
+  height: 235px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.workspace-shell.tutor-expanded .agent-canvas-stage {
+  height: 300px;
+}
+
+.agent-canvas-stage.is-sketching {
+  cursor: crosshair;
+}
+
+.agent-canvas-el {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.agent-canvas-coord {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(20, 21, 26, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(245, 245, 247, 0.8);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.agent-canvas-blank-cta {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.canvas-cta-pill {
+  pointer-events: auto;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--accent-primary);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition:
+    background-color var(--duration-fast) ease,
+    transform var(--duration-press) ease-out;
+}
+
+.canvas-cta-pill:active {
+  transform: scale(0.96);
+}
+
+.agent-canvas-sketch-bar {
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #14151a;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.canvas-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.canvas-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  padding: 0;
+  transition: transform 140ms var(--ease-spring), border-color 140ms ease;
+}
+
+.canvas-swatch.active {
+  border-color: #ffffff;
+  transform: scale(1.18);
+}
+
+.canvas-sketch-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.canvas-mini-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(245, 245, 247, 0.8);
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition:
+    background-color var(--duration-fast) ease,
+    transform var(--duration-press) ease-out;
+}
+
+.canvas-mini-btn:active {
+  transform: scale(0.95);
+}
+
+.canvas-mini-btn--primary {
+  background: var(--accent-primary);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.agent-canvas-footer {
+  padding: 8px 10px 9px 12px;
+  background: #14151a;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.agent-canvas-caption {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.42;
+  color: rgba(245, 245, 247, 0.86);
+}
+
+.agent-canvas-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.canvas-play-group,
+.canvas-step-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.canvas-step-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+}
+
+.canvas-step-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  border: none;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.22);
+  transition:
+    width 200ms var(--ease-spring),
+    background-color 150ms ease;
+}
+
+.canvas-step-dot.done {
+  background: rgba(10, 132, 255, 0.55);
+}
+
+.canvas-step-dot.active {
+  width: 18px;
+  background: var(--accent-primary);
+}
+
+.canvas-step-counter {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(245, 245, 247, 0.52);
+}
+
+
+/* Live Whiteboard Parameter Sliders */
+.canvas-params-bar,
+.agent-canvas-params-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(14, 16, 22, 0.92);
+  flex-wrap: wrap;
+}
+
+.canvas-param-control {
+  flex: 1 1 130px;
+  min-width: 110px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.canvas-param-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.canvas-param-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(245, 245, 247, 0.78);
+}
+
+.canvas-param-value {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--chart-blue);
+}
+
+.canvas-param-slider {
+  width: 100%;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+@media (any-hover: hover) {
+  .canvas-tool-btn:hover:not(.active),
+  .canvas-icon-btn:hover:not(:disabled),
+  .canvas-mini-btn:hover:not(.canvas-mini-btn--primary) {
+    background: rgba(255, 255, 255, 0.1);
+    color: #f5f5f7;
+  }
+
+  .canvas-cta-pill:hover {
+    background: var(--accent-primary-hover);
+    transform: translateY(-1px);
+  }
+}

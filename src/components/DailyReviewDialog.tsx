@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
   Flame,
   RotateCw,
+  Sparkles,
   Target,
   X,
 } from 'lucide-react';
 import type { MistakeEntry, Question, SkillProgress } from '../types/math';
 import { ALL_SKILLS, getSkillById } from '../curriculum/roadmap';
 import { generateQuestion } from '../curriculum/questionEngine';
+import { useDialogBackdropClose } from '../hooks/useDialogBackdropClose';
 import { getQuestionTierForScore } from '../store/useProgressStore';
 import { checkAnswer } from '../utils/mathEval';
 import { MathFormula, MathText } from './MathText';
@@ -28,6 +30,7 @@ interface DailyReviewDialogProps {
     isCorrect: boolean
   ) => void;
   onOpenSkill: (skillId: string) => void;
+  onAskTutor?: (prompt: string) => void;
 }
 
 interface ReviewCard {
@@ -100,6 +103,7 @@ export function DailyReviewDialog({
   dueReviewSkillIds,
   onRecordAnswer,
   onOpenSkill,
+  onAskTutor,
 }: DailyReviewDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [deck, setDeck] = useState<ReviewCard[]>([]);
@@ -109,23 +113,36 @@ export function DailyReviewDialog({
   const [outcomes, setOutcomes] = useState<('correct' | 'incorrect')[]>([]);
   const [correctCount, setCorrectCount] = useState(0);
   const [finished, setFinished] = useState(false);
+  const [resumedSession, setResumedSession] = useState(false);
+
+  const backdropHandlers = useDialogBackdropClose(dialogRef, onClose);
+
+  const startFreshMix = useCallback(() => {
+    setDeck(buildDailyDeck(skillsProgress, mistakes, dueReviewSkillIds));
+    setIdx(0);
+    setAnswer('');
+    setResult('idle');
+    setOutcomes([]);
+    setCorrectCount(0);
+    setFinished(false);
+    setResumedSession(false);
+  }, [skillsProgress, mistakes, dueReviewSkillIds]);
 
   useEffect(() => {
     const el = dialogRef.current;
     if (!el) return;
     if (open && !el.open) {
-      setDeck(buildDailyDeck(skillsProgress, mistakes, dueReviewSkillIds));
-      setIdx(0);
-      setAnswer('');
-      setResult('idle');
-      setOutcomes([]);
-      setCorrectCount(0);
-      setFinished(false);
+      // Preserve unfinished review progress; only reset if empty or already finished
+      if (deck.length === 0 || finished) {
+        startFreshMix();
+      } else if (idx > 0 || result !== 'idle' || outcomes.length > 0) {
+        setResumedSession(true);
+      }
       el.showModal();
     } else if (!open && el.open) {
       el.close();
     }
-  }, [open]);
+  }, [open, deck.length, finished, idx, result, outcomes.length, startFreshMix]);
 
   const card = deck[idx];
   const isInteractive = useMemo(
@@ -160,27 +177,51 @@ export function DailyReviewDialog({
     onRecordAnswer(card.skillId, card.question, raw, ok);
   };
 
-  const handleNext = () => {
+  const handleNext = useCallback(() => {
     if (idx + 1 >= deck.length) {
       setFinished(true);
+      setResumedSession(false);
       return;
     }
     setIdx((i) => i + 1);
     setAnswer('');
     setResult('idle');
+    setResumedSession(false);
+  }, [idx, deck.length]);
+
+  const handleDialogKeyDown = (e: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (e.key !== 'Enter' || finished || result === 'idle') return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-review-action="true"]')) return;
+    e.preventDefault();
+    handleNext();
+  };
+
+  const handleAskAboutCard = () => {
+    if (!card || !onAskTutor) return;
+    const promptLines = [
+      `Help me understand this Daily Review problem from "${card.skillTitle}":`,
+      `Problem: ${card.question.prompt}${card.question.promptLatex ? ` ($${card.question.promptLatex}$)` : ''}`,
+      `My answer: ${answer || '(none)'}`,
+      `Correct answer: ${card.question.correctAnswer}`,
+      'Walk me through why my answer missed and how to think about it visually.',
+    ];
+    onClose();
+    onAskTutor(promptLines.join('\n'));
   };
 
   return (
     <dialog
       ref={dialogRef}
       className="review-dialog"
+      aria-labelledby="daily-review-title"
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
-      onClick={(e) => {
-        if (e.target === dialogRef.current) onClose();
-      }}
+      onPointerDown={backdropHandlers.onPointerDown}
+      onClick={backdropHandlers.onClick}
+      onKeyDown={handleDialogKeyDown}
     >
       <div className="review-dialog-head">
         <div className="review-dialog-title-group">
@@ -188,7 +229,9 @@ export function DailyReviewDialog({
             <Flame size={17} strokeWidth={1.7} />
           </span>
           <div>
-            <h2 className="type-title-3" style={{ fontSize: '16px' }}>5-Minute Daily Review</h2>
+            <h2 id="daily-review-title" className="type-title-3" style={{ fontSize: '16px' }}>
+              5-Minute Daily Review
+            </h2>
             {!finished && deck.length > 0 && (
               <span className="type-footnote tabular" style={{ color: 'var(--text-tertiary)' }}>
                 Question {idx + 1} of {deck.length}
@@ -199,6 +242,7 @@ export function DailyReviewDialog({
         <button
           type="button"
           className="dialog-close-btn"
+          data-review-action="true"
           aria-label="Close daily review"
           onClick={onClose}
         >
@@ -208,8 +252,8 @@ export function DailyReviewDialog({
 
       <div className="review-dialog-body">
         {finished ? (
-          <div className="review-summary">
-            <div className="review-summary-icon">
+          <div className="review-summary" aria-live="polite">
+            <div className="review-summary-icon" aria-hidden="true">
               <CheckCircle2 size={28} strokeWidth={1.65} />
             </div>
             <h3 className="type-title-2">Daily Review Complete</h3>
@@ -220,15 +264,8 @@ export function DailyReviewDialog({
               <button
                 type="button"
                 className="btn-secondary"
-                onClick={() => {
-                  setDeck(buildDailyDeck(skillsProgress, mistakes, dueReviewSkillIds));
-                  setIdx(0);
-                  setAnswer('');
-                  setResult('idle');
-                  setOutcomes([]);
-                  setCorrectCount(0);
-                  setFinished(false);
-                }}
+                data-review-action="true"
+                onClick={startFreshMix}
               >
                 <RotateCw size={14} strokeWidth={1.75} /> Run another mix
               </button>
@@ -239,6 +276,21 @@ export function DailyReviewDialog({
           </div>
         ) : card ? (
           <>
+            {resumedSession && (
+              <div className="review-resume-bar">
+                <span>Resumed your in-progress review ({outcomes.length}/{deck.length} answered).</span>
+                <button
+                  type="button"
+                  className="btn-link"
+                  data-review-action="true"
+                  style={{ fontSize: '12.5px', padding: 0 }}
+                  onClick={startFreshMix}
+                >
+                  <RotateCw size={12} strokeWidth={1.85} /> Start fresh mix
+                </button>
+              </div>
+            )}
+
             {/* Segmented Apple-style step pips */}
             <div className="review-pips" aria-label={`Progress: ${idx + 1} of ${deck.length}`}>
               {deck.map((_, i) => {
@@ -267,6 +319,7 @@ export function DailyReviewDialog({
               <button
                 type="button"
                 className="btn-link"
+                data-review-action="true"
                 style={{ fontSize: '13px', padding: 0 }}
                 onClick={() => {
                   onClose();
@@ -379,29 +432,46 @@ export function DailyReviewDialog({
               </form>
             )}
 
-            {result !== 'idle' && (
-              <div className={`feedback-panel ${result === 'correct' ? 'correct' : 'incorrect'}`}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                  <strong style={{ color: result === 'correct' ? 'var(--accent-green)' : 'var(--accent-orange)' }}>
-                    {result === 'correct' ? 'Spot on!' : 'Let’s lock this in:'}
-                  </strong>
-                  {card.question.kind === 'choice' && (
-                    <button type="button" className="btn-primary" style={{ height: '30px' }} onClick={handleNext}>
-                      {idx + 1 >= deck.length ? 'Finish' : 'Next'} <ArrowRight size={14} strokeWidth={1.9} />
-                    </button>
+            <div aria-live="polite" aria-atomic="true">
+              {result !== 'idle' && (
+                <div className={`feedback-panel ${result === 'correct' ? 'correct' : 'incorrect'}`}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <strong style={{ color: result === 'correct' ? 'var(--accent-green)' : 'var(--accent-orange)' }}>
+                      {result === 'correct' ? 'Spot on!' : 'Let’s lock this in:'}
+                    </strong>
+                    {card.question.kind === 'choice' && (
+                      <button type="button" className="btn-primary" style={{ height: '30px' }} onClick={handleNext}>
+                        {idx + 1 >= deck.length ? 'Finish' : 'Next'} <ArrowRight size={14} strokeWidth={1.9} />
+                      </button>
+                    )}
+                  </div>
+                  {result === 'incorrect' && (
+                    <>
+                      <ol className="walkthrough-list" style={{ marginTop: '6px' }}>
+                        {card.question.walkthroughSteps.map((step, i) => (
+                          <li key={i}>
+                            <MathText text={step} />
+                          </li>
+                        ))}
+                      </ol>
+                      {onAskTutor && (
+                        <div className="review-feedback-actions">
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            data-review-action="true"
+                            style={{ height: '30px', padding: '0 12px', fontSize: '12.5px' }}
+                            onClick={handleAskAboutCard}
+                          >
+                            <Sparkles size={13} strokeWidth={1.8} /> Ask Lumina about this
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
-                {result === 'incorrect' && (
-                  <ol className="walkthrough-list" style={{ marginTop: '6px' }}>
-                    {card.question.walkthroughSteps.map((step, i) => (
-                      <li key={i}>
-                        <MathText text={step} />
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </div>
-            )}
+              )}
+            </div>
           </>
         ) : (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>

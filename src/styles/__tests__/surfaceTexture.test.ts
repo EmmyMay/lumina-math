@@ -23,6 +23,12 @@ describe('surface-texture PostCSS plugin (LetAgents film-grain port)', () => {
     expect(out).toContain('background-image: var(--grain-menus, none)');
   });
 
+  it('injects --grain-menus (not --grain-cards) onto modal dialogs painting --bg-surface', async () => {
+    const out = await transform('dialog:modal { background: var(--bg-surface); }');
+    expect(out).toContain('background-image: var(--grain-menus, none)');
+    expect(out).not.toContain('background-image: var(--grain-cards, none)');
+  });
+
   it('leaves gradients and non-surface hover tints untouched', async () => {
     const out = await transform(
       '.btn:hover { background: var(--bg-hover); } .hero { background: linear-gradient(90deg, #000, #111); }'

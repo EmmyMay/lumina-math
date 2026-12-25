@@ -29,6 +29,51 @@ function resolveTheme(pref: ColorSchemePref, systemDark: boolean): 'light' | 'da
   return pref === 'system' ? (systemDark ? 'dark' : 'light') : pref;
 }
 
+function syncDesktopTheme(pref: ColorSchemePref): void {
+  if (typeof window === 'undefined') return;
+  const desktop = window.luminaDesktop;
+  if (!desktop) return;
+  try {
+    desktop.setThemeSource?.(pref)?.catch(() => {});
+    desktop.writeStateKey?.(SCHEME_KEY, pref)?.catch(() => {});
+  } catch {
+    // ignore preload/IPC failures
+  }
+}
+
+const listeners = new Set<(pref: ColorSchemePref) => void>();
+const resolvedListeners = new Set<(resolved: 'light' | 'dark') => void>();
+let currentScheme: ColorSchemePref | null = null;
+let activeTransitionCleanup = 0;
+
+function readScheme(): ColorSchemePref {
+  if (!currentScheme) {
+    currentScheme = typeof window !== 'undefined' ? getStoredScheme() : 'system';
+  }
+  return currentScheme;
+}
+
+export function getResolvedTheme(): 'light' | 'dark' {
+  return resolveTheme(readScheme(), getSystemDark());
+}
+
+export function subscribeResolvedTheme(fn: (resolved: 'light' | 'dark') => void): () => void {
+  resolvedListeners.add(fn);
+  return () => {
+    resolvedListeners.delete(fn);
+  };
+}
+
+function notifyResolvedTheme(pref: ColorSchemePref, systemDark = getSystemDark()): void {
+  const resolved = resolveTheme(pref, systemDark);
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.resolvedTheme = resolved;
+  }
+  for (const fn of resolvedListeners) {
+    fn(resolved);
+  }
+}
+
 function applySchemeToDom(pref: ColorSchemePref): void {
   if (typeof document === 'undefined') return;
   const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
@@ -45,17 +90,8 @@ function applySchemeToDom(pref: ColorSchemePref): void {
   } catch {
     // ignore storage failures
   }
-}
-
-const listeners = new Set<(pref: ColorSchemePref) => void>();
-let currentScheme: ColorSchemePref | null = null;
-let activeTransitionCleanup = 0;
-
-function readScheme(): ColorSchemePref {
-  if (!currentScheme) {
-    currentScheme = typeof window !== 'undefined' ? getStoredScheme() : 'system';
-  }
-  return currentScheme;
+  syncDesktopTheme(pref);
+  notifyResolvedTheme(pref);
 }
 
 function commitSchemeChange(next: ColorSchemePref, origin?: ThemeTransitionOrigin): void {
@@ -130,7 +166,10 @@ export function useColorScheme() {
     applySchemeToDom(readScheme());
 
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onMqChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    const onMqChange = (e: MediaQueryListEvent) => {
+      setSystemDark(e.matches);
+      notifyResolvedTheme(readScheme(), e.matches);
+    };
     mq.addEventListener('change', onMqChange);
 
     const onUpdate = (next: ColorSchemePref) => setSchemeState(next);

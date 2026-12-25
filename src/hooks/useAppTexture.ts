@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
+import { getResolvedTheme, subscribeResolvedTheme } from './useColorScheme';
 
 /**
  * Ported directly from LetAgents' film-grain surface texture system
  * (`useFilmGrainBehind` + `useAppAppearance`).
  *
- * Generates ONE 160x160 monochrome noise tile with opacity baked directly into
- * each pixel's alpha channel (`strength = 0.045`), then writes `--app-grain`
- * and `data-texture` onto `<html>` so every surface (background, cards, dialogs,
- * popovers, tutor bubbles) paints the grain underneath text at 120fps with zero
- * overlay washout.
+ * Generates monochrome 160x160 noise tiles with opacity baked directly into
+ * each pixel's alpha channel (`darkStrength = 0.045`, `lightStrength = 0.022`),
+ * writes `--app-grain-dark`, `--app-grain-light`, active `--app-grain`, and
+ * `data-texture` onto `<html>` so every surface paints crisp grain underneath
+ * text at 120fps with zero overlay washout.
  */
 
 export const TEXTURE_SURFACES = [
@@ -24,10 +25,13 @@ const SURFACES_KEY = 'lumina-textured-surfaces-v1';
 const ALL_SURFACES: TextureSurface[] = TEXTURE_SURFACES.map((s) => s.id);
 const DEFAULT_SURFACES: TextureSurface[] = ['background', 'cards', 'menus', 'bubbles'];
 
+export const DARK_GRAIN_STRENGTH = 0.045;
+export const LIGHT_GRAIN_STRENGTH = 0.022;
+
 // Cache generated grain tiles per strength so the canvas work runs once per session.
 const behindTiles = new Map<number, string>();
 
-export function generateFilmGrainTile(strength = 0.045): string {
+export function generateFilmGrainTile(strength = DARK_GRAIN_STRENGTH): string {
   if (typeof document === 'undefined') return '';
   const cached = behindTiles.get(strength);
   if (cached) return `url(${cached})`;
@@ -86,25 +90,41 @@ function getCurrentSurfaces(): TextureSurface[] {
   return currentSurfaces;
 }
 
-function applyRootTexture(surfaces: TextureSurface[], grainCssValue: string): void {
+function applyRootTexture(
+  surfaces: TextureSurface[],
+  darkGrainCss: string,
+  lightGrainCss: string,
+  resolvedTheme: 'light' | 'dark'
+): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   root.dataset.texture = surfaces.join(' ');
-  root.style.setProperty?.('--app-grain', grainCssValue || 'none');
+  root.style.setProperty?.('--app-grain-dark', darkGrainCss || 'none');
+  root.style.setProperty?.('--app-grain-light', lightGrainCss || 'none');
+  const activeGrain = resolvedTheme === 'light' ? lightGrainCss : darkGrainCss;
+  root.style.setProperty?.('--app-grain', activeGrain || 'none');
 }
 
-export function useAppTexture(strength = 0.045) {
+export function useAppTexture(
+  darkStrength = DARK_GRAIN_STRENGTH,
+  lightStrength = LIGHT_GRAIN_STRENGTH
+) {
   const [surfaces, setSurfacesState] = useState<TextureSurface[]>(() => getCurrentSurfaces());
 
   useEffect(() => {
-    const grain = generateFilmGrainTile(strength);
-    applyRootTexture(getCurrentSurfaces(), grain);
+    const darkGrain = generateFilmGrainTile(darkStrength);
+    const lightGrain = generateFilmGrainTile(lightStrength);
+    applyRootTexture(getCurrentSurfaces(), darkGrain, lightGrain, getResolvedTheme());
 
     const onUpdate = (next: TextureSurface[]) => {
       setSurfacesState(next);
-      applyRootTexture(next, grain);
+      applyRootTexture(next, darkGrain, lightGrain, getResolvedTheme());
     };
     listeners.add(onUpdate);
+
+    const unsubTheme = subscribeResolvedTheme((resolved) => {
+      applyRootTexture(getCurrentSurfaces(), darkGrain, lightGrain, resolved);
+    });
 
     const onStorage = (e: StorageEvent) => {
       if (e.key === SURFACES_KEY) {
@@ -116,20 +136,22 @@ export function useAppTexture(strength = 0.045) {
     window.addEventListener('storage', onStorage);
     return () => {
       listeners.delete(onUpdate);
+      unsubTheme();
       window.removeEventListener('storage', onStorage);
     };
-  }, [strength]);
+  }, [darkStrength, lightStrength]);
 
   const setSurfaces = useCallback(
     (next: TextureSurface[]) => {
       const clean = ALL_SURFACES.filter((id) => next.includes(id));
       currentSurfaces = clean;
       writeStoredTextureSurfaces(clean);
-      const grain = generateFilmGrainTile(strength);
-      applyRootTexture(clean, grain);
+      const darkGrain = generateFilmGrainTile(darkStrength);
+      const lightGrain = generateFilmGrainTile(lightStrength);
+      applyRootTexture(clean, darkGrain, lightGrain, getResolvedTheme());
       for (const fn of listeners) fn(clean);
     },
-    [strength]
+    [darkStrength, lightStrength]
   );
 
   const toggleSurface = useCallback(

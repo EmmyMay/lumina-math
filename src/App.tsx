@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   ChevronLeft,
@@ -12,36 +12,33 @@ import {
   Sigma,
   Sparkles,
 } from 'lucide-react';
-import type { LabId, Question } from './types/math';
 import { ALL_SKILLS, getSkillById, getTierById } from './curriculum/roadmap';
 import { useProgressStore } from './store/useProgressStore';
 import { useAppTexture } from './hooks/useAppTexture';
 import { useColorScheme } from './hooks/useColorScheme';
+import { useAppRouter, plainMathTitle } from './hooks/useAppRouter';
+import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
+import { useAgentActions } from './hooks/useAgentActions';
 import { loadLocalJson, savePersistedJson } from './store/desktopStorage';
-import { buildPath, parseRoute, type AppRoute, type LessonStep } from './utils/router';
+import { buildPath } from './utils/router';
 import { CommandPalette } from './components/CommandPalette';
 import { DailyReviewDialog } from './components/DailyReviewDialog';
 import { DesktopSidebar } from './components/DesktopSidebar';
-import { RoadmapView } from './components/RoadmapView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { LessonStudio } from './components/LessonStudio';
-import { SandboxGalleryView } from './components/SandboxGalleryView';
-import { JournalView } from './components/JournalView';
 import { PlacementDialog } from './components/PlacementDialog';
+import { RoadmapView } from './components/RoadmapView';
 import { ScreenPointerOverlay } from './components/ScreenPointerOverlay';
 import { SettingsDialog } from './components/SettingsDialog';
 import { TutorAgent } from './components/TutorAgent';
-import { isElectronDesktop, type DesktopSavedWhiteboard } from './utils/tutorClient';
-import type {
-  ActivePracticeSnapshot,
-  PinnedContext,
-  ScreenSnapshot,
-  StudyMemorySnapshot,
-  TutorHighlightSpec,
-  TutorLabControlSpec,
-  TutorPracticeProblemSpec,
-  TutorSaveNoteSpec,
-  TutorWorkspaceAction,
-} from './utils/tutorProtocol';
+import { isElectronDesktop } from './utils/tutorClient';
+
+const SandboxGalleryView = lazy(() =>
+  import('./components/SandboxGalleryView').then((m) => ({ default: m.SandboxGalleryView }))
+);
+const JournalView = lazy(() =>
+  import('./components/JournalView').then((m) => ({ default: m.JournalView }))
+);
 
 const WORKSPACE_PREFS_KEY = 'lumina-workspace-prefs-v1';
 
@@ -51,14 +48,25 @@ interface WorkspacePrefs {
   lastPath?: string;
 }
 
-function plainMathTitle(title: string): string {
-  return title
-    .replace(/\$/g, '')
-    .replace(/\\pi\b/g, 'π')
-    .replace(/\\theta\b/g, 'θ')
-    .replace(/\\Delta\b/g, 'Δ')
-    .replace(/\\sigma\b/g, 'σ')
-    .replace(/\\mu\b/g, 'μ');
+function ViewLoadingFallback({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="surface-card"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        minHeight: '280px',
+        color: 'var(--text-tertiary)',
+      }}
+    >
+      <span className="type-footnote" style={{ fontFamily: 'var(--font-mono)' }}>
+        {label}
+      </span>
+    </div>
+  );
 }
 
 export default function App() {
@@ -72,9 +80,11 @@ export default function App() {
     toggleChallenge,
     setAhaNote,
     resolveMistake,
+    markMistakeResolved,
     deleteMistake,
     completePlacement,
     exportJson,
+    exportFullBackupJson,
     importJson,
     resetProgress,
     dueReviewSkillIds,
@@ -90,37 +100,19 @@ export default function App() {
     []
   );
 
-  const [route, setRoute] = useState<AppRoute>(() => {
-    const urlPath = window.location.pathname;
-    if (urlPath && urlPath !== '/' && urlPath !== '/index.html') {
-      return parseRoute(urlPath);
-    }
-    if (isElectronDesktop() && initialPrefs.lastPath) {
-      return parseRoute(initialPrefs.lastPath);
-    }
-    return parseRoute(urlPath);
-  });
-  const [lessonDir, setLessonDir] = useState<'enter' | 'next' | 'prev'>('enter');
+  const mainScrollRef = useRef<HTMLDivElement | null>(null);
+  const { route, routeRef, lessonDir, navigate, openSkill, openLab, changeLessonStep } =
+    useAppRouter({ initialLastPath: initialPrefs.lastPath, mainScrollRef });
+
   const [placementOpen, setPlacementOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteTab, setPaletteTab] = useState<'jump' | 'formulas'>('jump');
   const [dailyReviewOpen, setDailyReviewOpen] = useState(false);
-  const [pendingWhiteboard, setPendingWhiteboard] = useState<{ wb: DesktopSavedWhiteboard; seq: number } | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(initialPrefs.sidebarOpen);
   const [tutorOpen, setTutorOpen] = useState<boolean>(initialPrefs.tutorOpen);
   const [tutorExpanded, setTutorExpanded] = useState(false);
-  const [pointMode, setPointMode] = useState(false);
-  const [pinnedContext, setPinnedContext] = useState<PinnedContext | null>(null);
-  const [tutorPendingPrompt, setTutorPendingPrompt] = useState<string | null>(null);
-  const [practiceStatus, setPracticeStatus] = useState<'idle' | 'correct' | 'incorrect' | null>(null);
-  const [labCommand, setLabCommand] = useState<{ spec: TutorLabControlSpec; seq: number } | null>(null);
-  const [injectedPractice, setInjectedPractice] = useState<{ question: Question; seq: number } | null>(null);
-  const practiceSnapRef = useRef<ActivePracticeSnapshot | null>(null);
-  const mainScrollRef = useRef<HTMLDivElement | null>(null);
-  const toolSeqRef = useRef(0);
 
-  // Persist workspace pane layout + last visited path for instant desktop resume
   useEffect(() => {
     savePersistedJson<WorkspacePrefs>(WORKSPACE_PREFS_KEY, {
       sidebarOpen,
@@ -130,246 +122,43 @@ export default function App() {
   }, [sidebarOpen, tutorOpen, route]);
 
   const handleToggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
-
-  const handlePracticeContextChange = useCallback((snap: ActivePracticeSnapshot | null) => {
-    practiceSnapRef.current = snap;
-    const nextStatus = snap ? snap.result : null;
-    setPracticeStatus((prev) => (prev === nextStatus ? prev : nextStatus));
-  }, []);
-
-  const getLivePractice = useCallback(() => practiceSnapRef.current, []);
+  const handleToggleTutor = useCallback(() => setTutorOpen((v) => !v), []);
   const handleToggleTutorExpand = useCallback(() => setTutorExpanded((v) => !v), []);
-  const handleTogglePointMode = useCallback(() => setPointMode((v) => !v), []);
-  const handleExitPointMode = useCallback(() => setPointMode(false), []);
-  const handleClearPinned = useCallback(() => setPinnedContext(null), []);
-  const handleConsumePendingPrompt = useCallback(() => setTutorPendingPrompt(null), []);
-
-  const askTutorWithPrompt = useCallback((prompt: string) => {
-    setTutorPendingPrompt(prompt);
-    setTutorOpen(true);
+  const handleOpenSettings = useCallback(() => setSettingsOpen(true), []);
+  const handleOpenPalette = useCallback((tab: 'jump' | 'formulas') => {
+    setPaletteTab(tab);
+    setPaletteOpen(true);
+  }, []);
+  const handleTogglePalette = useCallback((tab: 'jump' | 'formulas') => {
+    setPaletteTab(tab);
+    setPaletteOpen((v) => !v);
   }, []);
 
-  const handlePinTarget = useCallback((target: PinnedContext, autoAskPrompt?: string) => {
-    setPinnedContext(target);
-    setTutorOpen(true);
-    if (autoAskPrompt) {
-      setTutorPendingPrompt(autoAskPrompt);
-    }
-  }, []);
-
-  const handleHighlightOnScreen = useCallback((spec: TutorHighlightSpec) => {
-    const selectorMap: Record<TutorHighlightSpec['target'], string> = {
-      formula: '.formula-banner, .question-latex',
-      visual: '.q-visual-card, .explainer-box',
-      practice: '.question-area, .practice-card',
-      lab: '.three-stage, .shader-stage, .arith-stage',
-      why: '.why-grid, .beat-prose',
-      intuition: '.beat-card, .explainer-box',
-    };
-    const el = document.querySelector(selectorMap[spec.target]) as HTMLElement | null;
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    el.classList.remove('agent-spotlight');
-    void el.offsetWidth;
-    el.classList.add('agent-spotlight');
-    window.setTimeout(() => {
-      el.classList.remove('agent-spotlight');
-    }, 2600);
-  }, []);
-
-  const routeRef = useRef(route);
-  routeRef.current = route;
-
-  const scrollMainToTop = useCallback(() => {
-    const scroller = mainScrollRef.current;
-    if (scroller && scroller.scrollTop > 0) {
-      scroller.scrollTop = 0;
-    }
-    if (window.scrollY > 0) {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }
-  }, []);
-
-  const navigate = useCallback(
-    (next: AppRoute, options?: { replace?: boolean; scrollTop?: boolean }) => {
-      const prev = routeRef.current;
-      const nextPath = buildPath(next);
-      const currPath = window.location.pathname;
-
-      const isLessonSwap =
-        prev.view === 'lesson' &&
-        next.view === 'lesson' &&
-        prev.skillId !== next.skillId;
-
-      let dir: 'enter' | 'next' | 'prev' = 'enter';
-      if (isLessonSwap) {
-        const prevIdx = ALL_SKILLS.findIndex((s) => s.id === prev.skillId);
-        const nextIdx = ALL_SKILLS.findIndex((s) => s.id === next.skillId);
-        dir = nextIdx >= prevIdx ? 'next' : 'prev';
-      }
-
-      if (nextPath !== currPath) {
-        if (options?.replace) {
-          window.history.replaceState(next, '', nextPath);
-        } else {
-          window.history.pushState(next, '', nextPath);
-        }
-      }
-
-      setLessonDir(dir);
-      setRoute(next);
-
-      if (options?.scrollTop !== false) {
-        scrollMainToTop();
-      }
-    },
-    [scrollMainToTop]
-  );
-
-  // Sync browser Back / Forward buttons and trackpad swipe-back
-  useEffect(() => {
-    const onPopState = () => {
-      const prev = routeRef.current;
-      const next = parseRoute(window.location.pathname);
-
-      const isLessonSwap =
-        prev.view === 'lesson' &&
-        next.view === 'lesson' &&
-        prev.skillId !== next.skillId;
-
-      if (isLessonSwap) {
-        const prevIdx = ALL_SKILLS.findIndex((s) => s.id === prev.skillId);
-        const nextIdx = ALL_SKILLS.findIndex((s) => s.id === next.skillId);
-        const dir: 'next' | 'prev' = nextIdx >= prevIdx ? 'next' : 'prev';
-        setLessonDir(dir);
-        setRoute(next);
-      } else {
-        setLessonDir('enter');
-        setRoute(next);
-      }
-      scrollMainToTop();
-    };
-
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [scrollMainToTop]);
-
-  // Global macOS desktop keyboard shortcuts (Cmd+\ sidebar, Cmd+1/2/3 views)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey)) return;
-      if (e.key === '\\') {
-        e.preventDefault();
-        setSidebarOpen((v) => !v);
-      } else if (e.key.toLowerCase() === 'p') {
-        e.preventDefault();
-        setPaletteTab('jump');
-        setPaletteOpen((v) => !v);
-      } else if (e.shiftKey && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        setPaletteTab('formulas');
-        setPaletteOpen(true);
-      } else if (e.key === '1') {
-        e.preventDefault();
-        navigate({ view: 'roadmap' });
-      } else if (e.key === '2') {
-        e.preventDefault();
-        navigate({
-          view: 'labs',
-          labId: routeRef.current.view === 'labs' ? routeRef.current.labId : 'arithmetic-studio',
-        });
-      } else if (e.key === '3') {
-        e.preventDefault();
-        navigate({ view: 'journal' });
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [navigate]);
-
-  // Keep browser tab & history entry titles accurate, and canonicalize fallback URLs
-  useEffect(() => {
-    const canonical = buildPath(route);
-    if (window.location.pathname !== canonical) {
-      window.history.replaceState(route, '', canonical);
-    }
-
-    if (route.view === 'lesson') {
-      const skill = getSkillById(route.skillId);
-      document.title = skill
-        ? `${plainMathTitle(skill.title)} — Lumina Math`
-        : 'Lumina Math';
-    } else if (route.view === 'labs') {
-      document.title = 'Interactive Labs — Lumina Math';
-    } else if (route.view === 'journal') {
-      document.title = 'Journal — Lumina Math';
-    } else {
-      document.title = 'Lumina Math';
-    }
-  }, [route]);
-
-  const openSkill = useCallback(
-    (skillId: string, step: LessonStep = 'why') => {
-      navigate({ view: 'lesson', skillId, step });
-    },
-    [navigate]
-  );
-
-  const changeLessonStep = useCallback(
-    (step: LessonStep) => {
-      if (routeRef.current.view !== 'lesson') return;
-      navigate(
-        { view: 'lesson', skillId: routeRef.current.skillId, step },
-        { scrollTop: false }
-      );
-    },
-    [navigate]
-  );
-
-  const openLab = useCallback(
-    (labId: LabId) => {
-      navigate({ view: 'labs', labId });
-    },
-    [navigate]
-  );
+  useGlobalShortcuts({
+    routeRef,
+    navigate,
+    onToggleSidebar: handleToggleSidebar,
+    onToggleTutor: handleToggleTutor,
+    onOpenPalette: handleOpenPalette,
+    onTogglePalette: handleTogglePalette,
+    onOpenSettings: handleOpenSettings,
+    exportFullBackupJson,
+    importJson,
+  });
 
   const activeSkill = useMemo(() => {
     const id = route.view === 'lesson' ? route.skillId : ALL_SKILLS[0].id;
     return getSkillById(id) ?? ALL_SKILLS[0];
   }, [route]);
 
-  const activeTier = useMemo(
-    () => getTierById(activeSkill.tierId),
-    [activeSkill.tierId]
-  );
-
+  const activeTier = useMemo(() => getTierById(activeSkill.tierId), [activeSkill.tierId]);
   const skillIdx = ALL_SKILLS.findIndex((s) => s.id === activeSkill.id);
   const prevSkill = skillIdx > 0 ? ALL_SKILLS[skillIdx - 1] : null;
   const nextSkill =
-    skillIdx >= 0 && skillIdx < ALL_SKILLS.length - 1
-      ? ALL_SKILLS[skillIdx + 1]
-      : null;
-
-  const journalBadgeCount =
-    dueReviewSkillIds.length + state.mistakes.filter((m) => !m.resolved).length;
-
-  const navIndex = route.view === 'labs' ? 1 : route.view === 'journal' ? 2 : 0;
-
-  const mainClass =
-    route.view === 'labs'
-      ? 'main-content wide'
-      : route.view === 'roadmap'
-        ? 'main-content desktop-overview'
-        : route.view === 'lesson'
-          ? 'main-content lesson-shell'
-          : 'main-content desktop-overview';
-
-  const isElectronMac =
-    isElectronDesktop() && window.luminaDesktop?.platform === 'darwin';
+    skillIdx >= 0 && skillIdx < ALL_SKILLS.length - 1 ? ALL_SKILLS[skillIdx + 1] : null;
 
   const masteredSkillsCount = useMemo(
-    () =>
-      ALL_SKILLS.filter((s) => getSkillProgress(s.id).smartScore >= 80).length,
+    () => ALL_SKILLS.filter((s) => getSkillProgress(s.id).smartScore >= 80).length,
     [getSkillProgress]
   );
 
@@ -378,179 +167,44 @@ export default function App() {
     [state.mistakes]
   );
 
-  const studyMemory = useMemo<StudyMemorySnapshot>(() => {
-    const dueReviewSkills = dueReviewSkillIds
-      .map((id) => {
-        const s = getSkillById(id);
-        if (!s) return null;
-        return { id, title: s.title, smartScore: getSkillProgress(id).smartScore };
-      })
-      .filter((x): x is { id: string; title: string; smartScore: number } => x !== null);
-
-    const weakestSkills = ALL_SKILLS.map((s) => {
-      const p = getSkillProgress(s.id);
-      return { id: s.id, title: s.title, smartScore: p.smartScore, attempts: p.attempts };
-    })
-      .filter((s) => s.attempts > 0 && s.smartScore < 85)
-      .sort((a, b) => a.smartScore - b.smartScore || b.attempts - a.attempts)
-      .slice(0, 6);
-
-    const unresolvedMistakes = state.mistakes
-      .filter((m) => !m.resolved)
-      .slice(0, 8)
-      .map((m) => ({
-        id: m.id,
-        skillId: m.skillId,
-        prompt: m.prompt,
-        userAnswer: m.userAnswer,
-        correctAnswer: m.correctAnswer,
-      }));
-
-    const currentAhaNote =
-      route.view === 'lesson' ? getSkillProgress(activeSkill.id).ahaNote || undefined : undefined;
-
-    return {
-      dailyStreak: state.dailyStreak,
-      totalMinutes: state.totalMinutes,
-      totalAnswered: state.totalAnswered,
-      dueReviewSkills,
-      weakestSkills,
-      unresolvedMistakes,
-      currentAhaNote,
-    };
-  }, [
+  const agent = useAgentActions({
+    route,
+    routeRef,
+    activeSkill,
+    activeTier,
+    progressState: state,
     dueReviewSkillIds,
+    masteredSkillsCount,
+    unresolvedMistakesCount,
     getSkillProgress,
-    state.mistakes,
-    state.dailyStreak,
-    state.totalMinutes,
-    state.totalAnswered,
-    route.view,
-    activeSkill.id,
-  ]);
+    setAhaNote,
+    navigate,
+    setTutorOpen,
+    setSidebarOpen,
+    setPlacementOpen,
+    setSettingsOpen,
+  });
 
-  const handleAgentLabControl = useCallback(
-    (spec: TutorLabControlSpec) => {
-      const seq = ++toolSeqRef.current;
-      setLabCommand({ spec, seq });
-      const cur = routeRef.current;
-      if (spec.labId) {
-        const alreadyOnMatchingLessonLab =
-          cur.view === 'lesson' &&
-          cur.step === 'explore' &&
-          getSkillById(cur.skillId)?.labId === spec.labId;
-        const alreadyOnMatchingStandaloneLab =
-          cur.view === 'labs' && cur.labId === spec.labId;
-        if (!alreadyOnMatchingLessonLab && !alreadyOnMatchingStandaloneLab) {
-          navigate({ view: 'labs', labId: spec.labId }, { scrollTop: false });
-        }
-      } else if (cur.view === 'lesson' && cur.step !== 'explore') {
-        navigate({ view: 'lesson', skillId: cur.skillId, step: 'explore' }, { scrollTop: false });
-      }
-    },
-    [navigate]
-  );
-
-  const handleAgentSaveNote = useCallback(
-    (spec: TutorSaveNoteSpec) => {
-      const cur = routeRef.current;
-      const targetSkillId =
-        spec.skillId || (cur.view === 'lesson' ? cur.skillId : activeSkill.id);
-      const existing = getSkillProgress(targetSkillId).ahaNote.trim();
-      const nextNote =
-        spec.mode === 'replace' || !existing
-          ? spec.note
-          : `${existing}\n\n${spec.note}`;
-      setAhaNote(targetSkillId, nextNote);
-    },
-    [activeSkill.id, getSkillProgress, setAhaNote]
-  );
-
-  const handleAgentInjectPractice = useCallback(
-    (spec: TutorPracticeProblemSpec) => {
-      const cur = routeRef.current;
-      const targetSkillId =
-        spec.skillId || (cur.view === 'lesson' ? cur.skillId : activeSkill.id);
-      const seq = ++toolSeqRef.current;
-      const customQ: Question = {
-        id: `agent-custom-${Date.now()}-${seq}`,
-        skillId: targetSkillId,
-        tier: spec.tier ?? 2,
-        prompt: spec.prompt,
-        promptLatex: spec.promptLatex,
-        visual: spec.visual,
-        kind: spec.kind,
-        choices: spec.choices,
-        correctAnswer: spec.correctAnswer,
-        displayAnswerLatex: spec.displayAnswerLatex ?? spec.correctAnswer,
-        numericTolerance: spec.numericTolerance,
-        visualHint: spec.visualHint,
-        walkthroughSteps: spec.walkthroughSteps,
-      };
-      setInjectedPractice({ question: customQ, seq });
-      if (cur.view !== 'lesson' || cur.skillId !== targetSkillId || cur.step !== 'practice') {
-        navigate({ view: 'lesson', skillId: targetSkillId, step: 'practice' });
-      }
-    },
-    [activeSkill.id, navigate]
-  );
-
-  const handleAgentWorkspace = useCallback((action: TutorWorkspaceAction) => {
-    if (action === 'open_placement') {
-      setPlacementOpen(true);
-    } else if (action === 'open_settings') {
-      setSettingsOpen(true);
-    } else if (action === 'hide_sidebar') {
-      setSidebarOpen(false);
-    } else if (action === 'show_sidebar') {
-      setSidebarOpen(true);
-    } else if (action === 'toggle_sidebar') {
-      setSidebarOpen((v) => !v);
-    }
-  }, []);
-
-  const screenSnapshot = useMemo<ScreenSnapshot>(
-    () => ({
-      route,
-      tier: route.view === 'lesson' ? activeTier : undefined,
-      skill: route.view === 'lesson' ? activeSkill : undefined,
-      lessonStep: route.view === 'lesson' ? route.step : undefined,
-      activeLabId:
-        route.view === 'labs'
-          ? route.labId
-          : route.view === 'lesson'
-            ? activeSkill.labId
-            : undefined,
-      practice: null,
-      pinned: pinnedContext,
-      unresolvedMistakesCount,
-      masteredSkillsCount,
-      totalSkillsCount: ALL_SKILLS.length,
-      studyMemory,
-    }),
-    [
-      route,
-      activeTier,
-      activeSkill,
-      pinnedContext,
-      unresolvedMistakesCount,
-      masteredSkillsCount,
-      studyMemory,
-    ]
-  );
+  const journalBadgeCount = dueReviewSkillIds.length + unresolvedMistakesCount;
+  const navIndex = route.view === 'labs' ? 1 : route.view === 'journal' ? 2 : 0;
+  const mainClass =
+    route.view === 'labs'
+      ? 'main-content wide'
+      : route.view === 'lesson'
+        ? 'main-content lesson-shell'
+        : 'main-content desktop-overview';
+  const isElectronMac =
+    isElectronDesktop() && window.luminaDesktop?.platform === 'darwin';
+  const stageResetKey = route.view === 'lesson' ? `lesson-${activeSkill.id}` : route.view;
 
   return (
     <div
       data-app-texture="grain"
       className={`app-shell ${isElectronMac ? 'is-electron-mac' : ''} ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${tutorOpen ? 'tutor-docked' : ''} ${tutorOpen && tutorExpanded ? 'tutor-expanded' : ''}`}
     >
-      {/* Mobile/Tablet Top Bar (hidden on desktop >= 1080px where native 3-pane shell takes over) */}
+      {/* Mobile/Tablet Top Bar */}
       <header className="top-bar mobile-top-bar">
-        <button
-          type="button"
-          className="brand-btn"
-          onClick={() => navigate({ view: 'roadmap' })}
-        >
+        <button type="button" className="brand-btn" onClick={() => navigate({ view: 'roadmap' })}>
           <span className="brand-mark" aria-hidden="true">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
               <line x1="3" y1="12" x2="21" y2="12" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1.4" />
@@ -613,16 +267,11 @@ export default function App() {
             className={`icon-btn ${tutorOpen ? 'active' : ''}`}
             aria-label={tutorOpen ? 'Hide AI Agent pane' : 'Show AI Agent pane'}
             title="Toggle AI Agent (⌘K)"
-            onClick={() => setTutorOpen((v) => !v)}
+            onClick={handleToggleTutor}
           >
             <Sparkles size={16} strokeWidth={1.65} />
           </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Settings"
-            onClick={() => setSettingsOpen(true)}
-          >
+          <button type="button" className="icon-btn" aria-label="Settings" onClick={handleOpenSettings}>
             <Settings size={16} strokeWidth={1.65} />
           </button>
         </div>
@@ -646,13 +295,14 @@ export default function App() {
           onSelectSkill={(sid) => openSkill(sid)}
           onOpenLab={openLab}
           onOpenPlacement={() => setPlacementOpen(true)}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={handleOpenSettings}
           onToggleSidebar={handleToggleSidebar}
         />
 
         <div className="desktop-center-col">
-          {/* Native macOS Center Window Toolbar (flush with sidebar & agent inspector) */}
-          <header className={`desktop-toolbar ${isElectronMac && !sidebarOpen ? 'needs-traffic-lights' : ''}`}>
+          <header
+            className={`desktop-toolbar ${isElectronMac && !sidebarOpen ? 'needs-traffic-lights' : ''}`}
+          >
             <div className="toolbar-left">
               {!sidebarOpen && (
                 <button
@@ -677,7 +327,9 @@ export default function App() {
                 {route.view === 'lesson' && activeTier && (
                   <>
                     <ChevronRight size={12} strokeWidth={1.8} className="crumb-sep" />
-                    <span className="crumb-chapter">Ch. {activeTier.index + 1} · {activeTier.title}</span>
+                    <span className="crumb-chapter">
+                      Ch. {activeTier.index + 1} · {activeTier.title}
+                    </span>
                     <ChevronRight size={12} strokeWidth={1.8} className="crumb-sep" />
                     <span className="crumb-current">{plainMathTitle(activeSkill.title)}</span>
                   </>
@@ -691,7 +343,7 @@ export default function App() {
                 {route.view === 'journal' && (
                   <>
                     <ChevronRight size={12} strokeWidth={1.8} className="crumb-sep" />
-                    <span className="crumb-current">Journal & Review</span>
+                    <span className="crumb-current">Journal &amp; Review</span>
                   </>
                 )}
               </nav>
@@ -726,10 +378,7 @@ export default function App() {
               <button
                 type="button"
                 className="toolbar-search-btn"
-                onClick={() => {
-                  setPaletteTab('jump');
-                  setPaletteOpen(true);
-                }}
+                onClick={() => handleOpenPalette('jump')}
                 title="Quick Jump & Command Palette (⌘P)"
               >
                 <Search size={13} strokeWidth={1.8} />
@@ -742,10 +391,7 @@ export default function App() {
                 className="icon-btn"
                 aria-label="Formula Reference Sheet"
                 title="Formula Sheet (⌘⇧F)"
-                onClick={() => {
-                  setPaletteTab('formulas');
-                  setPaletteOpen(true);
-                }}
+                onClick={() => handleOpenPalette('formulas')}
               >
                 <Sigma size={15} strokeWidth={1.75} />
               </button>
@@ -753,7 +399,7 @@ export default function App() {
               <button
                 type="button"
                 className={`toolbar-agent-btn ${tutorOpen ? 'active' : ''}`}
-                onClick={() => setTutorOpen((v) => !v)}
+                onClick={handleToggleTutor}
                 title="Toggle Lumina Agent Inspector (⌘K)"
               >
                 <Sparkles size={14} strokeWidth={1.7} />
@@ -767,7 +413,7 @@ export default function App() {
                   className="icon-btn"
                   aria-label="Settings"
                   title="Settings"
-                  onClick={() => setSettingsOpen(true)}
+                  onClick={handleOpenSettings}
                 >
                   <Settings size={15} strokeWidth={1.65} />
                 </button>
@@ -777,105 +423,128 @@ export default function App() {
 
           <div ref={mainScrollRef} className="workspace-main-scroll">
             <main className={mainClass}>
-              <div
-                key={route.view === 'lesson' ? `lesson-${activeSkill.id}` : route.view}
-                className={
-                  route.view === 'lesson'
-                    ? `view-stage view-stage--lesson-${lessonDir}`
-                    : 'view-stage'
-                }
+              <ErrorBoundary
+                title="This view ran into a snag"
+                fallbackMessage="You can retry rendering this view or jump to another section from the sidebar."
+                resetKey={stageResetKey}
               >
-                {route.view === 'roadmap' && (
-                  <RoadmapView
-                    progressState={state}
-                    getSkillProgress={getSkillProgress}
-                    dueReviewCount={dueReviewSkillIds.length}
-                    onSelectSkill={(sid) => openSkill(sid)}
-                    onOpenLab={openLab}
-                    onOpenPlacement={() => setPlacementOpen(true)}
-                    onOpenJournal={() => navigate({ view: 'journal' })}
-                  />
-                )}
+                <div
+                  key={stageResetKey}
+                  className={
+                    route.view === 'lesson'
+                      ? `view-stage view-stage--lesson-${lessonDir}`
+                      : 'view-stage'
+                  }
+                >
+                  {route.view === 'roadmap' && (
+                    <RoadmapView
+                      progressState={state}
+                      getSkillProgress={getSkillProgress}
+                      dueReviewCount={dueReviewSkillIds.length}
+                      onSelectSkill={(sid) => openSkill(sid)}
+                      onOpenLab={openLab}
+                      onOpenPlacement={() => setPlacementOpen(true)}
+                      onOpenJournal={() => navigate({ view: 'journal' })}
+                    />
+                  )}
 
-                {route.view === 'lesson' && activeTier && (
-                  <LessonStudio
-                    tier={activeTier}
-                    skill={activeSkill}
-                    step={route.step}
-                    onChangeStep={changeLessonStep}
-                    progress={getSkillProgress(activeSkill.id)}
-                    prevSkill={prevSkill}
-                    nextSkill={nextSkill}
-                    onBack={() => navigate({ view: 'roadmap' })}
-                    onSelectSkill={(sid) => openSkill(sid)}
-                    onRecordAnswer={recordAnswer}
-                    onToggleChallenge={toggleChallenge}
-                    onSaveAhaNote={setAhaNote}
-                    onPracticeContextChange={handlePracticeContextChange}
-                    onAskTutor={askTutorWithPrompt}
-                    labCommand={labCommand}
-                    injectedPractice={injectedPractice}
-                  />
-                )}
+                  {route.view === 'lesson' && activeTier && (
+                    <LessonStudio
+                      tier={activeTier}
+                      skill={activeSkill}
+                      step={route.step}
+                      onChangeStep={changeLessonStep}
+                      progress={getSkillProgress(activeSkill.id)}
+                      prevSkill={prevSkill}
+                      nextSkill={nextSkill}
+                      onBack={() => navigate({ view: 'roadmap' })}
+                      onSelectSkill={(sid) => openSkill(sid)}
+                      onRecordAnswer={recordAnswer}
+                      onToggleChallenge={toggleChallenge}
+                      onSaveAhaNote={setAhaNote}
+                      onPracticeContextChange={agent.handlePracticeContextChange}
+                      onAskTutor={agent.askTutorWithPrompt}
+                      labCommand={agent.labCommand}
+                      onConsumeLabCommand={agent.handleConsumeLabCommand}
+                      injectedPractice={agent.injectedPractice}
+                    />
+                  )}
 
-                {route.view === 'labs' && (
-                  <SandboxGalleryView
-                    activeLabId={route.labId}
-                    onSelectLab={(labId) => navigate({ view: 'labs', labId }, { scrollTop: false })}
-                    onJumpToTierSkill={(sid) => openSkill(sid)}
-                    labCommand={labCommand}
-                  />
-                )}
+                  {route.view === 'labs' && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading Interactive Labs…" />}>
+                      <SandboxGalleryView
+                        activeLabId={route.labId}
+                        onSelectLab={(labId) =>
+                          navigate({ view: 'labs', labId }, { scrollTop: false })
+                        }
+                        onJumpToTierSkill={(sid) => openSkill(sid)}
+                        labCommand={agent.labCommand}
+                        onConsumeLabCommand={agent.handleConsumeLabCommand}
+                      />
+                    </Suspense>
+                  )}
 
-                {route.view === 'journal' && (
-                  <JournalView
-                    skillsProgress={state.skills}
-                    mistakes={state.mistakes}
-                    dueReviewSkillIds={dueReviewSkillIds}
-                    dailyStreak={state.dailyStreak}
-                    totalMinutes={state.totalMinutes}
-                    totalAnswered={state.totalAnswered}
-                    onOpenSkill={(sid) => openSkill(sid)}
-                    onResolveMistake={resolveMistake}
-                    onDeleteMistake={deleteMistake}
-                    onStartDailyReview={() => setDailyReviewOpen(true)}
-                  />
-                )}
-              </div>
+                  {route.view === 'journal' && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading Study Journal…" />}>
+                      <JournalView
+                        skillsProgress={state.skills}
+                        mistakes={state.mistakes}
+                        dueReviewSkillIds={dueReviewSkillIds}
+                        dailyStreak={state.dailyStreak}
+                        totalMinutes={state.totalMinutes}
+                        totalAnswered={state.totalAnswered}
+                        onOpenSkill={(sid) => openSkill(sid)}
+                        onResolveMistake={resolveMistake}
+                        onDeleteMistake={deleteMistake}
+                        onStartDailyReview={() => setDailyReviewOpen(true)}
+                        onEditAhaNote={setAhaNote}
+                        onAskTutor={agent.askTutorWithPrompt}
+                        onRetryMistake={agent.handleRetryMistake}
+                      />
+                    </Suspense>
+                  )}
+                </div>
+              </ErrorBoundary>
             </main>
           </div>
         </div>
 
-        <TutorAgent
-          snapshot={screenSnapshot}
-          getLivePractice={getLivePractice}
-          practiceStatus={practiceStatus}
-          open={tutorOpen}
-          onOpenChange={setTutorOpen}
-          expanded={tutorExpanded}
-          onToggleExpand={handleToggleTutorExpand}
-          pointMode={pointMode}
-          onTogglePointMode={handleTogglePointMode}
-          pinned={pinnedContext}
-          onPinTarget={handlePinTarget}
-          onClearPinned={handleClearPinned}
-          pendingPrompt={tutorPendingPrompt}
-          onConsumePendingPrompt={handleConsumePendingPrompt}
-          onNavigate={navigate}
-          onHighlightOnScreen={handleHighlightOnScreen}
-          onLabControl={handleAgentLabControl}
-          onSaveNote={handleAgentSaveNote}
-          onResolveMistake={resolveMistake}
-          onInjectPractice={handleAgentInjectPractice}
-          onWorkspaceAction={handleAgentWorkspace}
-          pendingWhiteboard={pendingWhiteboard}
-        />
+        <ErrorBoundary
+          title="Lumina Agent paused"
+          fallbackMessage="The AI Tutor inspector encountered an unexpected error. Your conversation history is preserved."
+          resetKey={tutorOpen ? 'open' : 'closed'}
+        >
+          <TutorAgent
+            snapshot={agent.screenSnapshot}
+            getLivePractice={agent.getLivePractice}
+            practiceStatus={agent.practiceStatus}
+            open={tutorOpen}
+            onOpenChange={setTutorOpen}
+            expanded={tutorExpanded}
+            onToggleExpand={handleToggleTutorExpand}
+            pointMode={agent.pointMode}
+            onTogglePointMode={agent.handleTogglePointMode}
+            pinned={agent.pinnedContext}
+            onPinTarget={agent.handlePinTarget}
+            onClearPinned={agent.handleClearPinned}
+            pendingPrompt={agent.tutorPendingPrompt}
+            onConsumePendingPrompt={agent.handleConsumePendingPrompt}
+            onNavigate={navigate}
+            onHighlightOnScreen={agent.handleHighlightOnScreen}
+            onLabControl={agent.handleAgentLabControl}
+            onSaveNote={agent.handleAgentSaveNote}
+            onResolveMistake={markMistakeResolved}
+            onInjectPractice={agent.handleAgentInjectPractice}
+            onWorkspaceAction={agent.handleAgentWorkspace}
+            pendingWhiteboard={agent.pendingWhiteboard}
+          />
+        </ErrorBoundary>
       </div>
 
       <ScreenPointerOverlay
-        pointMode={pointMode}
-        onExitPointMode={handleExitPointMode}
-        onPinTarget={handlePinTarget}
+        pointMode={agent.pointMode}
+        onExitPointMode={agent.handleExitPointMode}
+        onPinTarget={agent.handlePinTarget}
       />
 
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
@@ -923,6 +592,7 @@ export default function App() {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         onExportJson={exportJson}
+        onExportFullBackupJson={exportFullBackupJson}
         onImportJson={importJson}
         onResetProgress={resetProgress}
       />
@@ -938,13 +608,10 @@ export default function App() {
         onOpenRoadmap={() => navigate({ view: 'roadmap' })}
         onStartDailyReview={() => setDailyReviewOpen(true)}
         onOpenPlacement={() => setPlacementOpen(true)}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={handleOpenSettings}
         onToggleSidebar={handleToggleSidebar}
-        onToggleTutor={() => setTutorOpen((v) => !v)}
-        onOpenWhiteboard={(wb) => {
-          setTutorOpen(true);
-          setPendingWhiteboard({ wb, seq: ++toolSeqRef.current });
-        }}
+        onToggleTutor={handleToggleTutor}
+        onOpenWhiteboard={agent.openSavedWhiteboard}
       />
 
       <DailyReviewDialog
@@ -955,6 +622,7 @@ export default function App() {
         dueReviewSkillIds={dueReviewSkillIds}
         onRecordAnswer={recordAnswer}
         onOpenSkill={(sid) => openSkill(sid)}
+        onAskTutor={agent.askTutorWithPrompt}
       />
     </div>
   );

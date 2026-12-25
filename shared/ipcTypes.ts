@@ -189,6 +189,7 @@ export interface DesktopSaveFileOptions {
   title?: string;
   filters?: DesktopFileFilter[];
   content: string;
+  encoding?: 'utf8' | 'base64';
 }
 
 export interface DesktopSaveFileResult {

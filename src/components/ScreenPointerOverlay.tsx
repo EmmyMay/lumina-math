@@ -218,10 +218,10 @@ export const ScreenPointerOverlay: React.FC<ScreenPointerOverlayProps> = ({
     const onClick = (e: MouseEvent) => {
       const target = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
       if (target?.closest('.pointer-banner')) return;
+      e.preventDefault();
+      e.stopPropagation();
       const found = classifyElement(target);
       if (found) {
-        e.preventDefault();
-        e.stopPropagation();
         onPinTarget({
           kind: found.kind,
           label: found.label,

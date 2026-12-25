@@ -2,12 +2,18 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronRight,
+  Download,
+  FileText,
   Flame,
+  Pencil,
   Play,
+  RotateCw,
+  Search,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import type { MistakeEntry, SkillProgress } from '../types/math';
-import { ALL_SKILLS, getSkillById, ROADMAP } from '../curriculum/roadmap';
+import { ALL_SKILLS, getSkillById, getTierById, ROADMAP } from '../curriculum/roadmap';
 import type { DesktopStudyDay } from '../utils/tutorClient';
 import { SkillStatusIcon } from './SkillStatusIcon';
 import { MathFormula, MathText } from './MathText';
@@ -23,7 +29,12 @@ interface JournalViewProps {
   onResolveMistake: (id: string) => void;
   onDeleteMistake: (id: string) => void;
   onStartDailyReview: () => void;
+  onEditAhaNote?: (skillId: string, note: string) => void;
+  onAskTutor?: (prompt: string) => void;
+  onRetryMistake?: (mistake: MistakeEntry) => void;
 }
+
+type MistakeFilter = 'active' | 'resolved' | 'all';
 
 function localDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -43,8 +54,18 @@ export function JournalView({
   onResolveMistake,
   onDeleteMistake,
   onStartDailyReview,
+  onEditAhaNote,
+  onAskTutor,
+  onRetryMistake,
 }: JournalViewProps) {
   const [studyDays, setStudyDays] = useState<DesktopStudyDay[]>([]);
+  const [mistakeFilter, setMistakeFilter] = useState<MistakeFilter>(() =>
+    mistakes.some((m) => !m.resolved) ? 'active' : 'all'
+  );
+  const [notesQuery, setNotesQuery] = useState('');
+  const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
+  const [draftNote, setDraftNote] = useState('');
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -61,12 +82,27 @@ export function JournalView({
     };
   }, [totalAnswered, totalMinutes]);
 
-  const notesList = ALL_SKILLS.map((s) => ({
-    skill: s,
-    note: skillsProgress[s.id]?.ahaNote?.trim() ?? '',
-  })).filter((item) => item.note.length > 0);
+  const notesList = useMemo(
+    () =>
+      ALL_SKILLS.map((s) => ({
+        skill: s,
+        tier: getTierById(s.tierId),
+        note: skillsProgress[s.id]?.ahaNote?.trim() ?? '',
+      })).filter((item) => item.note.length > 0),
+    [skillsProgress]
+  );
 
-  // Build 12-week (84-day) study activity calendar from SQLite study_days
+  const filteredNotes = useMemo(() => {
+    const q = notesQuery.trim().toLowerCase();
+    if (!q) return notesList;
+    const tokens = q.split(/\s+/).filter(Boolean);
+    return notesList.filter(({ skill, tier, note }) => {
+      const hay = `${skill.title} ${tier?.title ?? ''} ${skill.story.keyIdeaCaption} ${note}`.toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    });
+  }, [notesList, notesQuery]);
+
+  // Build 26-week (182-day) study activity calendar from SQLite study_days
   const heatmapCells = useMemo(() => {
     const byKey = new Map<string, DesktopStudyDay>();
     for (const row of studyDays) {
@@ -147,8 +183,130 @@ export function JournalView({
     [skillsProgress]
   );
 
-  const activeMistakesCount = mistakes.filter((m) => !m.resolved).length;
+  const activeMistakes = useMemo(() => mistakes.filter((m) => !m.resolved), [mistakes]);
+  const resolvedMistakes = useMemo(() => mistakes.filter((m) => m.resolved), [mistakes]);
+  const activeMistakesCount = activeMistakes.length;
+  const resolvedMistakesCount = resolvedMistakes.length;
+
+  const filteredMistakes = useMemo(() => {
+    if (mistakeFilter === 'active') return activeMistakes;
+    if (mistakeFilter === 'resolved') return resolvedMistakes;
+    return mistakes;
+  }, [activeMistakes, resolvedMistakes, mistakes, mistakeFilter]);
+
   const activeDaysCount = heatmapCells.filter((c) => c.level > 0).length;
+
+  const buildHandbookMarkdown = (): string => {
+    const date = new Date().toISOString().slice(0, 10);
+    const lines: string[] = [
+      '# Lumina Math — Personal Math Handbook',
+      '',
+      `_Exported on ${date} · Streak: ${dailyStreak}d · Solved: ${totalAnswered} · Accuracy: ${accuracyPct !== null ? `${accuracyPct}%` : '—'} · Study Time: ${totalMinutes}m_`,
+      '',
+      '---',
+      '',
+      '## Personal Notes & Core Formulas',
+      '',
+    ];
+
+    if (notesList.length === 0) {
+      lines.push('_No Aha Notes saved yet. Write reflections in Step 5 of any lesson to grow your handbook._', '');
+    } else {
+      for (const { skill, tier, note } of notesList) {
+        lines.push(`### Ch. ${(tier?.index ?? 0) + 1} · ${skill.title}`);
+        if (skill.story.keyIdeaLatex) {
+          lines.push('', `$$${skill.story.keyIdeaLatex}$$`, '');
+        }
+        if (skill.story.keyIdeaCaption) {
+          lines.push(`> ${skill.story.keyIdeaCaption}`, '');
+        }
+        lines.push(note, '');
+      }
+    }
+
+    lines.push('---', '', '## Active Mistake Clinic', '');
+    if (activeMistakes.length === 0) {
+      lines.push('_No active mistakes — everything has clicked!_', '');
+    } else {
+      for (const m of activeMistakes) {
+        const skill = getSkillById(m.skillId);
+        lines.push(`### ${skill?.title ?? m.skillId}`, '');
+        lines.push(m.prompt);
+        if (m.promptLatex) {
+          lines.push('', `$$${m.promptLatex}$$`);
+        }
+        lines.push('', `- **Your try:** \`${m.userAnswer}\``, `- **Target:** \`${m.correctAnswer}\``, '');
+        if (m.walkthroughSteps.length > 0) {
+          lines.push('**Walkthrough:**');
+          m.walkthroughSteps.forEach((step, idx) => {
+            lines.push(`${idx + 1}. ${step}`);
+          });
+          lines.push('');
+        }
+      }
+    }
+
+    return lines.join('\n');
+  };
+
+  const handleExportMarkdown = async () => {
+    const md = buildHandbookMarkdown();
+    const fileName = `lumina-math-handbook-${new Date().toISOString().slice(0, 10)}.md`;
+
+    if (window.luminaDesktop?.saveFile) {
+      try {
+        const res = await window.luminaDesktop.saveFile({
+          title: 'Export Math Handbook',
+          defaultPath: fileName,
+          filters: [{ name: 'Markdown', extensions: ['md'] }],
+          content: md,
+        });
+        if (!res.canceled) {
+          setExportStatus('Handbook exported (.md).');
+          window.setTimeout(() => setExportStatus(null), 3500);
+        }
+      } catch {
+        setExportStatus('Could not export handbook.');
+      }
+      return;
+    }
+
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setExportStatus('Handbook exported (.md).');
+    window.setTimeout(() => setExportStatus(null), 3500);
+  };
+
+  const handleExportPdf = async () => {
+    if (!window.luminaDesktop?.printToPdf) return;
+    try {
+      const res = await window.luminaDesktop.printToPdf({
+        defaultPath: `lumina-math-handbook-${new Date().toISOString().slice(0, 10)}.pdf`,
+      });
+      if (!res.canceled) {
+        setExportStatus('Handbook exported (.pdf).');
+        window.setTimeout(() => setExportStatus(null), 3500);
+      }
+    } catch {
+      setExportStatus('Could not export PDF.');
+    }
+  };
+
+  const beginEditNote = (skillId: string, currentNote: string) => {
+    setEditingSkillId(skillId);
+    setDraftNote(currentNote);
+  };
+
+  const saveEditNote = (skillId: string) => {
+    onEditAhaNote?.(skillId, draftNote.trim());
+    setEditingSkillId(null);
+    setDraftNote('');
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
@@ -167,24 +325,55 @@ export function JournalView({
             className="type-subheadline"
             style={{ margin: '6px 0 0', color: 'var(--text-secondary)' }}
           >
-            Study consistency, spaced refreshers, past mistakes, and personal notes.
+            Study consistency, spaced refreshers, mistake clinic, and your personal math handbook.
           </p>
         </div>
 
-        <button
-          type="button"
-          className="btn-primary"
-          onClick={onStartDailyReview}
-        >
-          <Play size={14} fill="currentColor" strokeWidth={2} />
-          Start 5-Min Daily Review
-          {dueReviewSkillIds.length + activeMistakesCount > 0 && (
-            <span className="review-cta-count tabular">
-              {Math.min(6, dueReviewSkillIds.length + activeMistakesCount)}
-            </span>
+        <div className="journal-header-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={handleExportMarkdown}
+          >
+            <Download size={14} strokeWidth={1.85} />
+            Export Handbook (.md)
+          </button>
+          {window.luminaDesktop?.printToPdf && (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleExportPdf}
+            >
+              <FileText size={14} strokeWidth={1.85} />
+              Export PDF
+            </button>
           )}
-        </button>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={onStartDailyReview}
+          >
+            <Play size={14} fill="currentColor" strokeWidth={2} />
+            Start 5-Min Daily Review
+            {dueReviewSkillIds.length + activeMistakesCount > 0 && (
+              <span className="review-cta-count tabular">
+                {Math.min(6, dueReviewSkillIds.length + activeMistakesCount)}
+              </span>
+            )}
+          </button>
+        </div>
       </header>
+
+      {exportStatus && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="type-footnote"
+          style={{ margin: '-16px 0 0', color: 'var(--accent-green)' }}
+        >
+          {exportStatus}
+        </p>
+      )}
 
       {/* SQLite Study Consistency Heatmap & Analytics */}
       <section aria-label="Study activity analytics" className="surface-card analytics-card">
@@ -266,15 +455,7 @@ export function JournalView({
 
       {/* Due for Review — Inset Grouped List */}
       <section aria-label="Due for review">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'baseline',
-            padding: '0 4px',
-            marginBottom: '10px',
-          }}
-        >
+        <div className="journal-section-bar">
           <h2 className="type-title-3">Due for Review</h2>
           <span className="type-footnote tabular" style={{ color: 'var(--text-tertiary)' }}>
             {dueReviewSkillIds.length} due
@@ -320,21 +501,38 @@ export function JournalView({
         </div>
       </section>
 
-      {/* Mistake Notebook — Inset Grouped List */}
+      {/* Mistake Notebook / Clinic — Filterable Inset Grouped List */}
       <section aria-label="Mistake notebook">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'baseline',
-            padding: '0 4px',
-            marginBottom: '10px',
-          }}
-        >
-          <h2 className="type-title-3">Mistake Notebook</h2>
-          <span className="type-footnote tabular" style={{ color: 'var(--text-tertiary)' }}>
-            {activeMistakesCount} active
-          </span>
+        <div className="journal-section-bar">
+          <div className="journal-section-meta">
+            <h2 className="type-title-3">Mistake Notebook</h2>
+            <span className="type-footnote tabular" style={{ color: 'var(--text-tertiary)' }}>
+              {activeMistakesCount} active · {resolvedMistakesCount} resolved
+            </span>
+          </div>
+
+          {mistakes.length > 0 && (
+            <div className="journal-filter-pills" role="tablist" aria-label="Filter mistakes">
+              {(
+                [
+                  { id: 'active', label: `Active (${activeMistakesCount})` },
+                  { id: 'resolved', label: `Resolved (${resolvedMistakesCount})` },
+                  { id: 'all', label: `All (${mistakes.length})` },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={mistakeFilter === opt.id}
+                  className={`journal-filter-pill tabular ${mistakeFilter === opt.id ? 'active' : ''}`}
+                  onClick={() => setMistakeFilter(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="chapter-panel">
@@ -345,9 +543,34 @@ export function JournalView({
             >
               No mistakes logged yet. Any practice problem you miss is saved here with its walkthrough so you can turn confusion into clarity.
             </p>
+          ) : filteredMistakes.length === 0 ? (
+            <div
+              style={{
+                padding: '16px 18px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <p className="type-subheadline" style={{ margin: 0, color: 'var(--text-secondary)' }}>
+                {mistakeFilter === 'active'
+                  ? 'All logged mistakes are resolved — nicely done!'
+                  : 'No resolved mistakes yet.'}
+              </p>
+              <button
+                type="button"
+                className="btn-link"
+                style={{ padding: 0 }}
+                onClick={() => setMistakeFilter('all')}
+              >
+                Show all ({mistakes.length})
+              </button>
+            </div>
           ) : (
             <div className="inset-list">
-              {mistakes.map((m, idx) => {
+              {filteredMistakes.map((m, idx) => {
                 const skill = getSkillById(m.skillId);
                 return (
                   <article
@@ -355,7 +578,7 @@ export function JournalView({
                     style={{
                       padding: '16px 18px',
                       borderTop: idx > 0 ? '1px solid var(--separator)' : 'none',
-                      opacity: m.resolved ? 0.6 : 1,
+                      opacity: m.resolved ? 0.68 : 1,
                     }}
                   >
                     <div
@@ -377,7 +600,36 @@ export function JournalView({
                         <ChevronRight size={14} strokeWidth={1.85} />
                       </button>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <div className="journal-mistake-actions">
+                        {onRetryMistake && (
+                          <button
+                            type="button"
+                            className="journal-action-chip"
+                            onClick={() => onRetryMistake(m)}
+                          >
+                            <RotateCw size={12} strokeWidth={2} />
+                            Retry problem
+                          </button>
+                        )}
+                        {onAskTutor && (
+                          <button
+                            type="button"
+                            className="journal-action-chip journal-action-chip--accent"
+                            onClick={() => {
+                              const promptLines = [
+                                `Help me understand this mistake from "${skill?.title ?? m.skillId}":`,
+                                `Problem: ${m.prompt}${m.promptLatex ? ` ($${m.promptLatex}$)` : ''}`,
+                                `My try: ${m.userAnswer}`,
+                                `Target answer: ${m.correctAnswer}`,
+                                'Explain where my thinking went wrong and walk me through the intuition.',
+                              ];
+                              onAskTutor(promptLines.join('\n'));
+                            }}
+                          >
+                            <Sparkles size={12} strokeWidth={1.9} />
+                            Ask Lumina
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn-secondary"
@@ -444,63 +696,153 @@ export function JournalView({
         </div>
       </section>
 
-      {/* Personal Notes — Inset Grouped List */}
+      {/* Personal Notes — Searchable, Editable Math Handbook */}
       <section aria-label="Personal notes">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'baseline',
-            padding: '0 4px',
-            marginBottom: '10px',
-          }}
-        >
+        <div className="journal-section-bar">
           <h2 className="type-title-3">Your Notes</h2>
           <span className="type-footnote tabular" style={{ color: 'var(--text-tertiary)' }}>
-            {notesList.length}
+            {filteredNotes.length}
+            {notesQuery.trim() ? ` of ${notesList.length}` : ''}
           </span>
         </div>
 
         <div className="chapter-panel">
+          {notesList.length > 0 && (
+            <div className="journal-notes-toolbar">
+              <div className="journal-notes-search">
+                <Search size={14} strokeWidth={1.8} color="var(--text-tertiary)" aria-hidden="true" />
+                <input
+                  type="search"
+                  className="journal-notes-search-input"
+                  value={notesQuery}
+                  onChange={(e) => setNotesQuery(e.target.value)}
+                  placeholder="Search your notes, chapters, or concepts..."
+                  aria-label="Search personal notes"
+                />
+              </div>
+              <div className="journal-export-group">
+                <button
+                  type="button"
+                  className="journal-action-chip"
+                  onClick={handleExportMarkdown}
+                >
+                  <Download size={12} strokeWidth={1.9} />
+                  Export .md
+                </button>
+                {window.luminaDesktop?.printToPdf && (
+                  <button
+                    type="button"
+                    className="journal-action-chip"
+                    onClick={handleExportPdf}
+                  >
+                    <FileText size={12} strokeWidth={1.9} />
+                    Export PDF
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {notesList.length === 0 ? (
             <p
               className="type-subheadline"
               style={{ margin: 0, padding: '16px 18px', color: 'var(--text-secondary)' }}
             >
-              Reflections you write in Step 4 of any lesson gather here into your personal math handbook.
+              Reflections you write in Step 5 of any lesson gather here into your personal math handbook.
+            </p>
+          ) : filteredNotes.length === 0 ? (
+            <p
+              className="type-subheadline"
+              style={{ margin: 0, padding: '16px 18px', color: 'var(--text-secondary)' }}
+            >
+              No notes match &ldquo;{notesQuery}&rdquo;.
             </p>
           ) : (
             <div className="inset-list">
-              {notesList.map(({ skill, note }, idx) => (
-                <div
-                  key={skill.id}
-                  style={{
-                    padding: '14px 18px',
-                    borderTop: idx > 0 ? '1px solid var(--separator)' : 'none',
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="btn-link"
-                    style={{ marginBottom: '4px' }}
-                    onClick={() => onOpenSkill(skill.id)}
-                  >
-                    <MathText text={skill.title} />
-                    <ChevronRight size={14} strokeWidth={1.85} />
-                  </button>
-                  <p
-                    style={{
-                      margin: 0,
-                      whiteSpace: 'pre-wrap',
-                      fontSize: '15px',
-                      lineHeight: 1.55,
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    {note}
-                  </p>
-                </div>
-              ))}
+              {filteredNotes.map(({ skill, note }) => {
+                const isEditing = editingSkillId === skill.id;
+                return (
+                  <div key={skill.id} className="journal-note-item">
+                    <div className="journal-note-head">
+                      <button
+                        type="button"
+                        className="btn-link"
+                        onClick={() => onOpenSkill(skill.id)}
+                      >
+                        <MathText text={skill.title} />
+                        <ChevronRight size={14} strokeWidth={1.85} />
+                      </button>
+
+                      {onEditAhaNote && !isEditing && (
+                        <div className="journal-note-actions">
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label={`Edit note for ${skill.title}`}
+                            title="Edit note"
+                            onClick={() => beginEditNote(skill.id, note)}
+                          >
+                            <Pencil size={13.5} strokeWidth={1.8} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label={`Delete note for ${skill.title}`}
+                            title="Delete note"
+                            onClick={() => onEditAhaNote(skill.id, '')}
+                          >
+                            <Trash2 size={13.5} strokeWidth={1.8} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {isEditing ? (
+                      <>
+                        <textarea
+                          className="journal-note-editor"
+                          value={draftNote}
+                          onChange={(e) => setDraftNote(e.target.value)}
+                          aria-label={`Edit note for ${skill.title}`}
+                        />
+                        <div className="journal-note-editor-actions">
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ height: '30px', padding: '0 12px', fontSize: '12.5px' }}
+                            onClick={() => {
+                              setEditingSkillId(null);
+                              setDraftNote('');
+                            }}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            style={{ height: '30px', padding: '0 14px', fontSize: '12.5px' }}
+                            onClick={() => saveEditNote(skill.id)}
+                          >
+                            Save note
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <p
+                        style={{
+                          margin: 0,
+                          whiteSpace: 'pre-wrap',
+                          fontSize: '15px',
+                          lineHeight: 1.55,
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        {note}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

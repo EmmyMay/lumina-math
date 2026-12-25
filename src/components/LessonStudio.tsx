@@ -18,6 +18,7 @@ import type { Question, SkillDefinition, SkillProgress, TierDefinition } from '.
 import type { LessonStep } from '../utils/router';
 import { ROADMAP } from '../curriculum/roadmap';
 import { MathLabRenderer, type LabDimension } from '../labs/LabRegistry';
+import { LAB_GUIDES } from '../labs/labGuideData';
 import { ChapterIcon } from './ChapterIcon';
 import { ConceptShaderIllustration } from './ConceptShaderIllustration';
 import { InteractiveExplainer } from './InteractiveExplainer';
@@ -46,6 +47,7 @@ interface LessonStudioProps {
   onPracticeContextChange?: (snap: ActivePracticeSnapshot | null) => void;
   onAskTutor?: (prompt: string) => void;
   labCommand?: { spec: TutorLabControlSpec; seq: number } | null;
+  onConsumeLabCommand?: () => void;
   injectedPractice?: { question: Question; seq: number } | null;
 }
 
@@ -73,6 +75,7 @@ export function LessonStudio({
   onPracticeContextChange,
   onAskTutor,
   labCommand,
+  onConsumeLabCommand,
   injectedPractice,
 }: LessonStudioProps) {
   const [stepDir, setStepDir] = useState<'next' | 'prev'>('next');
@@ -82,6 +85,10 @@ export function LessonStudio({
   const [experimentIdx, setExperimentIdx] = useState(0);
   const [peekLab, setPeekLab] = useState(false);
   const [agentLabDim, setAgentLabDim] = useState<LabDimension | undefined>(undefined);
+  const [appliedLabCmd, setAppliedLabCmd] = useState<{
+    spec: TutorLabControlSpec;
+    seq: number;
+  } | null>(null);
   const prevStepIdxRef = useRef(STEPS.findIndex((s) => s.id === step));
 
   const matchingLabCmd =
@@ -92,14 +99,17 @@ export function LessonStudio({
   useEffect(() => {
     if (!matchingLabCmd) return;
     const { spec } = matchingLabCmd;
+    const has3D = LAB_GUIDES[skill.labId]?.has3D ?? false;
     if (spec.dimension) {
-      setAgentLabDim(spec.dimension);
-    } else if (spec.preset3D || spec.cameraPreset) {
+      setAgentLabDim(spec.dimension === '3d' && !has3D ? '2d' : spec.dimension);
+    } else if ((spec.preset3D || spec.cameraPreset) && has3D) {
       setAgentLabDim('3d');
     } else if (spec.preset2D) {
       setAgentLabDim('2d');
     }
-  }, [matchingLabCmd]);
+    setAppliedLabCmd(matchingLabCmd);
+    onConsumeLabCommand?.();
+  }, [matchingLabCmd, skill.labId, onConsumeLabCommand]);
 
   useEffect(() => {
     const nextIdx = STEPS.findIndex((s) => s.id === step);
@@ -128,6 +138,7 @@ export function LessonStudio({
     setExperimentIdx(0);
     setPeekLab(false);
     setAgentLabDim(undefined);
+    setAppliedLabCmd(null);
   }, [skill.id]);
 
   const stepIndex = STEPS.findIndex((s) => s.id === step);
@@ -333,7 +344,7 @@ export function LessonStudio({
                   variant="banner"
                 />
               ) : (
-                <InteractiveExplainer tierId={tier.id} />
+                <InteractiveExplainer tierId={tier.id} skillId={skill.id} />
               )}
 
               <div
@@ -460,7 +471,7 @@ export function LessonStudio({
               {beats.map((b, i) => (
                 <div key={b.label} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <h2 className="type-title-3">{b.heading}</h2>
-                  {i === 1 && <InteractiveExplainer tierId={tier.id} />}
+                  {i === 1 && <InteractiveExplainer tierId={tier.id} skillId={skill.id} />}
                   {b.latex && (
                     <div className="formula-banner">
                       <MathFormula latex={b.latex} display />
@@ -563,13 +574,13 @@ export function LessonStudio({
               dimension={agentLabDim}
               onDimensionChange={setAgentLabDim}
               preset={
-                matchingLabCmd?.spec.preset2D
-                  ? { ...(skill.labPreset ?? {}), ...matchingLabCmd.spec.preset2D }
+                appliedLabCmd?.spec.preset2D
+                  ? { ...(skill.labPreset ?? {}), ...appliedLabCmd.spec.preset2D }
                   : skill.labPreset
               }
-              externalPresetId={matchingLabCmd?.spec.preset3D}
-              externalCameraPreset={matchingLabCmd?.spec.cameraPreset}
-              externalPresetSeq={matchingLabCmd?.seq}
+              externalPresetId={appliedLabCmd?.spec.preset3D}
+              externalCameraPreset={appliedLabCmd?.spec.cameraPreset}
+              externalPresetSeq={appliedLabCmd?.seq}
               skillId={skill.id}
               onMilestone={(idx) => {
                 const challenge = skill.discoveryChallenges[idx];

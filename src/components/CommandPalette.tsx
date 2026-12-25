@@ -19,6 +19,7 @@ import {
 import type { LabId, SkillProgress } from '../types/math';
 import { ALL_SKILLS, getTierById, ROADMAP } from '../curriculum/roadmap';
 import { LAB_GUIDES } from '../labs/labGuideData';
+import { useDialogBackdropClose } from '../hooks/useDialogBackdropClose';
 import type { DesktopSavedWhiteboard } from '../utils/tutorClient';
 import { MathFormula, MathText } from './MathText';
 
@@ -39,14 +40,33 @@ interface CommandPaletteProps {
   onOpenWhiteboard?: (wb: DesktopSavedWhiteboard) => void;
 }
 
+type PaletteGroup = 'Actions' | 'Lessons' | 'Interactive Labs' | 'Saved Whiteboards';
+
+const GROUP_ORDER: PaletteGroup[] = [
+  'Actions',
+  'Lessons',
+  'Interactive Labs',
+  'Saved Whiteboards',
+];
+
 interface PaletteItem {
   id: string;
-  group: 'Actions' | 'Lessons' | 'Interactive Labs' | 'Saved Whiteboards';
+  group: PaletteGroup;
   title: string;
   subtitle: string;
   searchText: string;
   badge?: string;
-  icon: 'action' | 'lesson' | 'lab' | 'board' | 'review' | 'journal' | 'settings' | 'agent' | 'sidebar' | 'placement';
+  icon:
+    | 'action'
+    | 'lesson'
+    | 'lab'
+    | 'board'
+    | 'review'
+    | 'journal'
+    | 'settings'
+    | 'agent'
+    | 'sidebar'
+    | 'placement';
   onSelect: () => void;
 }
 
@@ -84,6 +104,9 @@ export function CommandPalette({
   const [onlyUnlockedFormulas, setOnlyUnlockedFormulas] = useState(false);
   const [savedBoards, setSavedBoards] = useState<DesktopSavedWhiteboard[]>([]);
 
+  const backdropHandlers = useDialogBackdropClose(dialogRef, onClose);
+
+  // Open/close native <dialog> and load saved whiteboards on open
   useEffect(() => {
     const el = dialogRef.current;
     if (!el) return;
@@ -100,6 +123,13 @@ export function CommandPalette({
     } else if (!open && el.open) {
       el.close();
     }
+  }, [open, initialTab]);
+
+  // Sync tab switch (e.g. pressing ⌘⇧F while Quick Jump is already open)
+  useEffect(() => {
+    if (!open) return;
+    setTab(initialTab);
+    window.setTimeout(() => inputRef.current?.focus(), 10);
   }, [open, initialTab]);
 
   const allItems = useMemo<PaletteItem[]>(() => {
@@ -188,7 +218,12 @@ export function CommandPalette({
         title: cleanTitle,
         subtitle: `Ch. ${(tier?.index ?? 0) + 1} · ${tier?.title ?? ''}`,
         searchText: `${cleanTitle} ${skill.id} ${tier?.title ?? ''} ${skill.story.keyIdeaCaption} chapter ${(tier?.index ?? 0) + 1}`.toLowerCase(),
-        badge: prog.smartScore >= 80 ? `${prog.smartScore}% ✓` : prog.smartScore > 0 ? `${prog.smartScore}%` : undefined,
+        badge:
+          prog.smartScore >= 80
+            ? `${prog.smartScore}% ✓`
+            : prog.smartScore > 0
+              ? `${prog.smartScore}%`
+              : undefined,
         icon: 'lesson',
         onSelect: run(() => onSelectSkill(skill.id)),
       };
@@ -235,16 +270,41 @@ export function CommandPalette({
     savedBoards,
   ]);
 
-  const filteredItems = useMemo(() => {
+  const { flatItems, groupedSections } = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return allItems.slice(0, 18);
-    const tokens = q.split(/\s+/).filter(Boolean);
-    return allItems
-      .filter((item) => {
-        const hay = `${item.title.toLowerCase()} ${item.subtitle.toLowerCase()} ${item.searchText}`;
-        return tokens.every((t) => hay.includes(t));
-      })
-      .slice(0, 24);
+    let matched: PaletteItem[];
+
+    if (!q) {
+      // Curated slice from every group so Labs & Saved Whiteboards are immediately discoverable
+      const actions = allItems.filter((i) => i.group === 'Actions').slice(0, 5);
+      const lessons = allItems.filter((i) => i.group === 'Lessons').slice(0, 6);
+      const labs = allItems.filter((i) => i.group === 'Interactive Labs').slice(0, 4);
+      const boards = allItems.filter((i) => i.group === 'Saved Whiteboards').slice(0, 4);
+      matched = [...actions, ...lessons, ...labs, ...boards];
+    } else {
+      const tokens = q.split(/\s+/).filter(Boolean);
+      matched = allItems
+        .filter((item) => {
+          const hay = `${item.title.toLowerCase()} ${item.subtitle.toLowerCase()} ${item.searchText}`;
+          return tokens.every((t) => hay.includes(t));
+        })
+        .slice(0, 24);
+    }
+
+    const sections: { group: PaletteGroup; items: { item: PaletteItem; flatIndex: number }[] }[] = [];
+    const ordered: PaletteItem[] = [];
+    for (const group of GROUP_ORDER) {
+      const groupItems = matched.filter((item) => item.group === group);
+      if (groupItems.length === 0) continue;
+      const indexed = groupItems.map((item) => {
+        const flatIndex = ordered.length;
+        ordered.push(item);
+        return { item, flatIndex };
+      });
+      sections.push({ group, items: indexed });
+    }
+
+    return { flatItems: ordered, groupedSections: sections };
   }, [allItems, query]);
 
   const filteredFormulas = useMemo(() => {
@@ -267,17 +327,26 @@ export function CommandPalette({
     setActiveIdx(0);
   }, [query, tab]);
 
+  const activeItem = tab === 'jump' ? flatItems[activeIdx] : undefined;
+  const activeOptionId = activeItem ? `cmd-opt-${activeItem.id}` : undefined;
+
+  useEffect(() => {
+    if (!open || tab !== 'jump' || !activeOptionId) return;
+    const node = document.getElementById(activeOptionId);
+    node?.scrollIntoView({ block: 'nearest' });
+  }, [activeOptionId, open, tab]);
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (tab !== 'jump' || filteredItems.length === 0) return;
+    if (tab !== 'jump' || flatItems.length === 0) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActiveIdx((i) => (i + 1) % filteredItems.length);
+      setActiveIdx((i) => (i + 1) % flatItems.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setActiveIdx((i) => (i - 1 + filteredItems.length) % filteredItems.length);
+      setActiveIdx((i) => (i - 1 + flatItems.length) % flatItems.length);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      filteredItems[activeIdx]?.onSelect();
+      flatItems[activeIdx]?.onSelect();
     }
   };
 
@@ -300,20 +369,25 @@ export function CommandPalette({
     <dialog
       ref={dialogRef}
       className="cmd-palette"
+      aria-label="Command Palette & Formula Sheet"
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
-      onClick={(e) => {
-        if (e.target === dialogRef.current) onClose();
-      }}
+      onPointerDown={backdropHandlers.onPointerDown}
+      onClick={backdropHandlers.onClick}
       onKeyDown={handleKeyDown}
     >
       <div className="cmd-search-bar">
-        <Search size={16} strokeWidth={1.8} color="var(--text-tertiary)" />
+        <Search size={16} strokeWidth={1.8} color="var(--text-tertiary)" aria-hidden="true" />
         <input
           ref={inputRef}
           type="text"
+          role="combobox"
+          aria-expanded={tab === 'jump' && flatItems.length > 0}
+          aria-controls="cmd-palette-listbox"
+          aria-activedescendant={activeOptionId}
+          aria-autocomplete="list"
           className="cmd-search-input"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -351,29 +425,42 @@ export function CommandPalette({
       </div>
 
       {tab === 'jump' ? (
-        <div className="cmd-results" role="listbox">
-          {filteredItems.length === 0 ? (
+        <div id="cmd-palette-listbox" className="cmd-results" role="listbox" aria-label="Quick Jump results">
+          {flatItems.length === 0 ? (
             <div className="cmd-empty">
               No lessons, labs, or actions match &ldquo;{query}&rdquo;.
             </div>
           ) : (
-            filteredItems.map((item, idx) => (
-              <button
-                key={item.id}
-                type="button"
-                role="option"
-                aria-selected={idx === activeIdx}
-                className={`cmd-row ${idx === activeIdx ? 'active' : ''}`}
-                onMouseEnter={() => setActiveIdx(idx)}
-                onClick={item.onSelect}
+            groupedSections.map((section) => (
+              <div
+                key={section.group}
+                className="cmd-group-section"
+                role="group"
+                aria-label={section.group}
               >
-                <span className="cmd-row-icon">{renderItemIcon(item.icon)}</span>
-                <span className="cmd-row-text">
-                  <span className="cmd-row-title">{item.title}</span>
-                  <span className="cmd-row-sub">{item.subtitle}</span>
-                </span>
-                {item.badge && <span className="cmd-row-badge tabular">{item.badge}</span>}
-              </button>
+                <div className="cmd-group-header">{section.group}</div>
+                {section.items.map(({ item, flatIndex }) => (
+                  <button
+                    key={item.id}
+                    id={`cmd-opt-${item.id}`}
+                    type="button"
+                    role="option"
+                    aria-selected={flatIndex === activeIdx}
+                    className={`cmd-row ${flatIndex === activeIdx ? 'active' : ''}`}
+                    onMouseEnter={() => setActiveIdx(flatIndex)}
+                    onClick={item.onSelect}
+                  >
+                    <span className="cmd-row-icon" aria-hidden="true">
+                      {renderItemIcon(item.icon)}
+                    </span>
+                    <span className="cmd-row-text">
+                      <span className="cmd-row-title">{item.title}</span>
+                      <span className="cmd-row-sub">{item.subtitle}</span>
+                    </span>
+                    {item.badge && <span className="cmd-row-badge tabular">{item.badge}</span>}
+                  </button>
+                ))}
+              </div>
             ))
           )}
         </div>

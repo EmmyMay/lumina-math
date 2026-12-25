@@ -1,29 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
   BookOpen,
-  Check,
-  CheckCircle2,
-  Delete,
   Flame,
   HelpCircle,
   Keyboard,
-  Lightbulb,
   Pencil,
-  Plus,
-  RotateCw,
-  Sparkles,
-  X,
 } from 'lucide-react';
 import type { Question, SkillDefinition, SkillProgress } from '../types/math';
 import { generateQuestion, generateWorkedExample } from '../curriculum/questionEngine';
 import { getQuestionTierForScore } from '../store/useProgressStore';
 import { checkAnswer } from '../utils/mathEval';
-import { runMathVerification } from '../utils/mathVerifier';
 import { MathFormula, MathText } from './MathText';
 import { QuestionVisual } from './QuestionVisual';
 import type { ActivePracticeSnapshot } from '../utils/tutorProtocol';
+import { WorkedExampleView } from './practice/WorkedExampleView';
+import { MathKeypad, shouldShowMathPreview, toPreviewLatex } from './practice/MathKeypad';
+import { StepScratchpad } from './practice/StepScratchpad';
+import { FeedbackBanner } from './practice/FeedbackBanner';
 
 interface PracticePanelProps {
   skill: SkillDefinition;
@@ -37,28 +31,8 @@ interface PracticePanelProps {
   onPracticeContextChange?: (snap: ActivePracticeSnapshot | null) => void;
   onAskTutor?: (prompt: string) => void;
   injectedQuestion?: { question: Question; seq: number } | null;
+  injectedPractice?: { question: Question; seq: number } | null;
 }
-
-const KEYPAD_KEYS = [
-  '-',
-  '/',
-  '.',
-  'pi',
-  'sqrt(',
-  ')',
-  '1',
-  '2',
-  '3',
-  '4',
-  '5',
-  '6',
-  '7',
-  '8',
-  '9',
-  '0',
-  '^',
-  '%',
-];
 
 const TIER_LABELS: Record<1 | 2 | 3, string> = {
   1: 'Warm-Up',
@@ -81,18 +55,21 @@ export function PracticePanel({
   onPracticeContextChange,
   onAskTutor,
   injectedQuestion,
+  injectedPractice,
 }: PracticePanelProps) {
+  const effectiveInjected = injectedQuestion ?? injectedPractice ?? null;
   const currentTier = getQuestionTierForScore(progress.smartScore);
   const [question, setQuestion] = useState<Question>(() =>
-    injectedQuestion && injectedQuestion.question.skillId === skill.id
-      ? injectedQuestion.question
+    effectiveInjected && effectiveInjected.question.skillId === skill.id
+      ? effectiveInjected.question
       : generateQuestion(skill.id, currentTier)
   );
   const [isAgentDrill, setIsAgentDrill] = useState<boolean>(
-    Boolean(injectedQuestion && injectedQuestion.question.skillId === skill.id)
+    Boolean(effectiveInjected && effectiveInjected.question.skillId === skill.id)
   );
   const [inputValue, setInputValue] = useState('');
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
+  const [submittedAnswer, setSubmittedAnswer] = useState('');
   const [showHint, setShowHint] = useState(false);
   const [showKeypad, setShowKeypad] = useState(false);
   const [showScratchpad, setShowScratchpad] = useState(false);
@@ -105,10 +82,15 @@ export function PracticePanel({
   const [praise, setPraise] = useState(ENCOURAGEMENTS[0]);
   const [displayedScore, setDisplayedScore] = useState(progress.smartScore);
   const [shaking, setShaking] = useState(false);
+
+  const displayedScoreRef = useRef(displayedScore);
+  displayedScoreRef.current = displayedScore;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const prevSkillIdRef = useRef<string>(skill.id);
   const lastInjectedSeqRef = useRef<number>(
-    injectedQuestion && injectedQuestion.question.skillId === skill.id ? injectedQuestion.seq : 0
+    effectiveInjected && effectiveInjected.question.skillId === skill.id
+      ? effectiveInjected.seq
+      : 0
   );
   const focusTimerRef = useRef<number>(0);
 
@@ -118,9 +100,9 @@ export function PracticePanel({
     question.kind === 'plot-point' ||
     question.kind === 'plot-letter-grid';
 
-  // Smoothly roll SmartScore counter on change
+  // Smoothly roll SmartScore counter on change (uses ref to avoid stale closure)
   useEffect(() => {
-    const startVal = displayedScore;
+    const startVal = displayedScoreRef.current;
     const targetVal = progress.smartScore;
     if (startVal === targetVal) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -140,7 +122,7 @@ export function PracticePanel({
     return () => cancelAnimationFrame(raf);
   }, [progress.smartScore]);
 
-  // Share live practice state with the on-screen AI Tutor (unmount cleanup is separate so typing never clears+re-sets)
+  // Share live practice state with the on-screen AI Tutor
   useEffect(() => {
     onPracticeContextChange?.({
       question,
@@ -165,14 +147,18 @@ export function PracticePanel({
     };
   }, [onPracticeContextChange]);
 
-  // Reset panel state only when switching skills (never double-generate on initial mount)
+  // Reset panel state only when switching skills
   useEffect(() => {
     if (prevSkillIdRef.current === skill.id) return;
     prevSkillIdRef.current = skill.id;
     const tier = getQuestionTierForScore(progress.smartScore);
-    if (injectedQuestion && injectedQuestion.question.skillId === skill.id && injectedQuestion.seq !== lastInjectedSeqRef.current) {
-      lastInjectedSeqRef.current = injectedQuestion.seq;
-      setQuestion(injectedQuestion.question);
+    if (
+      effectiveInjected &&
+      effectiveInjected.question.skillId === skill.id &&
+      effectiveInjected.seq !== lastInjectedSeqRef.current
+    ) {
+      lastInjectedSeqRef.current = effectiveInjected.seq;
+      setQuestion(effectiveInjected.question);
       setIsAgentDrill(true);
     } else {
       setQuestion(generateQuestion(skill.id, tier));
@@ -182,24 +168,26 @@ export function PracticePanel({
     setDisplayedScore(progress.smartScore);
     setInputValue('');
     setSelectedChoice(null);
+    setSubmittedAnswer('');
     setShowHint(false);
     setShowKeypad(false);
     setShowExample(false);
     setWorkLines(['', '']);
     setShaking(false);
     setResult('idle');
-  }, [skill.id, progress.smartScore, injectedQuestion]);
+  }, [skill.id, progress.smartScore, effectiveInjected]);
 
-  // Apply live custom practice problem injected by the AI Agent
+  // Apply live custom practice problem injected by the AI Agent or Journal retry
   useEffect(() => {
-    if (!injectedQuestion) return;
-    if (injectedQuestion.question.skillId !== skill.id) return;
-    if (injectedQuestion.seq === lastInjectedSeqRef.current) return;
-    lastInjectedSeqRef.current = injectedQuestion.seq;
-    setQuestion(injectedQuestion.question);
+    if (!effectiveInjected) return;
+    if (effectiveInjected.question.skillId !== skill.id) return;
+    if (effectiveInjected.seq === lastInjectedSeqRef.current) return;
+    lastInjectedSeqRef.current = effectiveInjected.seq;
+    setQuestion(effectiveInjected.question);
     setIsAgentDrill(true);
     setInputValue('');
     setSelectedChoice(null);
+    setSubmittedAnswer('');
     setShowHint(false);
     setShowExample(false);
     setWorkLines(['', '']);
@@ -207,7 +195,7 @@ export function PracticePanel({
     setResult('idle');
     window.clearTimeout(focusTimerRef.current);
     focusTimerRef.current = window.setTimeout(() => inputRef.current?.focus(), 40);
-  }, [injectedQuestion, skill.id]);
+  }, [effectiveInjected, skill.id]);
 
   useEffect(() => {
     return () => window.clearTimeout(focusTimerRef.current);
@@ -219,6 +207,7 @@ export function PracticePanel({
     setIsAgentDrill(false);
     setInputValue('');
     setSelectedChoice(null);
+    setSubmittedAnswer('');
     setShowHint(false);
     setWorkLines(['', '']);
     setShaking(false);
@@ -226,40 +215,6 @@ export function PracticePanel({
     window.clearTimeout(focusTimerRef.current);
     focusTimerRef.current = window.setTimeout(() => inputRef.current?.focus(), 30);
   }, [progress.smartScore, skill.id]);
-
-  // Live deterministic verification of learner's multi-line scratchpad work
-  const scratchpadAnalysis = useMemo(() => {
-    const indexed = workLines
-      .map((text, idx) => ({ idx, text: text.trim() }))
-      .filter((item) => item.text.length > 0);
-    if (indexed.length < 2) {
-      return {
-        nonEmptyCount: indexed.length,
-        stepStatusByLine: new Map<number, boolean>(),
-        firstBad: null as { from: string; to: string; lineNum: number } | null,
-        allValid: false,
-      };
-    }
-    const res = runMathVerification({
-      mode: 'steps',
-      steps: indexed.map((i) => i.text),
-    });
-    const map = new Map<number, boolean>();
-    let firstBad: { from: string; to: string; lineNum: number } | null = null;
-    (res.stepChecks ?? []).forEach((sc, i) => {
-      const targetLineIdx = indexed[i + 1].idx;
-      map.set(targetLineIdx, sc.valid);
-      if (!sc.valid && !firstBad) {
-        firstBad = { from: sc.from, to: sc.to, lineNum: targetLineIdx + 1 };
-      }
-    });
-    return {
-      nonEmptyCount: indexed.length,
-      stepStatusByLine: map,
-      firstBad,
-      allValid: res.passed,
-    };
-  }, [workLines]);
 
   const updateWorkLine = (idx: number, val: string) => {
     setWorkLines((prev) => prev.map((line, i) => (i === idx ? val : line)));
@@ -283,7 +238,6 @@ export function PracticePanel({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (showExample) return;
-      // Never hijack OS/app shortcuts (Cmd+H, Ctrl+H, etc.) or active modal dialogs
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (document.querySelector('dialog[open]')) return;
       const target = e.target as HTMLElement | null;
@@ -320,21 +274,14 @@ export function PracticePanel({
 
       if (!answer.trim()) return;
 
-      // Accept "68%" cleanly when prompt asks for a percentage (displayAnswerLatex ends with \%)
-      const normalizedAttempt =
-        question.displayAnswerLatex?.trim().endsWith('\\%') &&
-        answer.trim().endsWith('%') &&
-        !question.correctAnswer.trim().endsWith('%')
-          ? answer.trim().slice(0, -1)
-          : answer;
-
       const isCorrect = checkAnswer(
-        normalizedAttempt,
+        answer,
         question.correctAnswer,
         question.kind,
         question.numericTolerance
       );
 
+      setSubmittedAnswer(answer);
       setResult(isCorrect ? 'correct' : 'incorrect');
       if (isCorrect) {
         setPraise(
@@ -353,6 +300,8 @@ export function PracticePanel({
     setInputValue((prev) => prev + token);
     inputRef.current?.focus();
   };
+
+  const showAnswerPreview = result === 'idle' && shouldShowMathPreview(inputValue);
 
   return (
     <div
@@ -388,6 +337,10 @@ export function PracticePanel({
 
       <div
         className="progress-track"
+        role="progressbar"
+        aria-valuenow={progress.smartScore}
+        aria-valuemin={0}
+        aria-valuemax={100}
         aria-label={`SmartScore ${progress.smartScore} out of 100`}
       >
         <div
@@ -406,82 +359,15 @@ export function PracticePanel({
 
       {/* LEARN WITH AN EXAMPLE MODE */}
       {showExample ? (
-        <div className="worked-example-panel" aria-label="Worked example">
-          <div className="worked-example-head">
-            <span className="worked-example-eyebrow">
-              <BookOpen size={14} strokeWidth={1.65} />
-              Worked Example · {TIER_LABELS[exampleQuestion.tier]}
-            </span>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() =>
-                setExampleQuestion(generateWorkedExample(skill.id, question.tier))
-              }
-            >
-              <RotateCw size={13} strokeWidth={1.85} />
-              Another example
-            </button>
-          </div>
-
-          <div className="worked-example-section">
-            <span className="worked-example-label">Question</span>
-            <p className="question-prompt" style={{ marginTop: '4px' }}>
-              <MathText text={exampleQuestion.prompt} />
-            </p>
-            {exampleQuestion.promptLatex && (
-              <div className="question-latex">
-                <MathFormula latex={exampleQuestion.promptLatex} display />
-              </div>
-            )}
-            {exampleQuestion.visual && (
-              <QuestionVisual visual={exampleQuestion.visual} />
-            )}
-          </div>
-
-          <div className="worked-example-key-idea">
-            <span className="worked-example-label">Key idea</span>
-            <div style={{ margin: '6px 0 4px', overflowX: 'auto' }}>
-              <MathFormula latex={skill.story.keyIdeaLatex} />
-            </div>
-            <p className="type-footnote" style={{ margin: 0, color: 'var(--text-secondary)' }}>
-              <MathText text={skill.story.keyIdeaCaption} />
-            </p>
-          </div>
-
-          <div className="worked-example-section">
-            <span className="worked-example-label">Solution</span>
-            <ol className="walkthrough-list" style={{ marginTop: '6px' }}>
-              {exampleQuestion.walkthroughSteps.map((step, i) => (
-                <li key={i}>
-                  <MathText text={step} />
-                </li>
-              ))}
-            </ol>
-
-            <div className="worked-example-answer">
-              <CheckCircle2 size={16} strokeWidth={1.75} color="var(--accent-green)" />
-              <span>Answer:</span>
-              <strong>
-                {exampleQuestion.displayAnswerLatex ? (
-                  <MathFormula latex={exampleQuestion.displayAnswerLatex} />
-                ) : (
-                  <code>{exampleQuestion.correctAnswer}</code>
-                )}
-              </strong>
-            </div>
-          </div>
-
-          <div className="worked-example-footer">
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => setShowExample(false)}
-            >
-              <ArrowLeft size={14} strokeWidth={1.85} /> Back to practice
-            </button>
-          </div>
-        </div>
+        <WorkedExampleView
+          skill={skill}
+          exampleQuestion={exampleQuestion}
+          tierLabel={TIER_LABELS[exampleQuestion.tier]}
+          onAnotherExample={() =>
+            setExampleQuestion(generateWorkedExample(skill.id, question.tier))
+          }
+          onBack={() => setShowExample(false)}
+        />
       ) : (
         <>
           {/* ACTIVE PRACTICE QUESTION */}
@@ -580,6 +466,8 @@ export function PracticePanel({
                     <button
                       key={choice.value}
                       type="button"
+                      role="radio"
+                      aria-checked={isSelected}
                       disabled={result !== 'idle'}
                       className={`choice-btn ${stateClass}`}
                       onClick={() => {
@@ -598,7 +486,14 @@ export function PracticePanel({
               </div>
 
               {result === 'idle' && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '8px',
+                  }}
+                >
                   <button
                     type="button"
                     className={`btn-ghost ${showScratchpad ? 'active' : ''}`}
@@ -658,6 +553,39 @@ export function PracticePanel({
                 )}
               </div>
 
+              {showAnswerPreview && (
+                <div
+                  className="katex-live-preview"
+                  aria-label="Formatted math preview"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    alignSelf: 'flex-start',
+                    padding: '4px 10px',
+                    borderRadius: '8px',
+                    background: 'var(--bg-surface-secondary)',
+                    border: '1px solid var(--separator)',
+                    fontSize: '14px',
+                    color: 'var(--text-primary)',
+                    maxWidth: '100%',
+                    overflowX: 'auto',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 500,
+                      color: 'var(--text-tertiary)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    Preview
+                  </span>
+                  <MathFormula latex={toPreviewLatex(inputValue)} />
+                </div>
+              )}
+
               <div
                 style={{
                   display: 'flex',
@@ -699,261 +627,37 @@ export function PracticePanel({
               </div>
 
               {showKeypad && result === 'idle' && (
-                <div className="keypad-grid" aria-label="Math symbol keypad">
-                  {KEYPAD_KEYS.map((key) => (
-                    <button
-                      key={key}
-                      type="button"
-                      className="keypad-key"
-                      onClick={() => insertKey(key)}
-                    >
-                      {key}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="keypad-key"
-                    style={{ gridColumn: 'span 3' }}
-                    onClick={() => setInputValue((v) => v.slice(0, -1))}
-                    aria-label="Backspace"
-                  >
-                    <Delete size={14} strokeWidth={1.7} style={{ verticalAlign: 'middle' }} /> Back
-                  </button>
-                  <button
-                    type="button"
-                    className="keypad-key"
-                    style={{ gridColumn: 'span 3' }}
-                    onClick={() => setInputValue('')}
-                  >
-                    Clear
-                  </button>
-                </div>
+                <MathKeypad
+                  onInsert={insertKey}
+                  onBackspace={() => setInputValue((v) => v.slice(0, -1))}
+                  onClear={() => setInputValue('')}
+                />
               )}
             </form>
           )}
 
-          {/* LIVE STEP-BY-STEP SCRATCHPAD (Locally verified algebra / expression steps) */}
+          {/* LIVE STEP-BY-STEP SCRATCHPAD */}
           {showScratchpad && !isInteractiveKind && (
-            <div className="scratchpad-card" aria-label="Step-by-step work scratchpad">
-              <div className="scratchpad-head">
-                <div className="scratchpad-title-row">
-                  <Pencil size={14} strokeWidth={1.65} />
-                  <span>Step-by-Step Scratchpad</span>
-                  {scratchpadAnalysis.nonEmptyCount >= 2 && (
-                    <span
-                      className={`scratchpad-badge ${scratchpadAnalysis.allValid ? 'valid' : 'invalid'}`}
-                    >
-                      {scratchpadAnalysis.allValid
-                        ? 'All steps equivalent ✓'
-                        : `Check step ${scratchpadAnalysis.firstBad?.lineNum}`}
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  style={{ height: '26px', padding: '0 8px', fontSize: '12px' }}
-                  onClick={() => setWorkLines(['', ''])}
-                >
-                  Clear
-                </button>
-              </div>
-
-              <div className="scratchpad-lines">
-                {workLines.map((line, idx) => {
-                  const status = scratchpadAnalysis.stepStatusByLine.get(idx);
-                  return (
-                    <div
-                      key={idx}
-                      className={`scratchpad-row ${status === true ? 'ok' : status === false ? 'bad' : ''}`}
-                    >
-                      <span className="scratchpad-num tabular">{idx + 1}</span>
-                      <input
-                        type="text"
-                        className="scratchpad-input"
-                        value={line}
-                        spellCheck={false}
-                        autoComplete="off"
-                        placeholder={
-                          idx === 0
-                            ? 'Step 1 (e.g. 2x + 4 = 12 or (3 + 5) * 2)'
-                            : idx === 1
-                              ? 'Step 2 (e.g. 2x = 8 or 8 * 2)'
-                              : `Step ${idx + 1}...`
-                        }
-                        onChange={(e) => updateWorkLine(idx, e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            if (idx === workLines.length - 1) addWorkLine();
-                          }
-                        }}
-                      />
-                      {status === true && (
-                        <span className="scratchpad-status ok" title="Algebraically equivalent to previous step">
-                          <Check size={13} strokeWidth={2} />
-                        </span>
-                      )}
-                      {status === false && (
-                        <span className="scratchpad-status bad" title="Equivalence breaks here — check signs or arithmetic">
-                          <X size={13} strokeWidth={2} />
-                        </span>
-                      )}
-                      {workLines.length > 2 && (
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          style={{ width: '24px', height: '24px' }}
-                          aria-label={`Remove step ${idx + 1}`}
-                          onClick={() => removeWorkLine(idx)}
-                        >
-                          <X size={11} strokeWidth={2} />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="scratchpad-footer">
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  style={{ height: '28px', fontSize: '12.5px' }}
-                  disabled={workLines.length >= 8}
-                  onClick={addWorkLine}
-                >
-                  <Plus size={13} strokeWidth={2} /> Add step
-                </button>
-
-                {onAskTutor && scratchpadAnalysis.nonEmptyCount > 0 && (
-                  <button
-                    type="button"
-                    className="btn-link"
-                    style={{ fontSize: '12.5px' }}
-                    onClick={() => {
-                      const lines = workLines.map((l) => l.trim()).filter(Boolean);
-                      const stepsText = lines.map((l, i) => `Step ${i + 1}: ${l}`).join('\n');
-                      const focus = scratchpadAnalysis.firstBad
-                        ? `My step check flagged Step ${scratchpadAnalysis.firstBad.lineNum} (${scratchpadAnalysis.firstBad.from} -> ${scratchpadAnalysis.firstBad.to}). Help me spot why without spoiling the final answer!`
-                        : 'Check my step-by-step work below and let me know if I am on the right track (without spoiling the final answer).';
-                      onAskTutor(`${focus}\n\n${stepsText}`);
-                    }}
-                  >
-                    <Sparkles size={13} strokeWidth={1.7} />
-                    {scratchpadAnalysis.firstBad
-                      ? `Ask Lumina about Step ${scratchpadAnalysis.firstBad.lineNum}`
-                      : 'Ask Lumina to check my work'}
-                  </button>
-                )}
-              </div>
-            </div>
+            <StepScratchpad
+              workLines={workLines}
+              onUpdateLine={updateWorkLine}
+              onAddLine={addWorkLine}
+              onRemoveLine={removeWorkLine}
+              onClear={() => setWorkLines(['', ''])}
+              onAskTutor={onAskTutor}
+            />
           )}
 
-          {showHint && result === 'idle' && (
-            <div className="feedback-panel hint">
-              <div
-                className="type-footnote"
-                style={{
-                  color: 'var(--accent-orange)',
-                  fontWeight: 600,
-                  marginBottom: '4px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                }}
-              >
-                <Lightbulb size={15} strokeWidth={1.65} /> Intuition nudge
-              </div>
-              <div style={{ fontSize: '15px', lineHeight: 1.55 }}>
-                <MathText text={question.visualHint} />
-              </div>
-            </div>
-          )}
-
-          {result === 'correct' && (
-            <div className="feedback-panel correct">
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '12px',
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
-                  <CheckCircle2 size={18} strokeWidth={1.75} color="var(--accent-green)" className="check-pop" />
-                  <span>{praise}</span>
-                </div>
-                <button type="button" className="btn-primary" onClick={nextQuestion}>
-                  Next problem <ArrowRight size={15} strokeWidth={1.85} />
-                </button>
-              </div>
-              <ol className="walkthrough-list">
-                {question.walkthroughSteps.map((step, i) => (
-                  <li key={i}>
-                    <MathText text={step} />
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
-
-          {result === 'incorrect' && (
-            <div className="feedback-panel incorrect">
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '12px',
-                  flexWrap: 'wrap',
-                  marginBottom: '6px',
-                }}
-              >
-                <div>
-                  <strong style={{ display: 'block', fontSize: '15px' }}>
-                    Let&apos;s walk through it together.
-                  </strong>
-                  <span className="type-footnote" style={{ color: 'var(--text-secondary)' }}>
-                    Target:{' '}
-                    {question.displayAnswerLatex ? (
-                      <MathFormula latex={question.displayAnswerLatex} />
-                    ) : (
-                      <code>{question.correctAnswer}</code>
-                    )}{' '}
-                    · saved to Journal
-                  </span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {onAskTutor && (
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={() =>
-                        onAskTutor(
-                          'Why did my answer miss on this question? Walk me through it visually step by step.'
-                        )
-                      }
-                    >
-                      Ask Tutor why
-                    </button>
-                  )}
-                  <button type="button" className="btn-primary" onClick={nextQuestion}>
-                    Try another <ArrowRight size={15} strokeWidth={1.85} />
-                  </button>
-                </div>
-              </div>
-              <ol className="walkthrough-list">
-                {question.walkthroughSteps.map((step, i) => (
-                  <li key={i}>
-                    <MathText text={step} />
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
+          {/* HINT / CORRECT / INCORRECT + MISCONCEPTION FEEDBACK */}
+          <FeedbackBanner
+            result={result}
+            showHint={showHint}
+            question={question}
+            submittedAnswer={submittedAnswer}
+            praise={praise}
+            onNext={nextQuestion}
+            onAskTutor={onAskTutor}
+          />
         </>
       )}
     </div>

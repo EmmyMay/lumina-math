@@ -16,6 +16,7 @@ export const SURFACE_TOKEN_GROUPS: Readonly<Record<string, string>> = {
   '--bg-canvas': 'background',
   '--bg-surface': 'cards',
   '--bg-surface-secondary': 'cards',
+  '--bg-grouped': 'cards',
   '--chrome-bg': 'menus',
 };
 
@@ -54,11 +55,12 @@ export function surfaceGroup(value: string, selector = ''): string | null {
   if (BUBBLE_SELECTOR.test(selector) && /var\(\s*--bg-/.test(value)) {
     return 'bubbles';
   }
+  const isFloating = FLOATING_SELECTOR.test(selector);
   for (const [, token] of value.matchAll(/var\(\s*(--[\w-]+)/g)) {
     const group = SURFACE_TOKEN_GROUPS[token];
-    if (group) return group;
+    if (group) return isFloating ? 'menus' : group;
   }
-  return FIXED_OPAQUE.test(value.trim()) && FLOATING_SELECTOR.test(selector) ? 'menus' : null;
+  return FIXED_OPAQUE.test(value.trim()) && isFloating ? 'menus' : null;
 }
 
 export function surfaceTexture(): Plugin {

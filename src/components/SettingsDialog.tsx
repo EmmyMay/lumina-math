@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { Download, RotateCcw, Upload, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Download, FolderOpen, RotateCcw, Upload, X } from 'lucide-react';
 import { TEXTURE_SURFACES, useAppTexture } from '../hooks/useAppTexture';
 import { useColorScheme, type ColorSchemePref } from '../hooks/useColorScheme';
+import { useDialogBackdropClose } from '../hooks/useDialogBackdropClose';
 
 interface SettingsDialogProps {
   open: boolean;
   onClose: () => void;
   onExportJson: () => string;
+  onExportFullBackupJson?: () => Promise<string>;
   onImportJson: (raw: string) => boolean;
   onResetProgress: () => void;
 }
@@ -21,6 +23,7 @@ export function SettingsDialog({
   open,
   onClose,
   onExportJson,
+  onExportFullBackupJson,
   onImportJson,
   onResetProgress,
 }: SettingsDialogProps) {
@@ -37,6 +40,12 @@ export function SettingsDialog({
     totalWhiteboards: number;
     studyDaysCount: number;
   } | null>(null);
+
+  const closeDialog = useCallback(() => {
+    dialogRef.current?.close();
+  }, []);
+
+  const backdropHandlers = useDialogBackdropClose(dialogRef, closeDialog);
 
   const refreshDbStats = () => {
     window.luminaDesktop?.db
@@ -59,16 +68,69 @@ export function SettingsDialog({
   }, [open]);
 
   const schemeIdx = SCHEMES.findIndex((s) => s.id === scheme);
+  const hasDesktopBridge = Boolean(window.luminaDesktop?.isElectron);
 
-  const handleDownload = () => {
-    const blob = new Blob([onExportJson()], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `lumina-math-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setStatusMsg({ text: 'Backup saved.' });
+  const handleDownload = async () => {
+    try {
+      let jsonText: string;
+      if (onExportFullBackupJson) {
+        jsonText = await onExportFullBackupJson();
+      } else if (window.luminaDesktop?.db?.exportFullBackup) {
+        const fullBackup = await window.luminaDesktop.db.exportFullBackup();
+        jsonText = JSON.stringify(fullBackup, null, 2);
+      } else {
+        jsonText = onExportJson();
+      }
+
+      const fileName = `lumina-math-backup-${new Date().toISOString().slice(0, 10)}.json`;
+
+      if (window.luminaDesktop?.saveFile) {
+        const result = await window.luminaDesktop.saveFile({
+          title: 'Export Lumina Math Backup',
+          defaultPath: fileName,
+          filters: [{ name: 'JSON Backup', extensions: ['json'] }],
+          content: jsonText,
+        });
+        if (!result.canceled) {
+          setStatusMsg({ text: 'Full backup saved.' });
+        }
+        return;
+      }
+
+      const blob = new Blob([jsonText], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatusMsg({ text: 'Backup saved.' });
+    } catch {
+      setStatusMsg({ text: 'Could not export backup.', isError: true });
+    }
+  };
+
+  const handleImportClick = async () => {
+    if (window.luminaDesktop?.openFile) {
+      try {
+        const result = await window.luminaDesktop.openFile({
+          title: 'Restore Lumina Math Backup',
+          filters: [{ name: 'JSON Backup', extensions: ['json'] }],
+        });
+        if (result.canceled || !result.content) return;
+        const ok = onImportJson(result.content);
+        setStatusMsg(
+          ok
+            ? { text: 'Progress restored.' }
+            : { text: 'That file is not a valid Lumina Math backup.', isError: true }
+        );
+        if (ok) window.setTimeout(refreshDbStats, 300);
+      } catch {
+        setStatusMsg({ text: 'Could not read that backup file.', isError: true });
+      }
+      return;
+    }
+    fileInputRef.current?.click();
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -89,28 +151,35 @@ export function SettingsDialog({
     e.target.value = '';
   };
 
+  const handleRevealDb = async () => {
+    try {
+      const ok = await window.luminaDesktop?.revealDb?.();
+      if (!ok) {
+        setStatusMsg({ text: 'Could not locate the SQLite database file.', isError: true });
+      }
+    } catch {
+      setStatusMsg({ text: 'Could not reveal the database in Finder.', isError: true });
+    }
+  };
+
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby="settings-title"
-      {...({ closedby: 'any' } as Record<string, string>)}
-      onClick={(e) => {
-        if (e.target === dialogRef.current) {
-          dialogRef.current?.close();
-        }
-      }}
+      onPointerDown={backdropHandlers.onPointerDown}
+      onClick={backdropHandlers.onClick}
       onClose={onClose}
     >
       <div style={{ padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: '22px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h1 id="settings-title" className="type-title-3">
+          <h2 id="settings-title" className="type-title-3">
             Settings
-          </h1>
+          </h2>
           <button
             type="button"
             className="dialog-close-btn"
             aria-label="Close settings"
-            onClick={() => dialogRef.current?.close()}
+            onClick={closeDialog}
           >
             <X size={14} strokeWidth={2.2} />
           </button>
@@ -199,7 +268,7 @@ export function SettingsDialog({
           </span>
           <p className="type-subheadline" style={{ margin: 0, color: 'var(--text-secondary)' }}>
             {dbStats
-              ? 'Stored durably in local SQLite (WAL mode) on your Mac. Export a JSON snapshot anytime.'
+              ? 'Stored durably in local SQLite (WAL mode) on your Mac. Export a full JSON backup anytime.'
               : 'Your progress stays locally on this device. Export a JSON file anytime to move between Mac and phone.'}
           </p>
           {dbStats && (
@@ -226,10 +295,15 @@ export function SettingsDialog({
             <button
               type="button"
               className="btn-secondary"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={handleImportClick}
             >
               <Upload size={14} strokeWidth={1.85} /> Import JSON
             </button>
+            {hasDesktopBridge && window.luminaDesktop?.revealDb && (
+              <button type="button" className="btn-secondary" onClick={handleRevealDb}>
+                <FolderOpen size={14} strokeWidth={1.85} /> Reveal Database in Finder
+              </button>
+            )}
             <input
               ref={fileInputRef}
               id="lumina-import-backup"
@@ -243,6 +317,8 @@ export function SettingsDialog({
           {statusMsg && (
             <p
               className="type-footnote"
+              role="status"
+              aria-live="polite"
               style={{
                 margin: '4px 0 0',
                 color: statusMsg.isError ? 'var(--accent-red)' : 'var(--accent-green)',
