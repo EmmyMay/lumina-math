@@ -129,16 +129,54 @@ export const NumberLineVisual: React.FC<NumberLineVisualProps> = ({
           </g>
         )}
 
+        {/* Static reference point when start is provided without a jump arc */}
+        {start !== undefined && jump === undefined && !isInteractive && (
+          <g>
+            <circle
+              cx={toX(start)}
+              cy={axisY}
+              r="5.5"
+              fill={VIS.amber}
+              stroke={VIS.pinStroke}
+              strokeWidth="1.6"
+            />
+            <text
+              x={toX(start)}
+              y={axisY - 14}
+              textAnchor="middle"
+              fill={VIS.amber}
+              fontSize="10.5"
+              fontFamily="var(--font-mono)"
+            >
+              {start}
+            </text>
+          </g>
+        )}
+
         {/* Static highlight dot */}
         {highlight !== undefined && !isInteractive && (
-          <circle
-            cx={toX(highlight)}
-            cy={axisY}
-            r="6.5"
-            fill={VIS.green}
-            stroke={VIS.pinStroke}
-            strokeWidth="1.8"
-          />
+          <g>
+            <circle
+              cx={toX(highlight)}
+              cy={axisY}
+              r="6.5"
+              fill={VIS.green}
+              stroke={VIS.pinStroke}
+              strokeWidth="1.8"
+            />
+            {start !== undefined && jump === undefined && (
+              <text
+                x={toX(highlight)}
+                y={axisY - 14}
+                textAnchor="middle"
+                fill={VIS.green}
+                fontSize="10.5"
+                fontFamily="var(--font-mono)"
+              >
+                {highlight}
+              </text>
+            )}
+          </g>
         )}
 
         {/* Ticks */}

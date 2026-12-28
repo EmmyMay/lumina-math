@@ -49,7 +49,7 @@ const genT5Vectors: SkillGenerator = (tier) => {
       skillId: 't5-vectors',
       tier,
       prompt: `Find the length (magnitude) $\\|\\vec{v}\\|$ of the vector $\\vec{v} = (${vx}, ${vy})$:`,
-      promptLatex: `\\|\\vec{v}\\| = \\sqrt{(${vx})^2 + (${vy})^2}`,
+      promptLatex: `\\vec{v} = (${vx}, ${vy}) \\implies \\|\\vec{v}\\| = ?`,
       kind: 'number',
       placeholder: 'Magnitude',
       correctAnswer: `${c}`,
@@ -463,7 +463,7 @@ const richT5Vectors: RichGen = (tier, interactiveAllowed) => {
     skillId: 't5-vectors',
     tier,
     prompt: `A force vector $\\vec{F} = (${x}, ${y})\\text{ N}$ acts on a robot arm. What is the magnitude $\\|\\vec{F}\\|$ of this force (in Newtons)?`,
-    promptLatex: `\\|\\vec{F}\\| = \\sqrt{(${x})^2 + (${y})^2}`,
+    promptLatex: `\\vec{F} = (${x}, ${y}) \\implies \\|\\vec{F}\\| = ?`,
     visual: {
       type: 'vector-grid',
       vectors: [{ x, y, label: `F=(${x},${y})`, color: '#38bdf8' }],

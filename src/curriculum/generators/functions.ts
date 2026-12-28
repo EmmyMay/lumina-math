@@ -591,7 +591,6 @@ const richT2Quadratics: RichGen = (tier, interactiveAllowed) => {
   // Real-world projectile peak height word problem with visual peak matching exact tPeak
   const v0 = pick([16, 24, 32, 40]);
   const tPeak = v0 / 8; // using h(t) = -4t^2 + v0*t for crisp integer peaks (2, 3, 4, or 5)
-  const maxH = -4 * tPeak * tPeak + v0 * tPeak;
   const graphMax = Math.max(6, 2 * tPeak + 1);
   const yPeakVis = Number((graphMax * 0.72).toFixed(2));
   const visA = -yPeakVis / (tPeak * tPeak);
@@ -602,7 +601,7 @@ const richT2Quadratics: RichGen = (tier, interactiveAllowed) => {
     skillId: 't2-quadratics',
     tier,
     prompt: `A fountain shoots water upward with height $h(t) = -4t^2 + ${v0}t$ meters after $t$ seconds. At what time $t$ (in seconds) does the water reach its highest point?`,
-    promptLatex: `h(t) = -4t^2 + ${v0}t \\quad (\\text{max height } ${maxH}\\text{ m})`,
+    promptLatex: `h(t) = -4t^2 + ${v0}t`,
     visual: {
       type: 'coordinate-graph',
       min: -1,
@@ -797,7 +796,7 @@ const richT2Sequences: RichGen = (tier) => {
       skillId: 't2-sequences',
       tier,
       prompt: `A cell colony starts with $${a1}$ cells in generation $1$ and **doubles** every generation ($r = 2$). How many cells exist in generation $${n}$?`,
-      promptLatex: `a_{${n}} = ${a1} \\cdot 2^{${n - 1}}`,
+      promptLatex: `a_1 = ${a1}, \\quad r = 2 \\implies a_{${n}} = ?`,
       visual: {
         type: 'coordinate-graph',
         min: 0,
@@ -832,7 +831,7 @@ const richT2Sequences: RichGen = (tier) => {
     skillId: 't2-sequences',
     tier,
     prompt: `Plan A starts at $2$ dollars on day $1$ and adds $${step}$ dollars each day (arithmetic). Plan B starts at $2$ dollars on day $1$ and **doubles** each day (geometric). On day $5$, how many dollars MORE does Plan B pay than Plan A?`,
-    promptLatex: `2 \\cdot 2^{4} - (2 + 4 \\cdot ${step})`,
+    promptLatex: `B_5 - A_5 = ?`,
     visual: {
       type: 'coordinate-graph',
       min: 0,
