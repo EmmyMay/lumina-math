@@ -164,7 +164,8 @@
 .feedback-panel {
   padding: 16px 18px;
   border-radius: 12px;
-  border: none;
+  border: 1px solid var(--border-card);
+  background: var(--bg-surface);
   transition:
     opacity var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
@@ -178,18 +179,18 @@
 }
 
 .feedback-panel.correct {
-  background: var(--accent-green-soft);
-  border-left: 3px solid var(--accent-green);
+  background: color-mix(in srgb, var(--accent-green) 6%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--accent-green) 30%, var(--border-card));
 }
 
 .feedback-panel.incorrect {
-  background: var(--accent-red-soft);
-  border-left: 3px solid var(--accent-red);
+  background: color-mix(in srgb, var(--accent-red) 6%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--accent-red) 30%, var(--border-card));
 }
 
 .feedback-panel.hint {
-  background: var(--accent-orange-soft);
-  border-left: 3px solid var(--accent-orange);
+  background: color-mix(in srgb, var(--accent-orange) 6%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--accent-orange) 30%, var(--border-card));
 }
 
 .walkthrough-list {

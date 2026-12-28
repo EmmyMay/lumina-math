@@ -93,10 +93,9 @@
 
 .trap-callout {
   padding: 14px 16px;
-  border-radius: 10px;
-  background: var(--accent-orange-soft);
-  border: none;
-  border-left: 3px solid var(--accent-orange);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent-orange) 5%, var(--bg-surface));
+  border: 1px solid color-mix(in srgb, var(--accent-orange) 26%, var(--border-card));
 }
 
 .beat-dots {

@@ -1199,10 +1199,10 @@
 
 .tutor-blockquote {
   margin: 4px 0;
-  padding: 6px 11px;
-  border-left: 2.5px solid var(--accent-primary);
+  padding: 8px 12px;
+  border: 1px solid var(--border-card);
   background: var(--bg-surface-secondary);
-  border-radius: 0 8px 8px 0;
+  border-radius: 8px;
   color: var(--text-secondary);
   font-size: 13.5px;
   line-height: 1.55;
