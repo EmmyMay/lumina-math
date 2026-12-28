@@ -213,6 +213,22 @@ export interface DesktopPrintPdfOptions {
   landscape?: boolean;
 }
 
+export interface TutorPopoutAction {
+  type:
+    | 'navigate'
+    | 'highlight'
+    | 'labControl'
+    | 'saveNote'
+    | 'resolveMistake'
+    | 'injectPractice'
+    | 'workspace'
+    | 'togglePointMode'
+    | 'clearPinned'
+    | 'consumePendingPrompt'
+    | 'dockBack';
+  payload?: unknown;
+}
+
 export interface LuminaDesktopDbApi {
   loadProgress: () => Promise<DbProgressSnapshot | null>;
   saveProgress: (snap: DbProgressSnapshot, replaceAll?: boolean) => Promise<void>;
@@ -252,6 +268,16 @@ export interface LuminaDesktopApi {
   revealDb: () => Promise<boolean>;
   printToPdf: (options?: DesktopPrintPdfOptions) => Promise<DesktopSaveFileResult>;
   getSystemIdleTime: () => Promise<number>;
+  openTutorPopout: () => Promise<boolean>;
+  closeTutorPopout: () => Promise<void>;
+  isTutorPopoutOpen: () => Promise<boolean>;
+  onTutorPopoutState: (listener: (open: boolean) => void) => () => void;
+  syncTutorState: (payload: unknown) => Promise<void>;
+  onTutorStateSync: (listener: (payload: unknown) => void) => () => void;
+  requestTutorStateSync: () => Promise<void>;
+  onTutorStateRequest: (listener: () => void) => () => void;
+  dispatchTutorAction: (action: TutorPopoutAction) => Promise<void>;
+  onTutorActionDispatch: (listener: (action: TutorPopoutAction) => void) => () => void;
   db: LuminaDesktopDbApi;
 }
 

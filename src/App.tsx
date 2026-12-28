@@ -41,11 +41,23 @@ const JournalView = lazy(() =>
 );
 
 const WORKSPACE_PREFS_KEY = 'lumina-workspace-prefs-v1';
+const DEFAULT_TUTOR_WIDTH = 460;
+const MIN_TUTOR_WIDTH = 360;
+const MAX_TUTOR_WIDTH = 860;
 
 interface WorkspacePrefs {
   sidebarOpen: boolean;
   tutorOpen: boolean;
+  tutorWidth?: number;
   lastPath?: string;
+}
+
+function clampTutorWidth(width: number): number {
+  const maxAllowed =
+    typeof window !== 'undefined'
+      ? Math.min(MAX_TUTOR_WIDTH, Math.max(MIN_TUTOR_WIDTH, Math.round(window.innerWidth * 0.68)))
+      : MAX_TUTOR_WIDTH;
+  return Math.max(MIN_TUTOR_WIDTH, Math.min(Math.round(width), maxAllowed));
 }
 
 function ViewLoadingFallback({ label }: { label: string }) {
@@ -112,18 +124,83 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(initialPrefs.sidebarOpen);
   const [tutorOpen, setTutorOpen] = useState<boolean>(initialPrefs.tutorOpen);
   const [tutorExpanded, setTutorExpanded] = useState(false);
+  const [tutorWidth, setTutorWidth] = useState<number>(() =>
+    clampTutorWidth(initialPrefs.tutorWidth ?? DEFAULT_TUTOR_WIDTH)
+  );
+  const [tutorResizing, setTutorResizing] = useState(false);
+  const [tutorPoppedOut, setTutorPoppedOut] = useState(false);
+  const [tutorFloating, setTutorFloating] = useState(false);
 
   useEffect(() => {
     savePersistedJson<WorkspacePrefs>(WORKSPACE_PREFS_KEY, {
       sidebarOpen,
       tutorOpen,
+      tutorWidth,
       lastPath: buildPath(route),
     });
-  }, [sidebarOpen, tutorOpen, route]);
+  }, [sidebarOpen, tutorOpen, tutorWidth, route]);
 
   const handleToggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
-  const handleToggleTutor = useCallback(() => setTutorOpen((v) => !v), []);
+  const handleToggleTutor = useCallback(() => {
+    if (tutorPoppedOut && window.luminaDesktop?.openTutorPopout) {
+      void window.luminaDesktop.openTutorPopout();
+      return;
+    }
+    setTutorOpen((v) => !v);
+  }, [tutorPoppedOut]);
   const handleToggleTutorExpand = useCallback(() => setTutorExpanded((v) => !v), []);
+  const handleResetTutorWidth = useCallback(() => setTutorWidth(DEFAULT_TUTOR_WIDTH), []);
+
+  const handleTutorResizePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startWidth = tutorWidth;
+      setTutorResizing(true);
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+
+      const onMove = (ev: PointerEvent) => {
+        const delta = startX - ev.clientX;
+        setTutorWidth(clampTutorWidth(startWidth + delta));
+      };
+      const onUp = () => {
+        setTutorResizing(false);
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    },
+    [tutorWidth]
+  );
+
+  const handlePopoutTutor = useCallback(() => {
+    if (window.luminaDesktop?.openTutorPopout) {
+      void window.luminaDesktop.openTutorPopout().then((opened) => {
+        if (opened) {
+          setTutorPoppedOut(true);
+          setTutorOpen(false);
+        }
+      });
+    } else {
+      setTutorFloating(true);
+      setTutorOpen(true);
+    }
+  }, []);
+
+  const handleDockBackTutor = useCallback(() => {
+    if (tutorPoppedOut && window.luminaDesktop?.closeTutorPopout) {
+      void window.luminaDesktop.closeTutorPopout();
+    }
+    setTutorPoppedOut(false);
+    setTutorFloating(false);
+    setTutorOpen(true);
+  }, [tutorPoppedOut]);
   const handleOpenSettings = useCallback(() => setSettingsOpen(true), []);
   const handleOpenPalette = useCallback((tab: 'jump' | 'formulas') => {
     setPaletteTab(tab);
@@ -185,6 +262,90 @@ export default function App() {
     setSettingsOpen,
   });
 
+  // Live Main <-> Pop-Out Tutor Window synchronization on Electron
+  useEffect(() => {
+    const desktop = window.luminaDesktop;
+    if (!desktop) return;
+    const unsubState = desktop.onTutorPopoutState((isOpen) => {
+      setTutorPoppedOut(isOpen);
+      if (isOpen) {
+        setTutorOpen(false);
+      }
+    });
+    const unsubReq = desktop.onTutorStateRequest(() => {
+      void desktop.syncTutorState({
+        snapshot: agent.screenSnapshot,
+        pinned: agent.pinnedContext,
+        practiceStatus: agent.practiceStatus,
+        pendingPrompt: agent.tutorPendingPrompt,
+        pendingWhiteboard: agent.pendingWhiteboard,
+      });
+    });
+    const unsubAction = desktop.onTutorActionDispatch((act) => {
+      switch (act.type) {
+        case 'navigate':
+          if (act.payload) navigate(act.payload as Parameters<typeof navigate>[0]);
+          break;
+        case 'highlight':
+          if (act.payload) agent.handleHighlightOnScreen(act.payload as Parameters<typeof agent.handleHighlightOnScreen>[0]);
+          break;
+        case 'labControl':
+          if (act.payload) agent.handleAgentLabControl(act.payload as Parameters<typeof agent.handleAgentLabControl>[0]);
+          break;
+        case 'saveNote':
+          if (act.payload) agent.handleAgentSaveNote(act.payload as Parameters<typeof agent.handleAgentSaveNote>[0]);
+          break;
+        case 'resolveMistake':
+          if (typeof act.payload === 'string') markMistakeResolved(act.payload);
+          break;
+        case 'injectPractice':
+          if (act.payload) agent.handleAgentInjectPractice(act.payload as Parameters<typeof agent.handleAgentInjectPractice>[0]);
+          break;
+        case 'workspace':
+          if (act.payload) agent.handleAgentWorkspace(act.payload as Parameters<typeof agent.handleAgentWorkspace>[0]);
+          break;
+        case 'togglePointMode':
+          agent.handleTogglePointMode();
+          break;
+        case 'clearPinned':
+          agent.handleClearPinned();
+          break;
+        case 'consumePendingPrompt':
+          agent.handleConsumePendingPrompt();
+          break;
+        case 'dockBack':
+          setTutorPoppedOut(false);
+          setTutorOpen(true);
+          break;
+      }
+    });
+    return () => {
+      unsubState();
+      unsubReq();
+      unsubAction();
+    };
+  }, [agent, markMistakeResolved, navigate]);
+
+  useEffect(() => {
+    if (!tutorPoppedOut || !window.luminaDesktop?.syncTutorState) return;
+    void window.luminaDesktop.syncTutorState({
+      snapshot: agent.screenSnapshot,
+      pinned: agent.pinnedContext,
+      practiceStatus: agent.practiceStatus,
+      pendingPrompt: agent.tutorPendingPrompt,
+      pendingWhiteboard: agent.pendingWhiteboard,
+    });
+  }, [
+    tutorPoppedOut,
+    agent.screenSnapshot,
+    agent.pinnedContext,
+    agent.practiceStatus,
+    agent.tutorPendingPrompt,
+    agent.pendingWhiteboard,
+  ]);
+
+  const tutorDocked = tutorOpen && !tutorPoppedOut && !tutorFloating;
+
   const journalBadgeCount = dueReviewSkillIds.length + unresolvedMistakesCount;
   const navIndex = route.view === 'labs' ? 1 : route.view === 'journal' ? 2 : 0;
   const mainClass =
@@ -200,7 +361,8 @@ export default function App() {
   return (
     <div
       data-app-texture="grain"
-      className={`app-shell ${isElectronMac ? 'is-electron-mac' : ''} ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${tutorOpen ? 'tutor-docked' : ''} ${tutorOpen && tutorExpanded ? 'tutor-expanded' : ''}`}
+      style={{ '--tutor-width': `${tutorWidth}px` } as React.CSSProperties}
+      className={`app-shell ${isElectronMac ? 'is-electron-mac' : ''} ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${tutorDocked ? 'tutor-docked' : ''} ${tutorDocked && tutorExpanded ? 'tutor-expanded' : ''}`}
     >
       {/* Mobile/Tablet Top Bar */}
       <header className="top-bar mobile-top-bar">
@@ -279,7 +441,7 @@ export default function App() {
 
       {/* Native macOS 3-Pane Desktop Split View */}
       <div
-        className={`workspace-shell ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${tutorOpen ? 'tutor-docked' : ''} ${tutorOpen && tutorExpanded ? 'tutor-expanded' : ''}`}
+        className={`workspace-shell ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${tutorDocked ? 'tutor-docked' : ''} ${tutorDocked && tutorExpanded ? 'tutor-expanded' : ''} ${tutorResizing ? 'tutor-resizing' : ''}`}
       >
         <DesktopSidebar
           open={sidebarOpen}
@@ -509,36 +671,47 @@ export default function App() {
           </div>
         </div>
 
-        <ErrorBoundary
-          title="Lumina Agent paused"
-          fallbackMessage="The AI Tutor inspector encountered an unexpected error. Your conversation history is preserved."
-          resetKey={tutorOpen ? 'open' : 'closed'}
-        >
-          <TutorAgent
-            snapshot={agent.screenSnapshot}
-            getLivePractice={agent.getLivePractice}
-            practiceStatus={agent.practiceStatus}
-            open={tutorOpen}
-            onOpenChange={setTutorOpen}
-            expanded={tutorExpanded}
-            onToggleExpand={handleToggleTutorExpand}
-            pointMode={agent.pointMode}
-            onTogglePointMode={agent.handleTogglePointMode}
-            pinned={agent.pinnedContext}
-            onPinTarget={agent.handlePinTarget}
-            onClearPinned={agent.handleClearPinned}
-            pendingPrompt={agent.tutorPendingPrompt}
-            onConsumePendingPrompt={agent.handleConsumePendingPrompt}
-            onNavigate={navigate}
-            onHighlightOnScreen={agent.handleHighlightOnScreen}
-            onLabControl={agent.handleAgentLabControl}
-            onSaveNote={agent.handleAgentSaveNote}
-            onResolveMistake={markMistakeResolved}
-            onInjectPractice={agent.handleAgentInjectPractice}
-            onWorkspaceAction={agent.handleAgentWorkspace}
-            pendingWhiteboard={agent.pendingWhiteboard}
-          />
-        </ErrorBoundary>
+        {!tutorPoppedOut && (
+          <ErrorBoundary
+            title="Lumina Agent paused"
+            fallbackMessage="The AI Tutor inspector encountered an unexpected error. Your conversation history is preserved."
+            resetKey={tutorOpen ? 'open' : 'closed'}
+          >
+            <TutorAgent
+              snapshot={agent.screenSnapshot}
+              getLivePractice={agent.getLivePractice}
+              practiceStatus={agent.practiceStatus}
+              open={tutorOpen}
+              onOpenChange={(next) => {
+                setTutorOpen(next);
+                if (!next) setTutorFloating(false);
+              }}
+              expanded={tutorExpanded}
+              onToggleExpand={handleToggleTutorExpand}
+              pointMode={agent.pointMode}
+              onTogglePointMode={agent.handleTogglePointMode}
+              pinned={agent.pinnedContext}
+              onPinTarget={agent.handlePinTarget}
+              onClearPinned={agent.handleClearPinned}
+              pendingPrompt={agent.tutorPendingPrompt}
+              onConsumePendingPrompt={agent.handleConsumePendingPrompt}
+              onNavigate={navigate}
+              onHighlightOnScreen={agent.handleHighlightOnScreen}
+              onLabControl={agent.handleAgentLabControl}
+              onSaveNote={agent.handleAgentSaveNote}
+              onResolveMistake={markMistakeResolved}
+              onInjectPractice={agent.handleAgentInjectPractice}
+              onWorkspaceAction={agent.handleAgentWorkspace}
+              pendingWhiteboard={agent.pendingWhiteboard}
+              isFloating={tutorFloating}
+              onPopout={handlePopoutTutor}
+              onDockBack={handleDockBackTutor}
+              onResizePointerDown={handleTutorResizePointerDown}
+              onResetWidth={handleResetTutorWidth}
+              isCustomWidth={Math.abs(tutorWidth - DEFAULT_TUTOR_WIDTH) > 8}
+            />
+          </ErrorBoundary>
+        )}
       </div>
 
       <ScreenPointerOverlay

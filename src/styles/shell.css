@@ -228,20 +228,24 @@
     grid-template-columns: 0px minmax(0, 1fr) 0px;
   }
 
+  .workspace-shell.tutor-resizing {
+    transition: none;
+  }
+
   .workspace-shell.sidebar-open.tutor-docked {
-    grid-template-columns: 256px minmax(0, 1fr) 444px;
+    grid-template-columns: 256px minmax(0, 1fr) var(--tutor-width, 460px);
   }
 
   .workspace-shell.sidebar-closed.tutor-docked {
-    grid-template-columns: 0px minmax(0, 1fr) 444px;
+    grid-template-columns: 0px minmax(0, 1fr) var(--tutor-width, 460px);
   }
 
   .workspace-shell.sidebar-open.tutor-docked.tutor-expanded {
-    grid-template-columns: 220px minmax(0, 1fr) min(780px, 58vw);
+    grid-template-columns: 220px minmax(0, 1fr) max(var(--tutor-width, 460px), min(780px, 58vw));
   }
 
   .workspace-shell.sidebar-closed.tutor-docked.tutor-expanded {
-    grid-template-columns: 0px minmax(0, 1fr) min(820px, 64vw);
+    grid-template-columns: 0px minmax(0, 1fr) max(var(--tutor-width, 460px), min(820px, 64vw));
   }
 
   .desktop-sidebar {

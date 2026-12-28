@@ -2,19 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   Crosshair,
-  Eye,
-  History,
   Image as ImageIcon,
   Lightbulb,
   Pencil,
-  Plus,
   Presentation,
   Target,
-  X,
 } from 'lucide-react';
 import type { AppRoute } from '../utils/router';
 import type {
-  AgentSoulId,
   DesktopSavedWhiteboard,
   TutorImageAttachment,
 } from '../utils/tutorClient';
@@ -26,7 +21,6 @@ import {
   type ScreenSnapshot,
   type TutorHighlightSpec,
   type TutorLabControlSpec,
-  type TutorMode,
   type TutorPracticeProblemSpec,
   type TutorSaveNoteSpec,
   type TutorWorkspaceAction,
@@ -37,6 +31,7 @@ import { ProviderIcon } from './ProviderIcon';
 import { useTutorSession } from '../hooks/useTutorSession';
 import { useTutorStream } from '../hooks/useTutorStream';
 import { useTutorToolExecutor } from '../hooks/useTutorToolExecutor';
+import { TutorHeaderMenus } from './tutor/TutorHeaderMenus';
 import { TutorLibraryDrawer } from './tutor/TutorLibraryDrawer';
 import { TutorMessageItem } from './tutor/TutorMessageItem';
 import { readImageFileAsAttachment, TutorComposer } from './tutor/TutorComposer';
@@ -64,15 +59,14 @@ export interface TutorAgentProps {
   onInjectPractice?: (spec: TutorPracticeProblemSpec) => void;
   onWorkspaceAction?: (action: TutorWorkspaceAction) => void;
   pendingWhiteboard?: { wb: DesktopSavedWhiteboard; seq: number } | null;
+  isPopout?: boolean;
+  isFloating?: boolean;
+  onPopout?: () => void;
+  onDockBack?: () => void;
+  onResizePointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onResetWidth?: () => void;
+  isCustomWidth?: boolean;
 }
-
-const MODE_OPTIONS: { id: TutorMode; label: string }[] = [
-  { id: 'socratic', label: 'Socratic' },
-  { id: 'explain', label: 'Explain' },
-  { id: 'quiz', label: 'Quiz Me' },
-];
-
-const SOUL_IDS: AgentSoulId[] = ['antigravity', 'claude', 'codex'];
 
 export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   snapshot,
@@ -96,6 +90,13 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
   onInjectPractice,
   onWorkspaceAction,
   pendingWhiteboard,
+  isPopout = false,
+  isFloating = false,
+  onPopout,
+  onDockBack,
+  onResizePointerDown,
+  onResetWidth,
+  isCustomWidth = false,
 }) => {
   const [splitBoardOpen, setSplitBoardOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -391,8 +392,6 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
     ];
   }, [practiceStatus, snapshot.practice, snapshot.route.view]);
 
-  const soulIdx = Math.max(0, SOUL_IDS.indexOf(session.activeSoul));
-  const modeIdx = Math.max(0, MODE_OPTIONS.findIndex((m) => m.id === session.mode));
   const activeSoulInfo = session.souls.find((s) => s.id === session.activeSoul);
   const bridgeLabel =
     session.transport === 'electron'
@@ -403,21 +402,23 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
 
   return (
     <>
-      <button
-        type="button"
-        className={`tutor-fab ${open ? 'hidden' : ''}`}
-        onClick={() => onOpenChange(true)}
-        aria-label="Open Lumina AI Studio (Command K)"
-        aria-hidden={open}
-        tabIndex={open ? -1 : 0}
-      >
-        <ProviderIcon soul={session.activeSoul} size={16} />
-        <span>Lumina Studio</span>
-        <span className="tutor-kbd">⌘K</span>
-      </button>
+      {!isPopout && (
+        <button
+          type="button"
+          className={`tutor-fab ${open ? 'hidden' : ''}`}
+          onClick={() => onOpenChange(true)}
+          aria-label="Open Lumina AI Studio (Command K)"
+          aria-hidden={open}
+          tabIndex={open ? -1 : 0}
+        >
+          <ProviderIcon soul={session.activeSoul} size={16} />
+          <span>Lumina Studio</span>
+          <span className="tutor-kbd">⌘K</span>
+        </button>
+      )}
 
       <aside
-        className={`tutor-pane ${open ? 'open' : ''} ${splitBoardOpen ? 'is-split-board' : ''} ${stream.streaming ? 'is-streaming' : ''} ${dragActive ? 'is-drag-over' : ''}`}
+        className={`tutor-pane ${open ? 'open' : ''} ${splitBoardOpen ? 'is-split-board' : ''} ${stream.streaming ? 'is-streaming' : ''} ${dragActive ? 'is-drag-over' : ''} ${isPopout ? 'is-popout' : ''} ${isFloating ? 'is-floating' : ''}`}
         aria-label="Lumina AI Tutor Studio"
         aria-hidden={!open}
         inert={!open}
@@ -443,6 +444,18 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
           }
         }}
       >
+        {!isPopout && !isFloating && open && onResizePointerDown && (
+          <div
+            className="tutor-resize-handle"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize Lumina Agent panel (double-click to reset)"
+            title="Drag to resize · Double-click to reset"
+            onPointerDown={onResizePointerDown}
+            onDoubleClick={onResetWidth}
+          />
+        )}
+
         {dragActive && (
           <div className="tutor-drop-overlay" aria-hidden="true">
             <ImageIcon size={26} strokeWidth={1.5} color="var(--text-secondary)" />
@@ -451,152 +464,41 @@ export const TutorAgent: React.FC<TutorAgentProps> = React.memo(({
           </div>
         )}
 
-        <div className="tutor-drawer-head">
-          <div className="tutor-title-row">
-            <div className={`tutor-avatar-ring ${stream.streaming ? 'active' : ''}`}>
-              <ProviderIcon soul={session.activeSoul} size={20} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div className="tutor-title-line">
-                <h2 className="tutor-title">Lumina Agent</h2>
-                <span
-                  className={`tutor-bridge-dot-badge ${session.transport !== 'offline' ? 'live' : ''}`}
-                  title={
-                    activeSoulInfo?.resolvedPath
-                      ? `${bridgeLabel} ready (${activeSoulInfo.resolvedPath})`
-                      : 'Launch via npm run desktop to connect local CLIs'
-                  }
-                />
-              </div>
-              <div className="tutor-context-pill">
-                <Eye size={11} strokeWidth={1.75} style={{ flexShrink: 0 }} />
-                <span className="tutor-context-text">{screenLabel}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="tutor-head-actions">
-            <button
-              type="button"
-              className={`tutor-chip-btn ${splitBoardOpen ? 'active' : ''}`}
-              title="Open side-by-side interactive Math Whiteboard"
-              onClick={toggleSplitBoard}
-            >
-              <Presentation size={14} strokeWidth={1.65} />
-              <span>Board</span>
-              {session.activeCanvas && !splitBoardOpen && (
-                <span className="tutor-dot-ping" aria-hidden="true" />
-              )}
-            </button>
-            <button
-              type="button"
-              className={`tutor-chip-btn ${pointMode ? 'active' : ''}`}
-              title="Point at anything on screen to ask about it"
-              onClick={onTogglePointMode}
-            >
-              <Crosshair size={14} strokeWidth={1.7} />
-              <span>{pointMode ? 'Pointing' : 'Point'}</span>
-            </button>
-            <button
-              type="button"
-              className={`icon-btn ${libraryOpen ? 'active' : ''}`}
-              title="Saved Threads & Whiteboards (SQLite)"
-              aria-label="Saved Threads & Whiteboards"
-              onClick={() => {
-                setLibraryOpen((v) => {
-                  if (!v) void session.refreshLibrary();
-                  return !v;
-                });
-              }}
-            >
-              <History size={15} strokeWidth={1.65} />
-            </button>
-            {session.messages.length > 0 && (
-              <button
-                type="button"
-                className="icon-btn"
-                title="New thread (previous thread stays saved)"
-                aria-label="New thread"
-                onClick={handleStartNewThread}
-              >
-                <Plus size={15} strokeWidth={1.85} />
-              </button>
-            )}
-            <button
-              type="button"
-              className="icon-btn"
-              title="Collapse Studio (⌘K)"
-              aria-label="Collapse Studio"
-              onClick={() => onOpenChange(false)}
-            >
-              <X size={15} strokeWidth={1.85} />
-            </button>
-          </div>
-        </div>
-
-        {/* Single-Row Soul + Mode Toolbar */}
-        <div className="tutor-controls-bar">
-          <div
-            className="tutor-segmented tutor-segmented--souls"
-            role="radiogroup"
-            aria-label="Choose AI provider soul"
-          >
-            <span
-              className="tutor-seg-thumb"
-              aria-hidden="true"
-              style={{ transform: `translateX(${soulIdx * 100}%)` }}
-            />
-            {SOUL_IDS.map((id) => {
-              const info = session.souls.find((s) => s.id === id);
-              const avail = info?.available ?? false;
-              const isSelected = session.activeSoul === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  className={`tutor-seg-btn ${isSelected ? 'active' : ''} ${!avail ? 'unavailable' : ''}`}
-                  title={
-                    avail
-                      ? `${info?.name} ready (${info?.resolvedPath})`
-                      : `${info?.name || id} CLI not found on PATH`
-                  }
-                  onClick={() => session.setActiveSoul(id)}
-                >
-                  <ProviderIcon soul={id} size={13} />
-                  <span className="tutor-soul-short">
-                    {id === 'antigravity' ? 'AGY' : id === 'claude' ? 'Claude' : 'Codex'}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div
-            className="tutor-segmented tutor-segmented--modes"
-            role="tablist"
-            aria-label="Agent tutoring mode"
-          >
-            <span
-              className="tutor-seg-thumb tutor-seg-thumb--accent"
-              aria-hidden="true"
-              style={{ transform: `translateX(${modeIdx * 100}%)` }}
-            />
-            {MODE_OPTIONS.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                role="tab"
-                aria-selected={session.mode === m.id}
-                className={`tutor-seg-btn tutor-seg-btn--mode ${session.mode === m.id ? 'active' : ''}`}
-                onClick={() => session.setMode(m.id)}
-              >
-                {m.id === 'quiz' ? 'Quiz' : m.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <TutorHeaderMenus
+          activeSoul={session.activeSoul}
+          onSelectSoul={session.setActiveSoul}
+          souls={session.souls}
+          mode={session.mode}
+          onSelectMode={session.setMode}
+          streaming={stream.streaming}
+          isLive={session.transport !== 'offline'}
+          bridgeTitle={
+            activeSoulInfo?.resolvedPath
+              ? `${bridgeLabel} ready (${activeSoulInfo.resolvedPath})`
+              : 'Launch via npm run desktop to connect local CLIs'
+          }
+          screenLabel={screenLabel}
+          splitBoardOpen={splitBoardOpen}
+          hasActiveCanvas={Boolean(session.activeCanvas)}
+          onToggleSplitBoard={toggleSplitBoard}
+          pointMode={pointMode}
+          onTogglePointMode={onTogglePointMode}
+          libraryOpen={libraryOpen}
+          onToggleLibrary={() => {
+            setLibraryOpen((v) => {
+              if (!v) void session.refreshLibrary();
+              return !v;
+            });
+          }}
+          hasMessages={session.messages.length > 0}
+          onNewThread={handleStartNewThread}
+          onClose={() => onOpenChange(false)}
+          isPopout={isPopout || isFloating}
+          onPopout={onPopout}
+          onDockBack={onDockBack}
+          isCustomWidth={isCustomWidth}
+          onResetWidth={onResetWidth}
+        />
 
         {/* SQLite Library Drawer with Live Search */}
         {libraryOpen && (

@@ -48,6 +48,7 @@ const DIST_DIR = join(__dirname, '..', 'dist');
 const ICON_PATH = join(__dirname, '..', 'build', 'icon.png');
 const APP_SCHEME = 'lumina';
 const WINDOW_BOUNDS_KEY = 'window_bounds';
+const TUTOR_POPOUT_BOUNDS_KEY = 'tutor_popout_bounds';
 const THEME_SOURCE_KEY = 'theme_source';
 const LEGACY_THEME_KEY = 'lumina-color-scheme';
 const MAX_FILE_IO_BYTES = 25 * 1024 * 1024;
@@ -96,6 +97,7 @@ if (!hasSingleInstanceLock) {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let tutorPopoutWindow: BrowserWindow | null = null;
 let luminaDb: LuminaDatabase | null = null;
 let lastRenderCrashAt = 0;
 
@@ -563,9 +565,148 @@ function createMainWindow(): void {
   }
 
   mainWindow.on('closed', () => {
+    if (tutorPopoutWindow && !tutorPopoutWindow.isDestroyed()) {
+      tutorPopoutWindow.close();
+    }
     cancelAllTutorRequests();
     mainWindow = null;
   });
+}
+
+function loadTutorPopoutBounds(): WindowBounds {
+  const defaultW = 520;
+  const defaultH = 820;
+  let fallbackX: number | undefined;
+  let fallbackY: number | undefined;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    const mb = mainWindow.getBounds();
+    const display = screen.getDisplayMatching(mb);
+    fallbackX = Math.min(mb.x + mb.width + 12, display.workArea.x + display.workArea.width - defaultW);
+    fallbackY = mb.y;
+  }
+  const fallback: WindowBounds = {
+    x: fallbackX,
+    y: fallbackY,
+    width: defaultW,
+    height: defaultH,
+    isMaximized: false,
+  };
+  try {
+    const raw = getDb().getKv(TUTOR_POPOUT_BOUNDS_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<WindowBounds>;
+    const width =
+      typeof parsed.width === 'number' && parsed.width >= 380 ? Math.round(parsed.width) : defaultW;
+    const height =
+      typeof parsed.height === 'number' && parsed.height >= 480 ? Math.round(parsed.height) : defaultH;
+    if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+      const display = screen.getDisplayMatching({ x: parsed.x, y: parsed.y, width, height });
+      const wa = display.workArea;
+      return {
+        x: Math.max(wa.x, Math.min(Math.round(parsed.x), wa.x + Math.max(0, wa.width - width))),
+        y: Math.max(wa.y, Math.min(Math.round(parsed.y), wa.y + Math.max(0, wa.height - height))),
+        width: Math.min(width, wa.width),
+        height: Math.min(height, wa.height),
+        isMaximized: false,
+      };
+    }
+    return { ...fallback, width, height };
+  } catch {
+    return fallback;
+  }
+}
+
+function saveTutorPopoutBounds(win: BrowserWindow): void {
+  if (win.isDestroyed()) return;
+  try {
+    const rect = win.getBounds();
+    getDb().setKv(
+      TUTOR_POPOUT_BOUNDS_KEY,
+      JSON.stringify({ x: rect.x, y: rect.y, width: rect.width, height: rect.height, isMaximized: false })
+    );
+  } catch {
+    // ignore teardown errors
+  }
+}
+
+function openTutorPopoutWindow(): boolean {
+  if (tutorPopoutWindow && !tutorPopoutWindow.isDestroyed()) {
+    if (tutorPopoutWindow.isMinimized()) tutorPopoutWindow.restore();
+    tutorPopoutWindow.focus();
+    return true;
+  }
+
+  const bounds = loadTutorPopoutBounds();
+  const bg = resolveWindowBackgroundColor(resolveInitialThemeSource());
+  const popout = new BrowserWindow({
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    minWidth: 380,
+    minHeight: 480,
+    show: false,
+    title: 'Lumina Agent',
+    backgroundColor: bg,
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    trafficLightPosition: process.platform === 'darwin' ? { x: 14, y: 16 } : undefined,
+    webPreferences: {
+      preload: join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  tutorPopoutWindow = popout;
+
+  const allowedOrigin = getAllowedOrigin();
+  popout.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  popout.webContents.on('will-navigate', (event, targetUrl) => {
+    try {
+      if (new URL(targetUrl).origin !== allowedOrigin) {
+        event.preventDefault();
+      }
+    } catch {
+      event.preventDefault();
+    }
+  });
+  popout.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+    if (isMainFrame && !isInPlace) cancelAllTutorRequests();
+  });
+
+  attachContextMenu(popout);
+
+  let saveTimer: NodeJS.Timeout | null = null;
+  const scheduleSave = () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      if (tutorPopoutWindow) saveTutorPopoutBounds(tutorPopoutWindow);
+    }, 300);
+  };
+  popout.on('resize', scheduleSave);
+  popout.on('move', scheduleSave);
+  popout.on('close', () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTutorPopoutBounds(popout);
+  });
+  popout.on('closed', () => {
+    tutorPopoutWindow = null;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('tutor:popout-state', false);
+    }
+  });
+
+  popout.once('ready-to-show', () => {
+    popout.show();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('tutor:popout-state', true);
+    }
+  });
+
+  const base = DEV_SERVER_URL ? DEV_SERVER_URL.replace(/\/$/, '') : `${APP_SCHEME}://app`;
+  void popout.loadURL(`${base}/?popout=tutor`);
+  return true;
 }
 
 const STATIC_ASSET_EXTS = new Set([
@@ -808,6 +949,32 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('desktop:getSystemIdleTime', () => {
     return powerMonitor.getSystemIdleTime();
+  });
+
+  // Tutor Pop-Out Window & live main <-> popout IPC bridge
+  ipcMain.handle('tutor:openPopout', () => openTutorPopoutWindow());
+  ipcMain.handle('tutor:closePopout', () => {
+    if (tutorPopoutWindow && !tutorPopoutWindow.isDestroyed()) {
+      tutorPopoutWindow.close();
+    }
+  });
+  ipcMain.handle('tutor:isPopoutOpen', () => {
+    return Boolean(tutorPopoutWindow && !tutorPopoutWindow.isDestroyed());
+  });
+  ipcMain.handle('tutor:syncState', (_event, payload: unknown) => {
+    if (tutorPopoutWindow && !tutorPopoutWindow.isDestroyed()) {
+      tutorPopoutWindow.webContents.send('tutor:state-sync', payload);
+    }
+  });
+  ipcMain.handle('tutor:requestStateSync', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('tutor:state-request');
+    }
+  });
+  ipcMain.handle('tutor:dispatchAction', (_event, action: unknown) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('tutor:action-dispatch', action);
+    }
   });
 
   // Relational SQLite IPC handlers

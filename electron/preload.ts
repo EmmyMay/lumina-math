@@ -4,6 +4,7 @@ import type {
   LuminaDesktopBridge,
   LuminaDesktopDbApi,
   MenuAction,
+  TutorPopoutAction,
   TutorStreamEvent,
 } from '../shared/ipcTypes';
 
@@ -41,6 +42,33 @@ const bridge: LuminaDesktopApi = {
   revealDb: () => ipcRenderer.invoke('desktop:revealDb'),
   printToPdf: (options) => ipcRenderer.invoke('desktop:printToPdf', options),
   getSystemIdleTime: () => ipcRenderer.invoke('desktop:getSystemIdleTime'),
+  openTutorPopout: () => ipcRenderer.invoke('tutor:openPopout'),
+  closeTutorPopout: () => ipcRenderer.invoke('tutor:closePopout'),
+  isTutorPopoutOpen: () => ipcRenderer.invoke('tutor:isPopoutOpen'),
+  onTutorPopoutState: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, open: boolean) => listener(open);
+    ipcRenderer.on('tutor:popout-state', wrapped);
+    return () => ipcRenderer.removeListener('tutor:popout-state', wrapped);
+  },
+  syncTutorState: (payload) => ipcRenderer.invoke('tutor:syncState', payload),
+  onTutorStateSync: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, payload: unknown) => listener(payload);
+    ipcRenderer.on('tutor:state-sync', wrapped);
+    return () => ipcRenderer.removeListener('tutor:state-sync', wrapped);
+  },
+  requestTutorStateSync: () => ipcRenderer.invoke('tutor:requestStateSync'),
+  onTutorStateRequest: (listener) => {
+    const wrapped = () => listener();
+    ipcRenderer.on('tutor:state-request', wrapped);
+    return () => ipcRenderer.removeListener('tutor:state-request', wrapped);
+  },
+  dispatchTutorAction: (action) => ipcRenderer.invoke('tutor:dispatchAction', action),
+  onTutorActionDispatch: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, action: TutorPopoutAction) =>
+      listener(action);
+    ipcRenderer.on('tutor:action-dispatch', wrapped);
+    return () => ipcRenderer.removeListener('tutor:action-dispatch', wrapped);
+  },
   db: {
     loadProgress: () => ipcRenderer.invoke('db:loadProgress'),
     saveProgress: (snap, replaceAll) => ipcRenderer.invoke('db:saveProgress', snap, replaceAll),
