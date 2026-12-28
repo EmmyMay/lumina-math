@@ -356,14 +356,7 @@ export const TutorComposer: React.FC<TutorComposerProps> = ({
       )}
 
       {captureNotice && (
-        <div
-          role="status"
-          style={{
-            padding: '4px 12px',
-            fontSize: '11.5px',
-            color: 'var(--accent-orange)',
-          }}
-        >
+        <div role="status" className="tutor-capture-notice">
           {captureNotice}
         </div>
       )}
@@ -386,18 +379,7 @@ export const TutorComposer: React.FC<TutorComposerProps> = ({
         <form className="tutor-composer-box" onSubmit={handleSubmit}>
           {/* Collapsible Math Symbol Bar */}
           {mathBarOpen && (
-            <div
-              role="toolbar"
-              aria-label="Insert math symbol"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '4px',
-                padding: '6px 8px 4px',
-                borderBottom: '1px solid var(--separator)',
-              }}
-            >
+            <div role="toolbar" aria-label="Insert math symbol" className="tutor-math-bar">
               {MATH_SYMBOLS.map((sym) => (
                 <button
                   key={sym}
@@ -405,19 +387,7 @@ export const TutorComposer: React.FC<TutorComposerProps> = ({
                   disabled={streaming}
                   onClick={() => insertSymbolAtCursor(sym)}
                   title={`Insert ${sym}`}
-                  style={{
-                    minWidth: '28px',
-                    height: '24px',
-                    padding: '0 7px',
-                    borderRadius: '6px',
-                    border: '1px solid var(--separator)',
-                    background: 'var(--bg-surface)',
-                    color: 'var(--text-primary)',
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
+                  className="tutor-math-sym-btn"
                 >
                   {sym}
                 </button>
@@ -470,55 +440,58 @@ export const TutorComposer: React.FC<TutorComposerProps> = ({
             <div className="tutor-composer-tools">
               <button
                 type="button"
-                className={`tutor-mini-tool ${pendingImages.length > 0 ? 'active' : ''}`}
+                className={`tutor-tool-icon-btn ${pendingImages.length > 0 ? 'active' : ''}`}
                 disabled={streaming}
                 onClick={() => fileInputRef.current?.click()}
+                aria-label="Attach image"
                 title="Attach or paste (⌘V) a math problem screenshot"
               >
-                <ImageIcon size={13} strokeWidth={1.7} />
-                <span>Image</span>
+                <ImageIcon size={15} strokeWidth={1.7} />
               </button>
               <button
                 type="button"
-                className="tutor-mini-tool"
+                className="tutor-tool-icon-btn"
                 disabled={streaming || capturing}
                 onClick={() => void handleCaptureStage()}
-                title="Capture the active 3D lab or practice diagram directly into this message"
+                aria-label="Capture active lab or diagram"
+                title="Capture the active 3D lab or practice diagram"
               >
-                <Camera size={13} strokeWidth={1.7} />
-                <span>{capturing ? 'Capturing...' : 'Stage'}</span>
+                <Camera size={15} strokeWidth={1.7} />
               </button>
               <button
                 type="button"
-                className={`tutor-mini-tool ${mathBarOpen ? 'active' : ''}`}
+                className={`tutor-tool-icon-btn ${mathBarOpen ? 'active' : ''}`}
                 disabled={streaming}
                 onClick={() => setMathBarOpen((v) => !v)}
+                aria-label="Math symbols"
                 title="Toggle math symbol toolbar"
               >
-                <Sigma size={13} strokeWidth={1.75} />
-                <span>Math</span>
+                <Sigma size={15} strokeWidth={1.75} />
               </button>
               <button
                 type="button"
-                className={`tutor-mini-tool ${pointMode ? 'active' : ''}`}
+                className={`tutor-tool-icon-btn ${pointMode ? 'active' : ''}`}
                 onClick={onTogglePointMode}
+                aria-label="Point at screen"
                 title="Point at an element on screen"
               >
-                <Crosshair size={13} strokeWidth={1.75} />
-                <span>Point</span>
+                <Crosshair size={15} strokeWidth={1.75} />
               </button>
               <button
                 type="button"
-                className={`tutor-mini-tool ${splitBoardOpen ? 'active' : ''}`}
+                className={`tutor-tool-icon-btn ${splitBoardOpen ? 'active' : ''}`}
                 onClick={onToggleSplitBoard}
+                aria-label="Toggle whiteboard"
                 title="Open side-by-side math whiteboard"
               >
-                <Presentation size={13} strokeWidth={1.7} />
-                <span>Board</span>
+                <Presentation size={15} strokeWidth={1.7} />
               </button>
+            </div>
+
+            <div className="tutor-composer-right">
               <button
                 type="button"
-                className="tutor-mini-tool"
+                className="tutor-mini-tool tutor-illustrate-btn"
                 disabled={streaming}
                 onClick={() =>
                   onSend(
@@ -531,29 +504,29 @@ export const TutorComposer: React.FC<TutorComposerProps> = ({
                 <Sparkles size={13} strokeWidth={1.75} />
                 <span>Illustrate</span>
               </button>
-            </div>
 
-            {streaming ? (
-              <button
-                type="button"
-                className="tutor-send-btn tutor-send-btn--stop"
-                onClick={onStop}
-                aria-label="Stop response"
-                title="Stop response"
-              >
-                <Square size={12} strokeWidth={2} fill="currentColor" />
-              </button>
-            ) : (
-              <button
-                type="submit"
-                className="tutor-send-btn"
-                disabled={!draft.trim() && pendingImages.length === 0}
-                aria-label="Send message"
-                title="Send (Enter)"
-              >
-                <ArrowUp size={15} strokeWidth={2} />
-              </button>
-            )}
+              {streaming ? (
+                <button
+                  type="button"
+                  className="tutor-send-btn tutor-send-btn--stop"
+                  onClick={onStop}
+                  aria-label="Stop response"
+                  title="Stop response"
+                >
+                  <Square size={12} strokeWidth={2} fill="currentColor" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className="tutor-send-btn"
+                  disabled={!draft.trim() && pendingImages.length === 0}
+                  aria-label="Send message"
+                  title="Send (Enter)"
+                >
+                  <ArrowUp size={15} strokeWidth={2} />
+                </button>
+              )}
+            </div>
           </div>
         </form>
       </div>
