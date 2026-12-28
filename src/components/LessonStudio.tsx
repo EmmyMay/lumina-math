@@ -273,11 +273,13 @@ export function LessonStudio({
 
       {step === 'reflect' && (
         <ReflectStep
+          tier={tier}
           skill={skill}
           progress={progress}
           nextSkill={nextSkill}
           stepDir={stepDir}
           onSaveAhaNote={onSaveAhaNote}
+          onAskTutor={onAskTutor}
           onBack={onBack}
           onSelectSkill={onSelectSkill}
         />

@@ -423,11 +423,33 @@ export function useTutorSession({
 
   useEffect(() => {
     try {
-      localStorage.setItem(SOUL_STORAGE_KEY, activeSoul);
+      const prev = localStorage.getItem(SOUL_STORAGE_KEY);
+      if (prev !== activeSoul) {
+        localStorage.setItem(SOUL_STORAGE_KEY, activeSoul);
+        window.dispatchEvent(new CustomEvent('lumina-soul-changed', { detail: activeSoul }));
+      }
     } catch {
       // ignore
     }
   }, [activeSoul]);
+
+  useEffect(() => {
+    const syncSoul = (candidate: unknown) => {
+      if (candidate === 'antigravity' || candidate === 'claude' || candidate === 'codex') {
+        setActiveSoul((cur) => (cur === candidate ? cur : candidate));
+      }
+    };
+    const onCustom = (e: Event) => syncSoul((e as CustomEvent).detail);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SOUL_STORAGE_KEY) syncSoul(e.newValue);
+    };
+    window.addEventListener('lumina-soul-changed', onCustom);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('lumina-soul-changed', onCustom);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   const saveCanvasToDb = useCallback(
     (wbId: string, canvasKey: string, spec: AgentCanvasSpec, strokes?: UserStroke[]) => {
