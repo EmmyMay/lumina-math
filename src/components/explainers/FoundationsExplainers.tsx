@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { gcd } from '../../utils/mathEval';
+import { AnimatedArrayGrid } from './AnimatedArrayGrid';
 
 /* ============================================================================
    Tier Foundations — Interactive Multiplication & Division Array Explainer
@@ -22,20 +23,14 @@ export const ArrayExplainer: React.FC = () => {
         </span>
       </div>
 
-      <div
-        className="arith-array-grid arith-array-grid--mini"
-        style={{
-          gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
-          maxWidth: `${Math.min(340, cols * 38)}px`,
-        }}
-        role="img"
-        aria-label={`${rows} by ${cols} array of ${total} tiles`}
-      >
-        {Array.from({ length: total }, (_, idx) => {
-          const r = Math.floor(idx / cols);
-          return <div key={idx} className={`arith-dot arith-dot--sm ${r % 2 === 1 ? 'alt' : ''}`} />;
-        })}
-      </div>
+      <AnimatedArrayGrid
+        rows={rows}
+        cols={cols}
+        maxRows={5}
+        maxCols={7}
+        variant="mini"
+        ariaLabel={`${rows} by ${cols} array of ${total} tiles`}
+      />
 
       <p className="explainer-caption">
         {rows} equal rows of {cols} make {total} tiles—and splitting {total} tiles into {rows} equal rows always puts {cols} in each row!

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { LabProps } from '../types/math';
+import { AnimatedArrayGrid } from '../components/explainers/AnimatedArrayGrid';
 
 type ArithMode = 0 | 1 | 2; // 0 = Arrays & Fact Families, 1 = Rounding & Estimation, 2 = Letter-Number Grid
 
@@ -98,27 +99,15 @@ export const ArithmeticStudioLab: React.FC<LabProps> = ({ preset, skillId, onMil
               </div>
             </div>
 
-            <div
-              className="arith-array-grid"
-              style={{
-                gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
-                maxWidth: `${Math.min(440, cols * 46)}px`,
-              }}
-            >
-              {Array.from({ length: total }, (_, idx) => {
-                const r = Math.floor(idx / cols);
-                const c = idx % cols;
-                const band = groupBy === 'rows' ? r : c;
-                const isAlt = band % 2 === 1;
-                return (
-                  <div
-                    key={idx}
-                    className={`arith-dot ${isAlt ? 'alt' : ''}`}
-                    title={`Row ${r + 1}, Col ${c + 1}`}
-                  />
-                );
-              })}
-            </div>
+            <AnimatedArrayGrid
+              rows={rows}
+              cols={cols}
+              maxRows={9}
+              maxCols={9}
+              groupBy={groupBy}
+              variant="full"
+              ariaLabel={`${rows} by ${cols} array of ${total} tiles grouped by ${groupBy}`}
+            />
 
             <div className="arith-fact-family tabular">
               <span>{rows} × {cols} = {total}</span>
