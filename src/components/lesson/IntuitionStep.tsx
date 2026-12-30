@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
-import type { SkillDefinition, TierDefinition } from '../../types/math';
+import { ArrowRight, Zap } from 'lucide-react';
+import type { MentalTrick, SkillDefinition, TierDefinition } from '../../types/math';
+import { getMentalTricks } from '../../curriculum/mentalTricks';
 import type { LessonStep } from '../../utils/router';
 import { ConceptShaderIllustration } from '../ConceptShaderIllustration';
 import { InteractiveExplainer } from '../InteractiveExplainer';
@@ -33,7 +34,16 @@ export function IntuitionStep({
     setBeatIndex(nextIdx);
   };
 
-  const beats = [
+  const mentalTricks = getMentalTricks(skill.id);
+
+  const beats: {
+    label: string;
+    heading: string;
+    body: string;
+    latex?: string;
+    trap?: string;
+    tricks?: MentalTrick[];
+  }[] = [
     {
       label: 'First, a reassurance',
       heading: 'Why this often feels strange at first',
@@ -52,6 +62,15 @@ export function IntuitionStep({
       trap: skill.story.commonTrap,
     },
   ];
+
+  if (mentalTricks.length > 0) {
+    beats.push({
+      label: 'Mental shortcuts',
+      heading: 'Fast mental math tricks',
+      body: 'Keep these shortcuts in your pocket whenever you calculate or sanity-check answers in your head.',
+      tricks: mentalTricks,
+    });
+  }
 
   const activeBeat = beats[beatIndex] ?? beats[0];
 
@@ -124,6 +143,29 @@ export function IntuitionStep({
                 <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.58 }}>
                   <MathText text={activeBeat.trap} />
                 </p>
+              </div>
+            )}
+
+            {activeBeat.tricks && activeBeat.tricks.length > 0 && (
+              <div className="mental-tricks-list">
+                {activeBeat.tricks.map((trick) => (
+                  <div key={trick.title} className="mental-trick-card">
+                    <div className="mental-trick-title">
+                      <Zap size={13} strokeWidth={1.85} />
+                      <span>
+                        <MathText text={trick.title} />
+                      </span>
+                    </div>
+                    <p className="mental-trick-rule">
+                      <MathText text={trick.rule} />
+                    </p>
+                    {trick.example && (
+                      <div className="mental-trick-example">
+                        <MathText text={trick.example} />
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -210,6 +252,28 @@ export function IntuitionStep({
               {b.trap && (
                 <div className="trap-callout">
                   <MathText text={b.trap} />
+                </div>
+              )}
+              {b.tricks && b.tricks.length > 0 && (
+                <div className="mental-tricks-list">
+                  {b.tricks.map((trick) => (
+                    <div key={trick.title} className="mental-trick-card">
+                      <div className="mental-trick-title">
+                        <Zap size={13} strokeWidth={1.85} />
+                        <span>
+                          <MathText text={trick.title} />
+                        </span>
+                      </div>
+                      <p className="mental-trick-rule">
+                        <MathText text={trick.rule} />
+                      </p>
+                      {trick.example && (
+                        <div className="mental-trick-example">
+                          <MathText text={trick.example} />
+                        </div>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

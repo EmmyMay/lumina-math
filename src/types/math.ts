@@ -37,6 +37,12 @@ export interface DiscoveryChallenge {
   hint: string;
 }
 
+export interface MentalTrick {
+  title: string;
+  rule: string;
+  example?: string;
+}
+
 export interface SkillDefinition {
   id: string;
   tierId: TierId;

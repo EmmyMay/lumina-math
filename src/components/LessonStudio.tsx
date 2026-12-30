@@ -11,8 +11,10 @@ import {
   PenTool,
   SlidersHorizontal,
   Target,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
+import { getMentalTricks } from '../curriculum/mentalTricks';
 import { MathLabRenderer, type LabDimension } from '../labs/LabRegistry';
 import { LAB_GUIDES } from '../labs/labGuideData';
 import type { Question, SkillDefinition, SkillProgress, TierDefinition } from '../types/math';
@@ -80,6 +82,7 @@ export function LessonStudio({
 }: LessonStudioProps) {
   const [stepDir, setStepDir] = useState<'next' | 'prev'>('next');
   const [peekLab, setPeekLab] = useState(false);
+  const [peekTricks, setPeekTricks] = useState(false);
   const [agentLabDim, setAgentLabDim] = useState<LabDimension | undefined>(undefined);
   const [appliedLabCmd, setAppliedLabCmd] = useState<{
     spec: TutorLabControlSpec;
@@ -118,9 +121,12 @@ export function LessonStudio({
 
   useEffect(() => {
     setPeekLab(false);
+    setPeekTricks(false);
     setAgentLabDim(undefined);
     setAppliedLabCmd(null);
   }, [skill.id]);
+
+  const mentalTricks = getMentalTricks(skill.id);
 
   const goToStep = (nextStep: LessonStep) => {
     const currIdx = STEPS.findIndex((s) => s.id === step);
@@ -239,11 +245,49 @@ export function LessonStudio({
             <span className="type-footnote" style={{ color: 'var(--text-secondary)' }}>
               Wrong answers never reset you—they walk through the idea step by step.
             </span>
-            <button type="button" className="btn-link" onClick={() => setPeekLab((v) => !v)}>
-              {peekLab ? <EyeOff size={15} strokeWidth={1.65} /> : <Eye size={15} strokeWidth={1.65} />}
-              {peekLab ? 'Hide visual lab' : 'Peek at visual lab'}
-            </button>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+              {mentalTricks.length > 0 && (
+                <button type="button" className="btn-link" onClick={() => setPeekTricks((v) => !v)}>
+                  <Zap size={14} strokeWidth={1.75} />
+                  {peekTricks ? 'Hide mental tricks' : 'Mental tricks'}
+                </button>
+              )}
+              <button type="button" className="btn-link" onClick={() => setPeekLab((v) => !v)}>
+                {peekLab ? <EyeOff size={15} strokeWidth={1.65} /> : <Eye size={15} strokeWidth={1.65} />}
+                {peekLab ? 'Hide visual lab' : 'Peek at visual lab'}
+              </button>
+            </div>
           </div>
+
+          {peekTricks && mentalTricks.length > 0 && (
+            <section className="surface-card practice-tricks-drawer" aria-label="Mental math shortcuts">
+              <div className="practice-tricks-head">
+                <span className="type-footnote" style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  Mental shortcuts for this topic
+                </span>
+              </div>
+              <div className="mental-tricks-list">
+                {mentalTricks.map((trick) => (
+                  <div key={trick.title} className="mental-trick-card">
+                    <div className="mental-trick-title">
+                      <Zap size={13} strokeWidth={1.85} />
+                      <span>
+                        <MathText text={trick.title} />
+                      </span>
+                    </div>
+                    <p className="mental-trick-rule">
+                      <MathText text={trick.rule} />
+                    </p>
+                    {trick.example && (
+                      <div className="mental-trick-example">
+                        <MathText text={trick.example} />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {peekLab && (
             <section className="surface-card shader-wrapper">

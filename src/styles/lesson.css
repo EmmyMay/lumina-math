@@ -580,6 +580,71 @@
   flex-wrap: wrap;
 }
 
+/* ============================================================================
+   Mental Math Shortcuts — Intuition Beat 4 & Practice Peek Drawer
+   ============================================================================ */
+.mental-tricks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mental-trick-card {
+  border-radius: 12px;
+  border: 1px solid var(--separator);
+  background: var(--bg-surface-secondary);
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.mental-trick-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.mental-trick-title svg {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.mental-trick-rule {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.56;
+  color: var(--text-secondary);
+}
+
+.mental-trick-example {
+  margin-top: 2px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--separator);
+  background: var(--bg-surface);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  overflow-x: auto;
+}
+
+.practice-tricks-drawer {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.practice-tricks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 
 @media (max-width: 768px) {
   .why-grid {
