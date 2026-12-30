@@ -143,11 +143,39 @@ const richTfPlaceRounding: RichGen = (tier) => {
 };
 
 const richTfMultArrays: RichGen = (tier) => {
-  const rows = tier === 1 ? randInt(2, 4) : randInt(3, 5);
-  const cols = tier === 1 ? randInt(3, 5) : randInt(4, 6);
-  const total = rows * cols;
-
   if (tier === 1) {
+    // Tier 1: Single-digit multiplication arrays & inverse equal-row division
+    const rows = randInt(2, 6);
+    const cols = randInt(3, 7);
+    const total = rows * cols;
+    const askDiv = Math.random() < 0.35;
+
+    if (askDiv) {
+      return {
+        id: makeRichId('tf-mult-arrays', tier),
+        skillId: 'tf-mult-arrays',
+        tier,
+        prompt: `A gardener plants $${total}$ flower bulbs in $${rows}$ equal rows. How many bulbs are in each row?`,
+        promptLatex: `${total} \\div ${rows} = ?`,
+        visual: {
+          type: 'area-model',
+          rowParts: [rows],
+          colParts: [cols],
+          hideColLabels: true,
+          totalLabel: `${total} bulbs`,
+          label: `${total} bulbs split into ${rows} equal rows`,
+        },
+        kind: 'number',
+        correctAnswer: `${cols}`,
+        displayAnswerLatex: `${cols}`,
+        visualHint: `Ask: "$${rows}$ times what number equals $${total}$?"`,
+        walkthroughSteps: [
+          `Divide the total bulbs by the number of rows: $${total} \\div ${rows}$.`,
+          `Since $${rows} \\times ${cols} = ${total}$, each row holds $${cols}$ bulbs.`,
+        ],
+      };
+    }
+
     return {
       id: makeRichId('tf-mult-arrays', tier),
       skillId: 'tf-mult-arrays',
@@ -173,7 +201,44 @@ const richTfMultArrays: RichGen = (tier) => {
   }
 
   if (tier === 2) {
+    // Tier 2: 1-digit × 2-digit area-model multiplication (65%) + division fact-family matching (35%)
+    if (Math.random() < 0.65) {
+      const a = randInt(3, 9);
+      const tens = randInt(1, 4) * 10;
+      const ones = randInt(2, 9);
+      const b = tens + ones;
+      const part1 = a * tens;
+      const part2 = a * ones;
+      const total = part1 + part2;
+
+      return {
+        id: makeRichId('tf-mult-arrays', tier),
+        skillId: 'tf-mult-arrays',
+        tier,
+        prompt: `A theater has $${a}$ rows with $${b}$ seats in each row. Use the area model (splitting $${b} = ${tens} + ${ones}$) to find the total number of seats.`,
+        promptLatex: `${a} \\times ${b} = ?`,
+        visual: {
+          type: 'area-model',
+          rowParts: [a],
+          colParts: [tens, ones],
+          label: `Split ${b} into ${tens} + ${ones}`,
+        },
+        kind: 'number',
+        correctAnswer: `${total}`,
+        displayAnswerLatex: `${total}`,
+        visualHint: `Multiply $${a}$ by the tens part ($${tens}$) and the ones part ($${ones}$) separately, then add both boxes together.`,
+        walkthroughSteps: [
+          `Split $${b}$ into place values: $${a} \\times (${tens} + ${ones})$.`,
+          `Compute each box: $${a} \\times ${tens} = ${part1}$ and $${a} \\times ${ones} = ${part2}$.`,
+          `Add the partial products: $${part1} + ${part2} = ${total}$ seats.`,
+        ],
+      };
+    }
+
     // Write / match division sentence for an array
+    const rows = randInt(3, 6);
+    const cols = randInt(4, 8);
+    const total = rows * cols;
     const correctEq = `${total} ÷ ${rows} = ${cols}`;
     return {
       id: makeRichId('tf-mult-arrays', tier),
@@ -204,27 +269,70 @@ const richTfMultArrays: RichGen = (tier) => {
     };
   }
 
-  // Tier 3: Real-world equal-row array division word problem
+  // Tier 3: Double-digit × Double-digit multiplication (70%) + 3-digit ÷ 2-digit division (30%)
+  if (Math.random() < 0.7) {
+    const aTens = randInt(1, 3) * 10;
+    const aOnes = randInt(2, 8);
+    const bTens = randInt(1, 2) * 10;
+    const bOnes = randInt(2, 9);
+    const a = aTens + aOnes;
+    const b = bTens + bOnes;
+    const p1 = aTens * bTens;
+    const p2 = aTens * bOnes;
+    const p3 = aOnes * bTens;
+    const p4 = aOnes * bOnes;
+    const total = a * b;
+
+    return {
+      id: makeRichId('tf-mult-arrays', tier),
+      skillId: 'tf-mult-arrays',
+      tier,
+      prompt: `A rectangular plaza is $${a}$ tiles tall and $${b}$ tiles wide. Multiply $${a} \\times ${b}$ using the 4-box area model to find the total number of tiles.`,
+      promptLatex: `${a} \\times ${b} = ?`,
+      visual: {
+        type: 'area-model',
+        rowParts: [aTens, aOnes],
+        colParts: [bTens, bOnes],
+        label: `Area model: (${aTens} + ${aOnes}) × (${bTens} + ${bOnes})`,
+      },
+      kind: 'number',
+      correctAnswer: `${total}`,
+      displayAnswerLatex: `${total}`,
+      visualHint: `Find the 4 box areas — $(${aTens} \\times ${bTens})$, $(${aTens} \\times ${bOnes})$, $(${aOnes} \\times ${bTens})$, and $(${aOnes} \\times ${bOnes})$ — then add all four.`,
+      walkthroughSteps: [
+        `Split both numbers into tens and ones: $${a} = ${aTens} + ${aOnes}$ and $${b} = ${bTens} + ${bOnes}$.`,
+        `Compute the 4 partial products: $${p1} + ${p2} + ${p3} + ${p4}$.`,
+        `Add all four boxes together: $${p1 + p2} + ${p3 + p4} = ${total}$.`,
+      ],
+    };
+  }
+
+  // Inverse of double-digit multiplication: exact 2-digit divisor
+  const divisor = pick([12, 13, 14, 15, 16, 18, 25]);
+  const quotient = randInt(11, 18);
+  const total = divisor * quotient;
   return {
     id: makeRichId('tf-mult-arrays', tier),
     skillId: 'tf-mult-arrays',
     tier,
-    prompt: `A gardener plants $${total}$ flower bulbs in $${rows}$ equal rows, as pictured in the array. How many bulbs are in each row?`,
-    promptLatex: `${total} \\div ${rows} = ?`,
+    prompt: `A warehouse packs $${total}$ books into $${divisor}$ equal crates. How many books go into each crate?`,
+    promptLatex: `${total} \\div ${divisor} = ?`,
     visual: {
-      type: 'fraction-grid',
-      rows,
-      cols,
-      shaded: total,
-      label: `${total} bulbs arranged in ${rows} equal rows`,
+      type: 'area-model',
+      rowParts: [divisor],
+      colParts: [quotient],
+      hideColLabels: true,
+      totalLabel: `${total} books`,
+      label: `${total} books split across ${divisor} equal crates`,
     },
     kind: 'number',
-    correctAnswer: `${cols}`,
-    displayAnswerLatex: `${cols}`,
-    visualHint: `Ask: "$${rows}$ times what number equals $${total}$?"`,
+    correctAnswer: `${quotient}`,
+    displayAnswerLatex: `${quotient}`,
+    visualHint: `Start with a friendly chunk: $${divisor} \\times 10 = ${divisor * 10}$. How many books are left over after $10$ per crate?`,
     walkthroughSteps: [
-      `Divide the total bulbs by the number of rows: $${total} \\div ${rows}$.`,
-      `Since $${rows} \\times ${cols} = ${total}$, each row holds $${cols}$ bulbs.`,
+      `Put $10$ books in each crate first: $${divisor} \\times 10 = ${divisor * 10}$, leaving $${total} - ${divisor * 10} = ${total - divisor * 10}$ books.`,
+      `Divide the remaining $${total - divisor * 10}$ books across $${divisor}$ crates: $${total - divisor * 10} \\div ${divisor} = ${quotient - 10}$.`,
+      `Combine chunks: $10 + ${quotient - 10} = ${quotient}$ books per crate.`,
     ],
   };
 };
@@ -270,7 +378,7 @@ const richTfIntroFractions: RichGen = (tier, interactiveAllowed) => {
       rows,
       cols,
       shaded: num,
-      label: `${num} shaded out of ${den} equal pieces`,
+      label: `Shaded fraction of the whole bar`,
     },
     kind: 'fraction',
     correctAnswer: ans,
@@ -607,9 +715,7 @@ const richTfOrderOps: RichGen = (tier) => {
       type: 'number-line',
       min: 0,
       max: ans + 4,
-      start: sq / div,
-      jump: bonus,
-      label: `Evaluate power & division first (${sq / div}), then jump +${bonus}`,
+      label: 'Evaluate parentheses, exponent, and division before adding',
     },
     kind: 'number',
     correctAnswer: `${ans}`,

@@ -96,6 +96,14 @@ export type QuestionVisual =
       label?: string;
     }
   | {
+      type: 'area-model';
+      rowParts: number[];
+      colParts: number[];
+      totalLabel?: string;
+      hideColLabels?: boolean;
+      label?: string;
+    }
+  | {
       type: 'balance-scale';
       leftX: number;
       leftUnits: number;

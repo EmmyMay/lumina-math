@@ -1,7 +1,7 @@
 import React from 'react';
 import { CoordinateGraphVisual, VectorGridVisual } from './CoordinateGraphVisual';
 import { RightTriangleVisual, UnitCircleVisual } from './GeometryVisual';
-import { BalanceScaleVisual, FractionGridVisual } from './GridFractionVisual';
+import { AreaModelVisual, BalanceScaleVisual, FractionGridVisual } from './GridFractionVisual';
 import { LetterGridVisual } from './LetterGridVisual';
 import { NumberLineVisual } from './NumberLineVisual';
 import { BayesAreaVisual, BellCurveVisual } from './ProbabilityVisual';
@@ -41,6 +41,8 @@ export const QuestionVisual: React.FC<QuestionVisualProps> = ({
           onChangeValue={onChangeValue}
         />
       );
+    case 'area-model':
+      return <AreaModelVisual visual={visual} />;
     case 'balance-scale':
       return <BalanceScaleVisual visual={visual} />;
     case 'coordinate-graph':
